@@ -1,0 +1,52 @@
+{
+  "id": "group-practice",
+  "facts": {
+    "credentials": [
+      "PMHNP-BC",
+      "DNP"
+    ],
+    "insurances": [
+      "Premera",
+      "Regence",
+      "Kaiser WA"
+    ],
+    "languages": [
+      "English",
+      "Spanish"
+    ],
+    "feeModels": [],
+    "testimonials": [],
+    "providerPhotoUrl": null,
+    "logoUrl": null,
+    "acceptingNewPatients": true,
+    "practiceName": "Harbor Collective Psychiatry",
+    "providerName": "Elena Vasquez",
+    "city": "Tacoma",
+    "state": "WA",
+    "careModel": "both",
+    "telehealthStates": [
+      "WA"
+    ],
+    "specialties": [
+      "Depression",
+      "Anxiety",
+      "Trauma-related conditions",
+      "Perinatal mood"
+    ],
+    "ageGroups": [
+      "Adults"
+    ],
+    "yearsExperience": 7,
+    "phone": "(253) 555-0190",
+    "email": "intake@harborcollective.com",
+    "bookingUrl": "https://harbor.example/intake",
+    "education": null,
+    "bio": null,
+    "tagline": null,
+    "officeHours": null
+  },
+  "answers": {
+    "idealPatient": "Adults who want a small team that talks to each other.",
+    "differentiator": "Three NPs, one shared plan, Spanish available."
+  }
+}

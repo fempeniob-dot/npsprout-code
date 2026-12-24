@@ -1,0 +1,99 @@
+{
+  "page_title": "Referral Partner Discovery Banner",
+  "layout_sections": [
+    {
+      "role": "progress_bar",
+      "tag": "div",
+      "y_start": 0,
+      "height": 6,
+      "description": "A thin horizontal progress bar at the very top of the component, filled with an indigo/purple color on a light background.",
+      "children": ["progress indicator bar (filled ~60% width, color #5565e6)", "unfilled track (light gray)"]
+    },
+    {
+      "role": "feature_card",
+      "tag": "section",
+      "y_start": 6,
+      "height": 107,
+      "description": "A wide card with a light bluish-gray background, containing a 'DISCOVER' label with an icon on the top-left, a bold headline, a short descriptive subtext, and a pill-shaped CTA button on the far right.",
+      "children": [
+        "DISCOVER label with compass/search icon (top-left, small uppercase text in muted indigo)",
+        "Headline: 'Find referral partners near you' (bold, dark text)",
+        "Body text: 'See real local therapists, primary care providers and specialists, then add the best fits to your pipeline.'",
+        "CTA button: 'Discover' (rounded pill, indigo/purple background #5565e6, white text, with icon, right-aligned)"
+      ]
+    }
+  ],
+  "color_palette": {
+    "background": "#eaf0f9",
+    "nav_background": "#eaeffa",
+    "primary_text": "#0d1b2a",
+    "secondary_text": "#506070",
+    "accent": "#5565e6",
+    "surface": "#f4f6ff",
+    "additional": {
+      "card_border": "#dde6f5",
+      "label_text": "#5565e6",
+      "progress_fill": "#5565e6",
+      "progress_track": "#d0d8f0",
+      "button_hover": "#3040c0"
+    }
+  },
+  "typography": {
+    "primary_font": "Inter, sans-serif",
+    "headline": {
+      "size": "15px",
+      "weight": "700",
+      "color": "#0d1b2a"
+    },
+    "subheadline": {
+      "size": "12px",
+      "weight": "400",
+      "color": "#506070"
+    },
+    "body": {
+      "size": "11px",
+      "weight": "400",
+      "color": "#506070"
+    },
+    "label": {
+      "size": "10px",
+      "weight": "600",
+      "color": "#5565e6"
+    }
+  },
+  "navigation": {
+    "position": "none",
+    "logo_text": null,
+    "items": [],
+    "cta_buttons": [
+      {
+        "label": "Discover",
+        "style": "primary"
+      }
+    ]
+  },
+  "text_content": {
+    "headline": "Find referral partners near you",
+    "subheadline": "See real local therapists, primary care providers and specialists, then add the best fits to your pipeline.",
+    "other_prominent_text": [
+      "DISCOVER"
+    ]
+  },
+  "images_and_media": [
+    {
+      "description": "Small compass or search/discover icon next to the DISCOVER label text, rendered in indigo color matching #5565e6",
+      "position": "top-left of card, inline with label",
+      "approximate_size": "12x12px"
+    },
+    {
+      "description": "Small icon inside the Discover CTA button, likely a compass or map pin icon in white",
+      "position": "left side of Discover button, right area of card",
+      "approximate_size": "14x14px"
+    },
+    {
+      "description": "Thin horizontal progress bar at the very top of the component",
+      "position": "top edge, spanning approximately 60% of total width",
+      "approximate_size": "~520px wide x 4px tall"
+    }
+  ]
+}

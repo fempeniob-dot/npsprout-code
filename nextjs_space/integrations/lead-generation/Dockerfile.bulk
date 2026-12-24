@@ -1,0 +1,9 @@
+FROM rust:1.90-bookworm AS build
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl pkg-config libssl-dev && rm -rf /var/lib/apt/lists/*
+WORKDIR /opt/nppes
+ADD https://api.github.com/repos/nikothomas/nppes/tarball/2a731e78944125af29c8db9ab5dd15213c1a44e4 /opt/nppes.tar.gz
+RUN tar -xzf /opt/nppes.tar.gz --strip-components=1 && rm /opt/nppes.tar.gz
+COPY bulk-export.rs src/bin/npsprout.rs
+RUN printf '\n[[bin]]\nname = "npsprout-nppes"\npath = "src/bin/npsprout.rs"\n' >> Cargo.toml && cargo build --release --bin npsprout-nppes
+FROM debian:bookworm-slim
+COPY --from=build /opt/nppes/target/release/npsprout-nppes /usr/local/bin/npsprout-nppes

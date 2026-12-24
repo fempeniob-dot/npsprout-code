@@ -1,0 +1,49 @@
+{
+  "id": "substance-use",
+  "facts": {
+    "credentials": [
+      "PMHNP-BC",
+      "CARN-AP"
+    ],
+    "insurances": [
+      "Medicaid",
+      "Anthem",
+      "Humana"
+    ],
+    "languages": [
+      "English"
+    ],
+    "feeModels": [],
+    "testimonials": [],
+    "providerPhotoUrl": null,
+    "logoUrl": null,
+    "acceptingNewPatients": true,
+    "practiceName": "Steady Ground Psychiatry",
+    "providerName": "Marcus Bell",
+    "city": "Louisville",
+    "state": "KY",
+    "careModel": "both",
+    "telehealthStates": [
+      "KY",
+      "IN"
+    ],
+    "specialties": [
+      "Substance use disorders",
+      "Co-occurring depression and anxiety",
+      "Medication-assisted treatment"
+    ],
+    "ageGroups": [
+      "Adults"
+    ],
+    "yearsExperience": 14,
+    "phone": "(502) 555-0128",
+    "education": null,
+    "bio": null,
+    "tagline": null,
+    "officeHours": null
+  },
+  "answers": {
+    "idealPatient": "Adults who want treatment for alcohol or opioid use without judgment.",
+    "differentiator": "Buprenorphine and naltrexone with real follow-up, plus treatment for the depression that often rides along."
+  }
+}

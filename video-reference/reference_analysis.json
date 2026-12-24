@@ -1,0 +1,241 @@
+{
+  "page_title": "Practice Dashboard - Setup & Onboarding",
+  "layout_sections": [
+    {
+      "role": "weekly_digest_card",
+      "tag": "section",
+      "y_start": 0,
+      "height": 60,
+      "description": "Weekly Digest summary card at top showing website, referrals, and listings stats with Show Details and Refresh controls",
+      "children": [
+        "0 actions / 0 views label",
+        "0 received / 0 emails 0 replies label",
+        "0 went live / NAP not checked yet label",
+        "Show Details button",
+        "Refresh button"
+      ]
+    },
+    {
+      "role": "brand_kit_collapsed",
+      "tag": "section",
+      "y_start": 68,
+      "height": 100,
+      "description": "Your Practice Brand Kit collapsible card - collapsed state showing title, description, progress bar at 7/7 complete, and Guide me CTA",
+      "children": [
+        "Icon (document/brand icon)",
+        "Your Practice Brand Kit heading",
+        "Logo, name, brand color, tagline and contact details description",
+        "Progress bar (full width, blue)",
+        "7/7 complete badge",
+        "Step 1 label text",
+        "Guide me button"
+      ]
+    },
+    {
+      "role": "practice_information_card_collapsed",
+      "tag": "section",
+      "y_start": 185,
+      "height": 80,
+      "description": "Practice Information card in partially expanded state with Review details button and 12/12 complete progress",
+      "children": [
+        "Icon",
+        "Practice Information heading",
+        "Description text about building practice website and referral outreach",
+        "Review details button (blue/primary)",
+        "12/12 complete badge",
+        "Previewing as New Free User banner (yellow/amber)",
+        "Switch button",
+        "Exit button (orange)"
+      ]
+    },
+    {
+      "role": "practice_information_expanded",
+      "tag": "section",
+      "y_start": 295,
+      "height": 260,
+      "description": "Practice Information card fully expanded showing form fields for practice name and specialties",
+      "children": [
+        "Icon",
+        "Practice Information heading",
+        "12/12 complete badge",
+        "Five basics to start description text",
+        "Complete these here instruction text",
+        "Practice name label with required indicator",
+        "Practice name input field (value: test)",
+        "Specialties (comma-separated) label with required indicator",
+        "Specialties input field (value: Autism Spectrum, Bipolar Disorder)",
+        "1-Credentialing & licensing expandable section"
+      ]
+    },
+    {
+      "role": "weekly_digest_full",
+      "tag": "section",
+      "y_start": 570,
+      "height": 130,
+      "description": "Weekly Digest section showing date range Oct 5 - Oct 11, setup progress, and stats grid",
+      "children": [
+        "Weekly Digest heading with date badge Oct 5 - Oct 11",
+        "You are 4 of 5 setup steps in description",
+        "18 new referral contacts added note",
+        "WEBSITE column: 0 actions, 0 views",
+        "REFERRALS column: 0 received, 0 emails 0 replies",
+        "LISTINGS column: 0 went live, NAP not checked yet",
+        "Show Details button",
+        "Refresh button"
+      ]
+    },
+    {
+      "role": "brand_kit_expanded",
+      "tag": "section",
+      "y_start": 710,
+      "height": 140,
+      "description": "Your Practice Brand Kit card in expanded/open state with progress bar and Guide me button",
+      "children": [
+        "Icon",
+        "Your Practice Brand Kit heading",
+        "Description text",
+        "Progress bar (blue, full)",
+        "7/7 complete badge",
+        "Step 1 - Save your practice basics text",
+        "Guide me button",
+        "Previewing as New Free User banner",
+        "Switch button",
+        "Exit button"
+      ]
+    },
+    {
+      "role": "right_panel_mirror",
+      "tag": "section",
+      "y_start": 0,
+      "height": 580,
+      "description": "Right panel showing mirrored/duplicate content of the left panel sections - Your Practice Brand Kit and Practice Information cards",
+      "children": [
+        "Your Practice Brand Kit card (right)",
+        "Practice Information collapsed card (right)",
+        "Practice Information expanded card with form fields (right)",
+        "Specialties input: Autism Spectrum, Bipolar Disorder"
+      ]
+    },
+    {
+      "role": "dark_overlay",
+      "tag": "div",
+      "y_start": 560,
+      "height": 470,
+      "description": "Dark/black overlay covering the lower-right portion of the screen, likely a modal backdrop or collapsed sidebar",
+      "children": [
+        "Black overlay panel"
+      ]
+    }
+  ],
+  "color_palette": {
+    "background": "#f4f4fc",
+    "nav_background": "#eef1fc",
+    "primary_text": "#1a1a2e",
+    "secondary_text": "#505070",
+    "accent": "#4050e0",
+    "surface": "#ffffff",
+    "additional": {
+      "progress_bar_blue": "#4050e0",
+      "card_background": "#eef0fe",
+      "light_purple_bg": "#f7f7ff",
+      "amber_banner": "#fdf8ea",
+      "complete_badge_bg": "#e6e7fa",
+      "overlay_dark": "#000000",
+      "border_light": "#e8e9fe",
+      "input_border": "#d0d0f0"
+    }
+  },
+  "typography": {
+    "primary_font": "Inter, sans-serif",
+    "headline": {
+      "size": "15px",
+      "weight": "600",
+      "color": "#1a1a2e"
+    },
+    "subheadline": {
+      "size": "13px",
+      "weight": "500",
+      "color": "#1a1a2e"
+    },
+    "body": {
+      "size": "12px",
+      "weight": "400",
+      "color": "#505070"
+    },
+    "label": {
+      "size": "11px",
+      "weight": "500",
+      "color": "#505070"
+    }
+  },
+  "navigation": {
+    "position": "none_visible",
+    "logo_text": null,
+    "items": [],
+    "cta_buttons": [
+      {
+        "label": "Guide me",
+        "style": "secondary"
+      },
+      {
+        "label": "Review details",
+        "style": "primary"
+      },
+      {
+        "label": "Switch",
+        "style": "ghost"
+      },
+      {
+        "label": "Exit",
+        "style": "primary"
+      }
+    ]
+  },
+  "text_content": {
+    "headline": "Your Practice Brand Kit",
+    "subheadline": "Logo, name, brand color, tagline and contact details. Powers your branded emails, website and listings.",
+    "other_prominent_text": [
+      "Practice Information",
+      "Everything we need to build your practice website, write referral outreach and claim your directory listings. Fill it once — every tool in the app reads from here.",
+      "Five basics to start: practice name, specialties, licensed states, ZIP code and bio.",
+      "Complete these here, then Save practice information. The other details help us tailor your tools but do not block the next step.",
+      "Practice name",
+      "Specialties (comma-separated)",
+      "Autism Spectrum, Bipolar Disorder",
+      "1-Credentialing & licensing",
+      "Weekly Digest",
+      "You are 4 of 5 setup steps in 18 new referral contacts added. Your next step: mail your first handwritten introduction.",
+      "Previewing as New Free User - First-run experience replays every load",
+      "12/12 complete",
+      "7/7 complete",
+      "Step 1 - Save your practice basics to unlock My Website."
+    ]
+  },
+  "images_and_media": [
+    {
+      "description": "Document/brand icon next to Your Practice Brand Kit heading",
+      "position": "left of section heading",
+      "approximate_size": "20x20px"
+    },
+    {
+      "description": "Document icon next to Practice Information heading",
+      "position": "left of section heading",
+      "approximate_size": "20x20px"
+    },
+    {
+      "description": "Blue progress bar indicating completion status",
+      "position": "bottom of card sections, full width",
+      "approximate_size": "full width x 4px"
+    },
+    {
+      "description": "Amber/yellow info banner for Previewing as New Free User",
+      "position": "floating banner overlay on cards",
+      "approximate_size": "260x28px"
+    },
+    {
+      "description": "Dark black overlay panel covering lower right half of screen",
+      "position": "lower right quadrant",
+      "approximate_size": "700x470px"
+    }
+  ]
+}

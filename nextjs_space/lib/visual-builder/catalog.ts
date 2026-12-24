@@ -1,0 +1,63 @@
+import { DEFAULT_TOKENS, type Node, type WebsiteDocument } from './types';
+export const text = (content:string, tag='p', style:Record<string,string>={}):Node => ({type:'text',tagName:tag,content,style});
+export const box = (components:Node[]=[], style:Record<string,string>={}):Node => ({tagName:'div',components,style});
+export const button = (label='Get in touch', href='#contact'):Node => ({type:'link',tagName:'a',content:label,attributes:{href},style:{display:'inline-flex','align-items':'center',gap:'8px',background:'var(--primary)',color:'#ffffff',padding:'var(--button-padding)','border-radius':'var(--button-radius)','text-decoration':'none','font-weight':'600'}});
+export const image = ():Node => ({type:'image',attributes:{alt:'Choose an image from your media library'},style:{width:'100%',height:'320px','object-fit':'cover','border-radius':'var(--radius)',background:'var(--surface)'}});
+const columns=(nodes:Node[], count=3)=>box(nodes,{display:'grid','grid-template-columns':`repeat(auto-fit, minmax(min(100%, ${count===2?'340':'220'}px), 1fr))`,gap:'24px'});
+const card=(title:string,body:string)=>box([text(title,'h3'),text(body)],{padding:'28px',background:'var(--surface)','border-radius':'var(--radius)'});
+const input=(name:string,type='text'):Node=>({tagName:'input',attributes:{name,type,placeholder:name,required:true,'aria-label':name},style:{width:'100%',padding:'12px',border:'1px solid var(--border)','border-radius':'8px'}});
+export const contactForm=():Node=>({tagName:'form',attributes:{'data-vb-form':'contact'},components:[text('Please do not include sensitive medical information.','p'),input('name'),input('email','email'),{tagName:'textarea',attributes:{name:'message',placeholder:'How can we help?',required:true,'aria-label':'Message',rows:'4'},style:{width:'100%',padding:'12px'}},{tagName:'button',type:'text',content:'Send message',attributes:{type:'submit'},style:button().style},{tagName:'p',attributes:{role:'status','data-form-status':'true'}}],style:{display:'grid',gap:'16px'}});
+const faq=():Node=>({tagName:'details',components:[text('What should I know before getting started?','summary'),text('Replace this answer with accurate information about your services.')],style:{padding:'20px',border:'1px solid var(--border)','border-radius':'12px'}});
+export const CATEGORIES=['Hero','About','Services','Features','Benefits','Pricing','Testimonials','Team','Contact','FAQ','CTA','Statistics','Partners','Logo Wall','Gallery','Portfolio','Blog','Products','Newsletter','Footer'];
+export function section(category:string,variant=0):Node {
+  let children:Node[]=[text(category,'h2'),text('Add the information that matters to your audience.')];
+  const n=variant%3; const rootStyle:Record<string,string>={padding:'var(--section-spacing) 32px',background:n===2?'var(--secondary)':n===1?'var(--surface)':'var(--background)',color:n===2?'#ffffff':'var(--text)'};
+  if(category==='Hero') { children=[text('A thoughtful next step, made simple.','h1',{'font-size':'clamp(32px, 5vw, 64px)','line-height':'1.08','max-width':'800px'}),text('Introduce your practice, your approach, and how you help. Make it personal, clear, and welcoming.','p',{'font-size':'20px','max-width':'640px'}),box([button('Let’s connect'),button('Learn about us','#about')],{display:'flex',gap:'16px','flex-wrap':'wrap'})]; if(n===1) children=[columns([box(children),image()],2)]; if(n===2)rootStyle.background='linear-gradient(135deg, var(--secondary), var(--primary))'; if(n===0)rootStyle['text-align']='center'; }
+  else if(category==='About') children=[columns([box([text('Care begins with connection.','h2'),text('Share your story and the values that guide your work. Describe your experience using only verified credentials.'),text('Our mission','h3'),text('Explain what you want to make possible for the people you serve.')]),image()],2)];
+  else if(['Services','Features','Benefits'].includes(category)) children=[...children,columns(['Personalized approach','Clear next steps','Ongoing support'].map(t=>card(t,'Describe this offering using your own verified information.')),n===1?2:3)];
+  else if(category==='Pricing') children=[text('Find the right fit','h2'),columns(['Essential','Complete','Extended'].map(t=>box([text(t,'h3'),text('Price to be confirmed','p'),text('Describe what is included.','p'),button('Ask about this option')],{padding:'32px',border:'1px solid var(--border)','border-radius':'var(--radius)'})))];
+  else if(category==='Testimonials') children=[text('Patient experiences','h2'),text('Illustrative placeholders — replace with authorized, authentic feedback before publishing.'),columns([1,2,3].map(()=>card('Placeholder testimonial','Add a real, permission-approved testimonial here. Do not present this placeholder as a customer review.')))];
+  else if(category==='Team') children=[text('Meet the team','h2'),columns([1,2,3].map(()=>box([image(),text('Team member name','h3'),text('Verified role and credentials')])) )];
+  else if(category==='Contact') children=[columns([box([text('Let’s start a conversation','h2'),text('Add your practice contact information. Avoid sensitive patient details in this form.')]),contactForm()],2)];
+  else if(category==='FAQ') children=[text('Your questions, answered','h2'),faq(),faq(),faq()];
+  else if(category==='CTA') children=[text('Ready for your next step?','h2'),text('Tell visitors what they can expect when they reach out.'),button('Get in touch')];
+  else if(category==='Statistics') children=[text('Our practice at a glance','h2'),columns(['Metric one','Metric two','Metric three'].map(t=>card('TBD',t+' — enter a verified figure')))];
+  else if(['Partners','Logo Wall'].includes(category)) children=[text('Our partners','h2'),columns([image(),image(),image(),image()],4)];
+  else if(['Gallery','Portfolio'].includes(category)) children=[text(category,'h2'),columns([image(),image(),image()],3)];
+  else if(category==='Blog') children=[text('Insights & resources','h2'),columns([1,2,3].map(()=>box([image(),text('Article title','h3'),text('Add your article excerpt.'),button('Read article','#')])) )];
+  else if(category==='Products') children=[text('Explore our products','h2'),columns([1,2,3].map(()=>box([image(),text('Product name','h3'),text('Price to be confirmed'),button('View details','#')])) )];
+  else if(category==='Newsletter') children=[text('Stay connected','h2'),text('Use this form to request updates. Messages go to your practice inbox; it does not automatically enroll people in a mailing list.'),contactForm()];
+  else if(category==='Footer') children=[text('Your practice','h3'),box([button('Home','/'),button('Contact','#contact')],{display:'flex',gap:'16px'}),text('Add your practice’s footer details.')];
+  return {tagName:category==='Footer'?'footer':'section',name:category,vbSection:true,vbCategory:category,attributes:{id:category.toLowerCase().replace(/\s+/g,'-'),'data-vb-section':category},style:rootStyle,components:[box(children,{'max-width':'var(--content-width)',margin:'0 auto',display:'flex','flex-direction':'column',gap:'24px'})]};
+}
+export const ELEMENTS: {name:string;category:string;make:()=>Node}[] = [
+  ...['Heading','Text','Paragraph','Rich Text'].map((name,i)=>({name,category:'Basic',make:()=>text(i===0?'Your heading':'Click twice to edit this text.',i===0?'h2':'p')})),
+  {name:'Image',category:'Basic',make:image},{name:'Logo',category:'Website',make:image},
+  {name:'Video',category:'Basic',make:()=>({tagName:'video',attributes:{controls:true},style:{width:'100%','min-height':'200px'}})},
+  {name:'Button',category:'Basic',make:()=>button()},{name:'Link',category:'Basic',make:()=>({type:'link',tagName:'a',content:'Your link',attributes:{href:'#contact'}})},
+  {name:'Icon',category:'Basic',make:()=>text('✦','span',{'font-size':'32px'})},
+  {name:'Divider',category:'Basic',make:()=>({tagName:'hr',style:{width:'100%',border:'none','border-top':'1px solid var(--border)'}})},
+  {name:'Spacer',category:'Basic',make:()=>box([],{height:'48px'})},
+  {name:'HTML Embed',category:'Basic',make:()=>({type:'vb-embed',tagName:'div',components:[text('Edit safe HTML in the properties panel. Scripts are not permitted.')]})},
+  ...['Container','Section','Columns','Grid','Row','Flex Layout','Stack'].map(name=>({name,category:'Layout',make:()=>name==='Section'?section('New section'):box(name==='Columns'?[box([text('Column one')]),box([text('Column two')])]:[],{padding:'24px','min-height':'80px',display:name==='Columns'||name==='Grid'?'grid':'flex','grid-template-columns':'repeat(2,minmax(0,1fr))','flex-direction':name==='Row'||name==='Flex Layout'?'row':'column',gap:'24px'})})),
+  {name:'Form',category:'Interactive',make:contactForm},{name:'Input',category:'Interactive',make:()=>input('field')},{name:'Textarea',category:'Interactive',make:()=>({tagName:'textarea',attributes:{name:'message',placeholder:'Your message','aria-label':'Message'},style:{width:'100%','min-height':'100px'}})},
+  {name:'Dropdown',category:'Interactive',make:()=>({tagName:'select',attributes:{name:'choice','aria-label':'Choose an option'},components:[{tagName:'option',content:'Option one'},{tagName:'option',content:'Option two'}]})},
+  ...['Checkbox','Radio Button'].map(name=>({name,category:'Interactive',make:()=>box([{tagName:'input',attributes:{type:name==='Checkbox'?'checkbox':'radio',name:'choice',value:'yes','aria-label':'Choice'}},text('Choice','span')],{display:'flex',gap:'8px'})})),
+  {name:'Accordion',category:'Interactive',make:faq},{name:'FAQ',category:'Interactive',make:faq},
+  {name:'Tabs',category:'Interactive',make:()=>({tagName:'div',attributes:{'data-vb-tabs':'true'},components:[box([text('Overview','button'),text('Details','button')],{display:'flex',gap:'12px'}),box([text('Overview content'),text('Details content')])]})},
+  {name:'Navigation Menu',category:'Website',make:()=>({tagName:'nav',components:[button('Home','/'),button('About','#about'),button('Contact','#contact')],style:{display:'flex',gap:'16px','flex-wrap':'wrap'}})},
+  {name:'Header',category:'Website',make:()=>({tagName:'header',vbSection:true,vbCategory:'Header',name:'Header',components:[text('Your practice','h3'),button('Contact')],style:{display:'flex','justify-content':'space-between',padding:'24px'}})},
+  {name:'Social Links',category:'Website',make:()=>box([button('LinkedIn','https://linkedin.com'),button('Instagram','https://instagram.com')],{display:'flex',gap:'12px'})},
+  ...['Footer','Testimonials','Pricing','Team','Services','Features','CTA','Statistics','Gallery'].map(name=>({name:name==='CTA'?'Call-to-Action':name==='Gallery'?'Image Gallery':name==='Pricing'?'Pricing Table':name==='Team'?'Team Members':name,category:'Website',make:()=>section(name)})),
+  {name:'Countdown',category:'Website',make:()=>({tagName:'div',attributes:{'data-vb-countdown':'','aria-live':'polite'},components:[text('Set an end date in Properties')],style:{'font-size':'32px'}})},
+  {name:'Map',category:'Website',make:()=>({tagName:'iframe',attributes:{title:'Map',src:'https://www.openstreetmap.org/export/embed.html?bbox=-180,-85,180,85',loading:'lazy'},style:{width:'100%',height:'300px',border:'0'}})},
+  ...['Blog Posts','Blog Grid','Article','Product Grid','Product Card','Reviews','Frequently Asked Questions'].map(name=>({name,category:'Content',make:()=>name==='Article'?box([text('Article title','h1'),text('Write your article here.')]):name.includes('Product')?section('Products'):name==='Reviews'?section('Testimonials'):name==='Frequently Asked Questions'?section('FAQ'):section('Blog')}))
+];
+export const HERO_NAMES=['Centered Hero','Split Hero','Gradient Hero','Image Background Hero','Video Background Hero','Minimal Hero','Product Hero','SaaS Hero','Healthcare Hero'];
+export function newDocument(name='My website',legacy?:any):WebsiteDocument {
+  const hero=section('Hero'); const inner=(hero.components as Node[])[0].components as Node[];
+  if(legacy?.heroTitle)inner[0].content=legacy.heroTitle;
+  if(legacy?.heroSubtitle)inner[1].content=legacy.heroSubtitle;
+  const about=section('About'); if(legacy?.aboutContent) { const row=((about.components as Node[])[0].components as Node[])[0]; ((row.components as Node[])[0].components as Node[])[1].content=legacy.aboutContent; }
+  return {version:1,name,homePage:'home',context:{business:'',audience:'',tone:'Professional, trustworthy, welcoming',purpose:''},tokens:{...DEFAULT_TOKENS,...(legacy?.primaryColor?{primary:legacy.primaryColor}:{})},reusable:[],project:{pages:[{id:'home',name:'Home',slug:'',visible:true,frames:[{component:{type:'wrapper',components:[hero,about,section('Services'),section('Contact'),section('Footer')]}}]}],styles:[]}};
+}

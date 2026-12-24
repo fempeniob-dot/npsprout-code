@@ -1,0 +1,46 @@
+{
+  "id": "med-management-only",
+  "facts": {
+    "credentials": [
+      "PMHNP-BC"
+    ],
+    "insurances": [
+      "Florida Blue",
+      "Cigna"
+    ],
+    "languages": [
+      "English"
+    ],
+    "feeModels": [],
+    "testimonials": [],
+    "providerPhotoUrl": null,
+    "logoUrl": null,
+    "acceptingNewPatients": true,
+    "practiceName": "Clearwater Medication Management",
+    "providerName": "Priya Natarajan",
+    "city": "Tampa",
+    "state": "FL",
+    "careModel": "telehealth",
+    "telehealthStates": [
+      "FL",
+      "GA"
+    ],
+    "specialties": [
+      "Medication management"
+    ],
+    "ageGroups": [
+      "Adults"
+    ],
+    "yearsExperience": 11,
+    "email": "office@clearwatermm.example",
+    "bookingUrl": "https://clearwater.example/schedule",
+    "education": null,
+    "bio": null,
+    "tagline": null,
+    "officeHours": null
+  },
+  "answers": {
+    "idealPatient": "Adults already in therapy who need a prescriber who works with their therapist.",
+    "differentiator": "Medication only, by design. I coordinate with your therapist every quarter."
+  }
+}

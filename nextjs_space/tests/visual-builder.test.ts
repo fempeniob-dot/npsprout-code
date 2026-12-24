@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {newDocument,section,ELEMENTS,CATEGORIES} from '../lib/visual-builder/catalog';
+import {cleanNode,validateDocument,renderDocument,documentCss} from '../lib/visual-builder/render';
+const doc=validateDocument(newDocument('Visual builder test'));
+assert.equal(doc.project.pages.length,1);
+for(const b of ELEMENTS)assert.doesNotThrow(()=>cleanNode(b.make()),b.name);
+for(const c of CATEGORIES)for(let i=0;i<3;i++)assert.doesNotThrow(()=>cleanNode(section(c,i)));
+const bad=cleanNode({tagName:'a',attributes:{href:'javascript:alert(1)',onclick:'alert(1)'},content:'<img src=x onerror=alert(1)><script>alert(1)</script>',style:{color:'red',background:'expression(alert(1))'},script:'alert(1)'});
+assert(!bad.attributes?.href&&!bad.attributes?.onclick&&!bad.script);assert(!bad.content?.includes('onerror'));assert(!bad.content?.includes('<script'));assert.equal(bad.style?.color,'red');assert(!bad.style?.background);
+const copy=structuredClone(doc);copy.project.pages.push({...copy.project.pages[0],id:'about',slug:'about',name:'About'});assert.equal(validateDocument(copy).project.pages.length,2);copy.project.pages[1].slug='';assert.throws(()=>validateDocument(copy));
+doc.project.styles=[{selectors:['#hero'],style:{'font-size':'60px'}},{selectors:['#hero'],style:{'font-size':'30px'},mediaText:'(max-width: 767px)',atRuleType:'media'}];assert(documentCss(doc).includes('@media (max-width: 767px){#hero{font-size:30px}}'));
+const html=renderDocument(doc,'home','test',true);assert(html.includes('A thoughtful next step'));assert(html.includes('Preview only'));assert(html.includes('noindex,nofollow'));assert(html.includes('var(--primary)'));
+console.log(`PASS document validation, ${ELEMENTS.length} element definitions, ${CATEGORIES.length} section categories, unsafe HTML stripping, page uniqueness, responsive CSS and shared preview renderer.`);

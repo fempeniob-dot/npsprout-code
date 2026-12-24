@@ -1,0 +1,33 @@
+# Build commands are in install.mjs. No service exposes an unauthenticated public API.
+services:
+  worker:
+    image: npsprout-leadgen-worker:local
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8095:8095"
+    environment:
+      LEADGEN_WORKER_TOKEN: ${LEADGEN_WORKER_TOKEN:?Set through the host secret manager}
+      REACHER_TOKEN: ${REACHER_TOKEN:?Set through the host secret manager}
+    volumes:
+      - leadgen-data:/data
+    shm_size: 1gb
+    mem_limit: 12g
+    cpus: 4
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on: [reacher]
+  reacher:
+    image: npsprout-leadgen-reacher:local
+    init: true
+    restart: unless-stopped
+    environment:
+      RCH__HEADER_SECRET: ${REACHER_TOKEN:?Set through the host secret manager}
+      RCH__HELLO_NAME: ${REACHER_HELLO_NAME:?Set the verifier SMTP identity}
+      RCH__FROM_EMAIL: ${REACHER_FROM_EMAIL:?Set the verifier sender identity}
+    mem_limit: 3g
+    cpus: 2
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+volumes:
+  leadgen-data:

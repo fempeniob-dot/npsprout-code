@@ -1,0 +1,47 @@
+{
+  "id": "adhd-focused",
+  "facts": {
+    "credentials": [
+      "PMHNP-BC"
+    ],
+    "insurances": [],
+    "languages": [
+      "English"
+    ],
+    "feeModels": [
+      "Self-pay",
+      "Superbills provided"
+    ],
+    "testimonials": [],
+    "providerPhotoUrl": null,
+    "logoUrl": null,
+    "acceptingNewPatients": true,
+    "practiceName": "Focus Point Psychiatry",
+    "providerName": "Jordan Pike",
+    "city": "Austin",
+    "state": "TX",
+    "careModel": "telehealth",
+    "telehealthStates": [
+      "TX"
+    ],
+    "specialties": [
+      "Adult ADHD",
+      "Executive function coaching referrals",
+      "Medication management"
+    ],
+    "ageGroups": [
+      "Adults"
+    ],
+    "yearsExperience": 5,
+    "email": "hi@focuspoint.example",
+    "bookingUrl": "https://focuspoint.example/book",
+    "education": null,
+    "bio": null,
+    "tagline": null,
+    "officeHours": null
+  },
+  "answers": {
+    "idealPatient": "Adults diagnosed late, or never, who suspect ADHD.",
+    "differentiator": "Structured evaluations over two visits and honest conversations about medication."
+  }
+}

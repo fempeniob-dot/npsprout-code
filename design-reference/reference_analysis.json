@@ -1,0 +1,141 @@
+{
+  "page_title": "Practice Setup Dashboard — Brand Kit & Practice Information",
+  "layout_sections": [
+    {
+      "role": "card_accordion",
+      "tag": "section",
+      "y_start": 30,
+      "height": 110,
+      "description": "Collapsible accordion card for 'Your Practice Brand Kit'. Contains an icon, title, description text, a progress bar, and a completion badge. Chevron down icon on the right for expand/collapse.",
+      "children": [
+        "Document/clipboard icon (indigo) top-left inside card",
+        "Bold title: 'Your Practice Brand Kit'",
+        "Chevron down arrow (top-right)",
+        "Body text: 'Logo, name, brand color, tagline and contact details. Powers your branded emails, website and listings. Click to expand.'",
+        "Progress bar (filled ~85%, color #4456e4) at bottom of card",
+        "Completion text: '6/7 complete' (right-aligned, indigo)"
+      ]
+    },
+    {
+      "role": "card_accordion",
+      "tag": "section",
+      "y_start": 155,
+      "height": 100,
+      "description": "Collapsible accordion card for 'Practice Information'. Contains an icon, title, description text, a full progress bar, and a 'Review details' CTA button with dropdown chevron on the right.",
+      "children": [
+        "Document/clipboard icon (indigo) top-left inside card",
+        "Bold title: 'Practice Information'",
+        "CTA button: 'Review details' with chevron (indigo/blue, top-right)",
+        "Body text: 'One place for your credentials, address, insurance and bio — your website, referral emails and listings all read from it.'",
+        "Progress bar (fully filled, color #4456e4) at bottom of card",
+        "Completion text: '12/12 complete' (right-aligned, indigo)"
+      ]
+    },
+    {
+      "role": "preview_bar",
+      "tag": "div",
+      "y_start": 240,
+      "height": 26,
+      "description": "Bottom floating preview bar indicating 'Previewing as New Free User' with a circular avatar/icon, a 'Switch' pill button, and an 'Exit' pill button (dark brown/chocolate).",
+      "children": [
+        "Circular avatar icon (amber/orange)",
+        "Label text: 'Previewing as New Free User'",
+        "Switch button (outlined pill)",
+        "Exit button (dark brown/chocolate filled pill)"
+      ]
+    }
+  ],
+  "color_palette": {
+    "background": "#eaecfb",
+    "nav_background": "#eceefc",
+    "primary_text": "#1a1a2e",
+    "secondary_text": "#5a6080",
+    "accent": "#4456e4",
+    "surface": "#ffffff",
+    "additional": {
+      "progress_bar": "#4456e4",
+      "card_border": "#e0e4f8",
+      "completion_text": "#4456e4",
+      "preview_bar_bg": "#fefaec",
+      "exit_button_bg": "#703000",
+      "top_right_tint": "#dae7ec"
+    }
+  },
+  "typography": {
+    "primary_font": "Inter, sans-serif",
+    "headline": {
+      "size": "14px",
+      "weight": "700",
+      "color": "#1a1a2e"
+    },
+    "subheadline": {
+      "size": "13px",
+      "weight": "600",
+      "color": "#1a1a2e"
+    },
+    "body": {
+      "size": "12px",
+      "weight": "400",
+      "color": "#5a6080"
+    },
+    "label": {
+      "size": "11px",
+      "weight": "500",
+      "color": "#4456e4"
+    }
+  },
+  "navigation": {
+    "position": "none",
+    "logo_text": null,
+    "items": [],
+    "cta_buttons": [
+      {
+        "label": "Review details",
+        "style": "primary"
+      }
+    ]
+  },
+  "text_content": {
+    "headline": "Your Practice Brand Kit",
+    "subheadline": "Practice Information",
+    "other_prominent_text": [
+      "Logo, name, brand color, tagline and contact details. Powers your branded emails, website and listings. Click to expand.",
+      "One place for your credentials, address, insurance and bio — your website, referral emails and listings all read from it.",
+      "6/7 complete",
+      "12/12 complete",
+      "Previewing as New Free User"
+    ]
+  },
+  "images_and_media": [
+    {
+      "description": "Clipboard/document icon in indigo color, used as section icon for Brand Kit card",
+      "position": "left side of first card, vertically centered with title",
+      "approximate_size": "24x24px"
+    },
+    {
+      "description": "Clipboard/document icon in indigo color, used as section icon for Practice Information card",
+      "position": "left side of second card, vertically centered with title",
+      "approximate_size": "24x24px"
+    },
+    {
+      "description": "Chevron down icon for collapse/expand on Brand Kit card",
+      "position": "top-right of first card",
+      "approximate_size": "16x16px"
+    },
+    {
+      "description": "Progress bar — partially filled (~85%) in #4456e4 on light lavender track",
+      "position": "bottom of first card, full width",
+      "approximate_size": "full-width x 4px"
+    },
+    {
+      "description": "Progress bar — fully filled (100%) in #4456e4",
+      "position": "bottom of second card, full width",
+      "approximate_size": "full-width x 4px"
+    },
+    {
+      "description": "Circular amber/orange avatar icon for preview bar user indicator",
+      "position": "left of preview bar at bottom",
+      "approximate_size": "28x28px"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+.root { position:fixed; inset:0 auto 0 0; width:6px; z-index:400; color:#14362a; pointer-events:none; }
+.root[data-expanded=true] { width:256px; }
+.edge { position:absolute; inset:0 auto 0 0; width:6px; pointer-events:auto; }
+.edge > button { width:6px; height:100%; background:transparent; }
+.edge > button span { position:absolute; top:50%; left:8px; padding:8px; border-radius:8px; background:#faf8f4; white-space:nowrap; opacity:0; pointer-events:none; }
+.edge > button:focus-visible span { opacity:1; }
+.drawer { position:absolute; inset:0 auto 0 0; width:256px; max-width:calc(100vw - 24px); display:flex; flex-direction:column; background:#faf8f4; color:#14362a; box-shadow:12px 0 36px #14362a1c; transform:translateX(-105%); transition:transform 180ms ease-out, visibility 0s linear 180ms; pointer-events:none; visibility:hidden; }
+.root[data-expanded=true] .drawer { transform:translateX(0); pointer-events:auto; visibility:visible; transition-delay:0s; }
+.controls { display:flex; align-items:center; justify-content:space-between; padding:8px 12px; border-bottom:1px solid #e7e1d6; }
+.controls button { display:flex; align-items:center; gap:7px; min-height:44px; padding:5px 8px; border-radius:9px; font-size:12px; }
+.controls button:hover { background:#dce5dc; }
+.root button:focus-visible { outline:2px solid #23864f; outline-offset:-2px; }
+@media(prefers-reduced-motion:reduce) { .drawer { transition:none; } }
+@media(hover:none) { .edge,.edge > button { width:8px; } .edge { background:linear-gradient(90deg,#23864f50,transparent); } }

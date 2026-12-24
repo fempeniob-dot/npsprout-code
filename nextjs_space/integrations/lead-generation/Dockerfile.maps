@@ -1,0 +1,12 @@
+# Install the pinned upstream project without cloning or changing this app's git remotes.
+FROM golang:1.27.1-trixie AS build
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers PLAYWRIGHT_DRIVER_PATH=/opt/ms-playwright-go
+RUN go install github.com/mxschmitt/playwright-go/cmd/playwright@v0.6100.0 && playwright install chromium --with-deps
+WORKDIR /src
+ADD https://api.github.com/repos/gosom/google-maps-scraper/tarball/903b96d7aa8863188022c04db220e44f3218c860 /source.tar.gz
+RUN tar -xzf /source.tar.gz --strip-components=1 && rm /source.tar.gz && CGO_ENABLED=0 go build -ldflags='-w -s' -o /usr/local/bin/google-maps-scraper
+FROM debian:trixie-slim
+COPY --from=build /usr/local/bin/google-maps-scraper /usr/local/bin/google-maps-scraper
+COPY --from=build /opt/browsers /opt/browsers
+COPY --from=build /opt/ms-playwright-go /opt/ms-playwright-go
+COPY --from=build /src/LICENSE /usr/share/licenses/google-maps-scraper/LICENSE

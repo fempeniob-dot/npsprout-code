@@ -1,0 +1,1 @@
+{"result": {"messageId": "qa-task-webster", "success": false, "status": "blocked", "stopped": false, "summary": "Publishing requires your approval; no publish was attempted.", "steps": [{"tool": "finish_task", "ok": false}]}, "events": ["failed", "failed", "navigate", "errored", "inspecting", "errored"], "calls": 2, "unexpectedWrites": []}

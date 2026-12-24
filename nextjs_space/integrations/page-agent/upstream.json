@@ -1,0 +1,27 @@
+{
+  "repository": "https://github.com/alibaba/page-agent",
+  "tag": "v1.12.4",
+  "commit": "9eb6b6646500264d9034dd466a4270cb9fc1ef1e",
+  "archiveSha256": "bb40c939508df7684f727bf63c8c60edd43ab5ddd2acc694ab7177dd55c7bd1e",
+  "identicalFiles": 235,
+  "changedCommonFiles": [
+    "README.md",
+    "docs/README-zh.md",
+    "docs/developer-guide.md",
+    "package-lock.json",
+    "package.json",
+    "packages/core/package.json",
+    "packages/extension/package.json",
+    "packages/extension/src/agent/constants.ts",
+    "packages/extension/src/agent/useAgent.ts",
+    "packages/llms/package.json",
+    "packages/mcp/README.md",
+    "packages/mcp/package.json",
+    "packages/page-agent/package.json",
+    "packages/page-agent/src/demo.ts",
+    "packages/website/package.json",
+    "packages/website/src/pages/docs/features/models/page.tsx",
+    "packages/website/src/pages/docs/introduction/quick-start/page.tsx"
+  ],
+  "localModifications": "None to vendored upstream source; adapters are separate."
+}

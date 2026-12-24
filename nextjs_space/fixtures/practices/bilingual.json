@@ -1,0 +1,50 @@
+{
+  "id": "bilingual",
+  "facts": {
+    "credentials": [
+      "PMHNP-BC"
+    ],
+    "insurances": [
+      "Medicaid",
+      "Superior HealthPlan"
+    ],
+    "languages": [
+      "Spanish",
+      "English"
+    ],
+    "feeModels": [],
+    "testimonials": [],
+    "providerPhotoUrl": null,
+    "logoUrl": null,
+    "acceptingNewPatients": true,
+    "practiceName": "Consultorio Luz Mental Health",
+    "providerName": "Gabriela Reyes",
+    "city": "El Paso",
+    "state": "TX",
+    "careModel": "both",
+    "telehealthStates": [
+      "TX",
+      "NM"
+    ],
+    "specialties": [
+      "Depression",
+      "Anxiety",
+      "Medication management"
+    ],
+    "ageGroups": [
+      "Adults",
+      "Older adults"
+    ],
+    "yearsExperience": 6,
+    "phone": "(915) 555-0133",
+    "education": null,
+    "bio": null,
+    "tagline": null,
+    "officeHours": null
+  },
+  "answers": {
+    "idealPatient": "Spanish-speaking adults and families who have been waiting months for a psychiatric appointment.",
+    "differentiator": "Every visit fully in Spanish or English, your choice.",
+    "soundsLikeYou": "Crec\u00ed aqu\u00ed. I know what it takes to ask for help in a second language."
+  }
+}

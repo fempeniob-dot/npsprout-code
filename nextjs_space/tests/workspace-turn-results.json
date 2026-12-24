@@ -1,0 +1,45 @@
+{
+  "replies": [
+    {
+      "conversationId": "qa-c1",
+      "messageId": "qa-m3",
+      "agentId": "webster",
+      "kind": "ask",
+      "text": "Here is what I found on your site: your headline is generic (\"Welcome / Care for you\"), and the About section doesn't mention your location (Sacramento, CA) or specialties (ADHD & Anxiety).\n\nHere is my proposed 3-step plan:\n1. Update Hero: Title to \"Compassionate Mental Health Care in Sacramento\" and Subtitle to \"Specialized support for adults navigating ADHD and anxiety.\"\n2. Update About section: \"At Example Practice, we provide personalized, evidence-based mental health care for adults dealing with ADHD and anxiety throughout California and the Sacramento area.\"\n3. Update Button (CTA): Change \"Contact us\" to \"Book a Consultation\".\n\nI assumed you want to highlight Sacramento and your core specialties (ADHD and Anxiety).\n\nShould I go ahead and update these drafts in your website builder?",
+      "tools": [
+        "np_get_practice",
+        "np_get_website"
+      ]
+    },
+    {
+      "conversationId": "qa-c1",
+      "messageId": "qa-m5",
+      "agentId": "webster",
+      "kind": "page_task",
+      "text": "Updating your website draft with the approved headline, about text, and call-to-action button.",
+      "tools": [],
+      "task": "Navigate to /website-builder. Update the Hero title to 'Compassionate Mental Health Care in Sacramento', the Hero subtitle to 'Specialized support for adults navigating ADHD and anxiety.', the About section to 'At Example Practice, we provide personalized, evidence-based mental health care for adults dealing with ADHD and anxiety throughout California and the Sacramento area.', and the CTA button text to 'Book a Consultation'. Save the draft.",
+      "path": "/website-builder",
+      "model": "gemini-3.8-flash"
+    }
+  ],
+  "modelCalls": 4,
+  "logs": [
+    {
+      "userId": "qa-user",
+      "conversationId": "qa-c1",
+      "agentId": "team-webster",
+      "tool": "np_get_practice",
+      "params": {},
+      "outcome": "ok"
+    },
+    {
+      "userId": "qa-user",
+      "conversationId": "qa-c1",
+      "agentId": "team-webster",
+      "tool": "np_get_website",
+      "params": {},
+      "outcome": "ok"
+    }
+  ]
+}

@@ -1,0 +1,1416 @@
+{
+  "source": "current working tree; not a production deployment export",
+  "excluded": [
+    {
+      "path": ".abacus.donotdelete",
+      "reason": "local credentials or platform metadata"
+    },
+    {
+      "path": ".debug-publish/blocked-publish.png",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": ".debug-publish/publish-error.png",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": ".debug-publish/ready-to-republish.png",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": ".debug-publish/recording.jpg",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": ".debug-publish/test.exit",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": ".debug-publish/test.log",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": ".debug-publish/verification.json",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": ".project_instructions.md",
+      "reason": "local credentials or platform metadata"
+    },
+    {
+      "path": ".qa/mail-workflow-lint.log",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": ".video-analysis/audio.wav",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": ".video-analysis/demo.jpg",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": ".video-analysis/install.log",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": ".video-analysis/overview.jpg",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": ".video-analysis/privacy.jpg",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": ".video-analysis/transcribe.exit",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": ".video-analysis/transcribe.log",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": ".video-analysis/transcribe.py",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": ".video-analysis/transcript.json",
+      "reason": "generated, private, or local-only directory"
+    },
+    {
+      "path": "NP_Sprout_QA_Reference.docx![Content_Types].xml",
+      "reason": "root diagnostic or capture"
+    },
+    {
+      "path": "app-snapshot-after.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "app-snapshot-after.json",
+      "reason": "root diagnostic or capture"
+    },
+    {
+      "path": "app-snapshot-after.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "app-snapshot-before.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "app-snapshot-before.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "app-snapshot-proof.png",
+      "reason": "root diagnostic or capture"
+    },
+    {
+      "path": "app-snapshot-security.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "assisted-listings-tests.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "browser-safety-test.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "browser-safety-test.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "calibration.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "calibration.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "computer-calibrated-live.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "computer-calibrated-live.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "computer-driver-regression.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "computer-live-2.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "computer-live-2.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "computer-live.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "computer-live.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "experience-test.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "experience-test.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "grapes-install.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "hover-verification-final.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "hover-verification-final.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "hover-verification.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "hover-verification.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "import-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "import-builder-qa.png",
+      "reason": "root diagnostic or capture"
+    },
+    {
+      "path": "import-qa-install.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "import-source-qa.png",
+      "reason": "root diagnostic or capture"
+    },
+    {
+      "path": "interface-api-tests.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "interface-browser-launch.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "interface-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "interface-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "interface-feed-tests.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "interface-remote-tests.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "knowledge-api-test.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "knowledge-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "knowledge-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "live-feed-security.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "member-access-api-tests.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "member-access-browser-launch.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "member-access-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "member-access-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "member-access-compat-tests.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "member-access-feed-tests.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "member-access-remote-tests.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "mobile-verification.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "mobile-verification.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "modal-qa.png",
+      "reason": "root diagnostic or capture"
+    },
+    {
+      "path": "modal-test.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/.abacus.donotdelete",
+      "reason": "local credentials or platform metadata"
+    },
+    {
+      "path": "nextjs_space/.env",
+      "reason": "local credentials or platform metadata"
+    },
+    {
+      "path": "nextjs_space/.env.example",
+      "reason": "local credentials or platform metadata"
+    },
+    {
+      "path": "nextjs_space/SERPER set",
+      "reason": "local credentials or platform metadata"
+    },
+    {
+      "path": "nextjs_space/integrations/page-agent/upstream-source-1.12.4.zip!LICENSE",
+      "reason": "root diagnostic or capture"
+    },
+    {
+      "path": "nextjs_space/lib/content-studio/IMPLEMENTATION.docx![Content_Types].xml",
+      "reason": "root diagnostic or capture"
+    },
+    {
+      "path": "nextjs_space/public/downloads/NP_Platform_Competitor_Research.docx![Content_Types].xml",
+      "reason": "root diagnostic or capture"
+    },
+    {
+      "path": "nextjs_space/research/assets/band_0.png",
+      "reason": "captured research pages, not application source"
+    },
+    {
+      "path": "nextjs_space/research/assets/band_1.png",
+      "reason": "captured research pages, not application source"
+    },
+    {
+      "path": "nextjs_space/research/assets/band_2.png",
+      "reason": "captured research pages, not application source"
+    },
+    {
+      "path": "nextjs_space/research/assets/crop_templates.png",
+      "reason": "captured research pages, not application source"
+    },
+    {
+      "path": "nextjs_space/research/assets/current_practice_websites.png",
+      "reason": "captured research pages, not application source"
+    },
+    {
+      "path": "nextjs_space/research/assets/current_practice_websites_extraction.json",
+      "reason": "captured research pages, not application source"
+    },
+    {
+      "path": "nextjs_space/research/assets/current_practice_websites_source.html",
+      "reason": "captured research pages, not application source"
+    },
+    {
+      "path": "nextjs_space/tests/automatic-execution-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/automatic-execution-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/automatic-planner.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/automatic-remote.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/chat-files-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/chat-files-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/chat-files-job.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/chat-files-live.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/chat-files-live.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/chat-files-server.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/chat-files-server.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/mail-recipient-verification.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/mail-recipient-verification.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/prefill-api-verification.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/prefill-api-verification.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/prefill-verification.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/prefill-verification.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/task-completion-after.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/task-completion-after.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/task-completion-before.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/task-completion-before.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/task-completion-blocked.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/task-completion-final-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/task-completion-final.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/task-completion-final.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/task-completion-live.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/task-completion-live.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/task-completion-planner.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/task-completion-planner.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/task-completion-security.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/task-completion-stopped.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "nextjs_space/tests/task-completion-unverified.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "preview-server.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "preview-verification.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/agent-ui-restore-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/agent-ui-restore-tests.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/all-in-one-handover/NP_Sprout_All_In_One_Handover/01_Browser_Architecture/Plain_Text_Alternatives/01_Computer_Use_Execution_Addendum.txt",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/all-in-one-handover/NP_Sprout_All_In_One_Handover/01_Browser_Architecture/Plain_Text_Alternatives/02_Embedded_Browser_Master_Handover_Prompt.txt",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/all-in-one-handover/NP_Sprout_All_In_One_Handover/01_Browser_Architecture/Plain_Text_Alternatives/03_Browser_Visual_Execution_Refinement_Addendum.txt",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/all-in-one-handover/NP_Sprout_All_In_One_Handover/01_Browser_Architecture/Reference_Screenshots/01_image(20261221-091929).webp",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/all-in-one-handover/NP_Sprout_All_In_One_Handover/01_Browser_Architecture/Reference_Screenshots/02_image(20261221-091930).webp",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/all-in-one-handover/NP_Sprout_All_In_One_Handover/01_Browser_Architecture/Reference_Screenshots/03_image(20261221-091931).webp",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/all-in-one-handover/NP_Sprout_All_In_One_Handover/02_Agent_Model_and_Execution_Workflow/Plain_Text_Alternatives/01_Max_Planning_Medium_Execution_Addendum.txt",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/all-in-one-handover/NP_Sprout_All_In_One_Handover/03_Knowledge_Base_and_Training/Design_References/01_Current_Knowledge_Base_UI_Mockup.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/all-in-one-handover/NP_Sprout_All_In_One_Handover/03_Knowledge_Base_and_Training/Design_References/02_Previous_Knowledge_Base_UI_Mockup.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/all-in-one-handover/NP_Sprout_All_In_One_Handover/03_Knowledge_Base_and_Training/Design_References/03_Original_Agent_Workspace_Reference.webp",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/all-in-one-handover/NP_Sprout_All_In_One_Handover/99_FILE_MANIFEST.tsv",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/all-in-one-handover/knowledge-schema-diff.sql",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/all-in-one-handover/live-schema.prisma",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/character-audit/existing-mascots.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/chat-first-check.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/chat-first-desktop.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/chat-first-mobile-check.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/chat-first-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/feedback-loop/after.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/feedback-loop/before.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/feedback-loop/no-check.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/huddle-check.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/huddle-click-acceptance.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/huddle-click-after.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/huddle-click-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/huddle-desktop.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/huddle-regressions.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/huddle-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/knowledge-acceptance/desktop.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/knowledge-acceptance/mobile-dialog.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/knowledge-acceptance/mobile.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/knowledge-acceptance/result.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/knowledge-acceptance/upload-ready.txt",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/knowledge-design/reference_analysis.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/knowledge-training-handover/NP_Sprout_Agent_Knowledge_and_Capability_Training_Handover/02_Design_Reference/NP_Sprout_Knowledge_Base_UI_Mockup.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/mascot-phase1/ava.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/mobile-acceptance.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/mobile-before.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/mobile-current.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/mobile-hit-test.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/mobile-layout-320x740.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/mobile-layout-390x460.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/mobile-layout-390x844.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/mobile-layout-430x932.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/mobile-layout-740x390.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/mobile-layout-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/mobile-layout.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/dock-phone-before.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/dock-regressions.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/dock-regressions.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/dock-ui-acceptance.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/dock-ui-failure.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/dock-ui-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/ledger-engine-tests.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase2-browser-continuation.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase2-browser-continuation.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase2-browser-launch.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase2-browser-results-prior.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase2-browser-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase2-browser-resumed.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase2-browser-resumed.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase2-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase2-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase2-fixture-current.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase2-fixture-resumed.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase2-fixture.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase2-parent-after.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase2-preview-comparison.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase2-routing.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase2-saved-fixture.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase3-browser-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase3-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase3-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase4-browser-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase4-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase4-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase4-final-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase4-final-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase4-focused.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase4-focused.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-acceptance-launch.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-browser-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-browser-resumed.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-browser-resumed.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-chat-bounds.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-chat-bounds.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-diagnostic-launch.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-diagnostic.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-diagnostic.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-driver-launch.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-driver.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-driver.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-focused-resumed.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-focused-resumed.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-focused.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-input-feedback.txt",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-launch.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-observed-step-2.txt",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-observed-step-3.txt",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-security-resumed.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-security-resumed.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase5-security.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase6-browser-launch.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase6-browser-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase6-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase6-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase6-fixture.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase6-focused-launch.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase6-focused.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase6-focused.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase7-browser-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase7-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase7-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase7-focused.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase7-focused.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase7-runtime-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase7-runtime.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase7-runtime.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-browser-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-browser-resumed.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-browser-resumed.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-final-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-final-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-final-fixture.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-final-fixture.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-fixture-resumed.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-fixture-resumed.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-fixture.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-fixture.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-focused-resumed.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-focused.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-focused.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-postbuild-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-postbuild-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-postbuild-fixture.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-postbuild-fixture.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase8-runtime-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase9-browser-final.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase9-browser-final.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase9-browser-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase9-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase9-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/phase9-focused.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/resumed-ledger-validation.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/team-action-flow.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/workspace-acceptance-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/orchestrator-v3/workspace-acceptance.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "reference/orchestrator-v3/workspace-failure.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/calibration/Cedar.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/calibration/Maple.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/calibration/Willow.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/calibration/results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/claude-computer-use-source.txt",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/human-takeover.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/initial.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/pre-calibration-trace.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/step-0.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/step-1.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/step-10.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/step-11.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/step-12.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/step-13.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/step-14.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/step-2.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/step-3.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/step-4.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/step-5.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/step-6.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/step-7.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/step-8.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/step-9.jpg",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/proof/trace.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/ui-acceptance/result-attempt1.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/ui-acceptance/result.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/ui-before-final.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/upstream/package.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/visible-browser-kit/upstream/streaming.mdx",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/workspace-fit-1440x900.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/workspace-fit-desktop.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/workspace-fit-failure.png",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "reference/workspace-fit-results.json",
+      "reason": "historical diagnostics or captures"
+    },
+    {
+      "path": "remote-browser-remaining.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "remote-browser-remaining.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "remote-browser-tests.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "remote-browser-tests.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "screenshot-final-regression.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "screenshot-workspace-final.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "screenshot-workspace-final.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "snapshot-tests.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "snapshot-tests.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "sprout-production-check.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "team-edit-acceptance.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "team-edit-acceptance.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "team-test-server.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "version-test-dependency.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "vision-regression.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "vision-tests.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "visual-ai.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "visual-ai.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "visual-builder-acceptance.png",
+      "reason": "root diagnostic or capture"
+    },
+    {
+      "path": "visual-builder-initial.png",
+      "reason": "root diagnostic or capture"
+    },
+    {
+      "path": "visual-more.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "visual-more.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "visual-qa.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "visual-qa.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "workspace-browser-launch.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "workspace-browser.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "workspace-browser.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "workspace-continue-check.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "workspace-continue-check.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "workspace-continue-launch.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "workspace-control.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "workspace-control.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "workspace-final-check.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "workspace-final-check.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "workspace-final-launch.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "workspace-final-regression.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "workspace-final-regression.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "workspace-regression.log",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "workspace-turn-before.exit",
+      "reason": "diagnostic, generated, or credential material"
+    },
+    {
+      "path": "workspace-turn-before.log",
+      "reason": "diagnostic, generated, or credential material"
+    }
+  ],
+  "redacted_files": [
+    "nextjs_space/integrations/page-agent/upstream-source-1.12.4.zip!packages/llms/src/OpenAIClient.test.ts",
+    "nextjs_space/integrations/page-agent/upstream-source-1.12.4.zip!packages/website/src/pages/docs/advanced/custom-ui/page.tsx",
+    "nextjs_space/integrations/page-agent/upstream-source-1.12.4.zip!packages/website/src/pages/docs/advanced/page-agent-core/page.tsx",
+    "nextjs_space/integrations/page-agent/upstream-source-1.12.4.zip!packages/website/src/pages/docs/advanced/page-agent/page.tsx",
+    "nextjs_space/integrations/page-agent/upstream-source-1.12.4.zip!packages/website/src/pages/docs/advanced/page-controller/page.tsx",
+    "nextjs_space/integrations/page-agent/upstream-source-1.12.4.zip!packages/website/src/pages/docs/features/chrome-extension/page.tsx",
+    "nextjs_space/integrations/page-agent/upstream-source-1.12.4.zip!packages/website/src/pages/docs/features/models/page.tsx",
+    "nextjs_space/integrations/page-agent/upstream-source-1.12.4.zip!packages/website/src/pages/docs/introduction/quick-start/page.tsx",
+    "nextjs_space/lib/browser-vision/runtime.ts",
+    "nextjs_space/lib/internal-access.ts",
+    "nextjs_space/lib/perpetual-new-user.ts",
+    "nextjs_space/scripts/seed.ts",
+    "nextjs_space/scripts/test-referral-tools-qa.ts",
+    "reference/feedback-loop/runtime-fixture.js",
+    "reference/orchestrator-v3/phase5-fixture.js"
+  ],
+  "not_included": [
+    "live database records",
+    "cloud-stored user uploads",
+    "credential values",
+    "browser sessions",
+    "git history",
+    "installed dependencies",
+    "build caches"
+  ],
+  "validation": "archive integrity, file inventory, known-value and pattern-based secret screening; no off-platform runtime test"
+}

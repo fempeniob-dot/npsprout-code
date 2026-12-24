@@ -1,0 +1,191 @@
+{
+  "page_title": "NP Sprout — Workspace Dashboard with Live Feed and AI Agent Chat",
+  "layout_sections": [
+    {
+      "role": "navigation",
+      "tag": "nav",
+      "y_start": 0,
+      "height": 80,
+      "description": "Top navigation bar with logo on the left, nav links in the center, and notification/profile icons on the right. Light near-white background.",
+      "children": [
+        "Logo: green sprout icon + 'NP Sprout' text",
+        "Nav item: 'Workspace' (active, pill-shaped green-tinted background)",
+        "Nav item: 'Approvals' with red badge showing '2'",
+        "Nav item: 'Results' with bar chart icon",
+        "Right: Bell notification icon with green dot badge",
+        "Right: User profile icon"
+      ]
+    },
+    {
+      "role": "main_content",
+      "tag": "main",
+      "y_start": 80,
+      "height": 861,
+      "description": "Two-column layout: left panel is 'Live Feed' with real-time agent activity, right panel is a chat interface with AI agent 'Sage'.",
+      "children": [
+        "Left panel: Live Feed section",
+        "Right panel: Sage chat interface"
+      ]
+    },
+    {
+      "role": "live_feed_panel",
+      "tag": "section",
+      "y_start": 100,
+      "height": 780,
+      "description": "Left white card panel showing live agent activity. Contains header with title and agent selector dropdown, embedded Google Search Console screenshot with LIVE badge, and a list of agent activity steps with status icons and timestamps.",
+      "children": [
+        "Section title: 'Live Feed' in bold large text",
+        "Green dot + 'Real-time agent activity' subtitle",
+        "Agent selector: green avatar + 'Sage' label + dropdown chevron",
+        "Embedded screenshot: Google Search Console with 'LIVE' badge (pink/red pill)",
+        "Search Console stats: 1.2K Total clicks, 48.6K Total impressions, 2.5% Avg CTR",
+        "Line chart inside Search Console embed",
+        "Active step (green highlighted row): 'Webster is analyzing website performance...' — Now",
+        "Completed step (green check): 'Opened Google Search Console' — 2 min ago",
+        "Completed step (green check): 'Checked search performance (last 30 days)' — 2 min ago",
+        "In-progress step (empty circle, bold): 'Identifying SEO opportunities...' — Now",
+        "Pending step (light gray circle): 'Preparing optimization recommendations'",
+        "Pending step (lighter gray circle): 'Creating update draft for approval'"
+      ]
+    },
+    {
+      "role": "chat_panel",
+      "tag": "section",
+      "y_start": 100,
+      "height": 780,
+      "description": "Right panel: AI agent chat interface with Sage (Growth Coach). Header shows agent name, status badge, and options. Chat bubbles show weekly plan, user response, and agent follow-up. Bottom has message input.",
+      "children": [
+        "Back arrow chevron button",
+        "Sage avatar: green sprout icon (large)",
+        "Agent name: 'Sage' in large bold text",
+        "Agent role: 'Growth Coach' in muted gray",
+        "Status badge: green dot + 'Working' label (green pill)",
+        "Three-dot menu button",
+        "Chat bubble from Sage: 'Here's your plan for this week. ✅' in white card",
+        "Plan list inside bubble: 'Improve website SEO (in progress)' with green check, 'Outreach to 5 referral partners (done)' with green check, 'Set up review requests' with empty circle",
+        "User chat bubble (right-aligned, light gray): 'Looks good. Go ahead!'",
+        "User avatar icon (right side of user bubble)",
+        "Sage chat bubble: 'On it! I'll keep you posted here and in the live feed.'",
+        "Message input bar: '+' icon, 'Message Sage...' placeholder text, green send button"
+      ]
+    }
+  ],
+  "color_palette": {
+    "background": "#f9f9fb",
+    "nav_background": "#fdfcff",
+    "primary_text": "#1a1a1a",
+    "secondary_text": "#6b7280",
+    "accent": "#22c55e",
+    "surface": "#ffffff",
+    "additional": {
+      "active_nav_bg": "#ecfdf5",
+      "active_nav_text": "#16a34a",
+      "live_badge_bg": "#ec4899",
+      "live_badge_text": "#ffffff",
+      "working_badge_bg": "#dcfce7",
+      "working_badge_text": "#16a34a",
+      "green_check_icon": "#22c55e",
+      "user_bubble_bg": "#f3f4f6",
+      "search_console_metric_bg": "#6366f1",
+      "step_active_bg": "#dcfce7",
+      "pending_circle": "#d1d5db",
+      "send_button_bg": "#22c55e",
+      "notification_badge": "#ef4444",
+      "approval_badge": "#ef4444"
+    }
+  },
+  "typography": {
+    "primary_font": "Inter, sans-serif",
+    "headline": {
+      "size": "26px",
+      "weight": "700",
+      "color": "#111827"
+    },
+    "subheadline": {
+      "size": "14px",
+      "weight": "400",
+      "color": "#6b7280"
+    },
+    "body": {
+      "size": "15px",
+      "weight": "400",
+      "color": "#374151"
+    },
+    "label": {
+      "size": "12px",
+      "weight": "500",
+      "color": "#9ca3af"
+    }
+  },
+  "navigation": {
+    "position": "top",
+    "logo_text": "NP Sprout",
+    "items": [
+      "Workspace",
+      "Approvals",
+      "Results"
+    ],
+    "cta_buttons": [
+      {
+        "label": "Workspace",
+        "style": "primary"
+      }
+    ]
+  },
+  "text_content": {
+    "headline": "Live Feed",
+    "subheadline": "Real-time agent activity",
+    "other_prominent_text": [
+      "Sage — Growth Coach",
+      "Here's your plan for this week. ✅",
+      "Improve website SEO (in progress)",
+      "Outreach to 5 referral partners (done)",
+      "Set up review requests",
+      "Webster is analyzing website performance...",
+      "Opened Google Search Console — 2 min ago",
+      "Checked search performance (last 30 days) — 2 min ago",
+      "Identifying SEO opportunities... — Now",
+      "Preparing optimization recommendations",
+      "Creating update draft for approval",
+      "Looks good. Go ahead!",
+      "On it! I'll keep you posted here and in the live feed.",
+      "Message Sage...",
+      "Working",
+      "1.2K Total clicks",
+      "48.6K Total impressions",
+      "2.5% Avg CTR"
+    ]
+  },
+  "images_and_media": [
+    {
+      "description": "Green sprout / plant logo icon for NP Sprout brand",
+      "position": "top-left navigation",
+      "approximate_size": "40x40px"
+    },
+    {
+      "description": "Embedded screenshot of Google Search Console performance dashboard with line chart, metrics, and sidebar navigation",
+      "position": "Left Live Feed panel, upper area",
+      "approximate_size": "580x240px"
+    },
+    {
+      "description": "LIVE badge pill overlay on Search Console embed",
+      "position": "Top-right of Search Console embed",
+      "approximate_size": "60x24px"
+    },
+    {
+      "description": "Sage AI agent avatar — green sprout character icon",
+      "position": "Right chat panel header and chat bubbles",
+      "approximate_size": "56x56px"
+    },
+    {
+      "description": "Webster agent avatar — green sprout icon with animated/active indicator",
+      "position": "Active step row in Live Feed panel",
+      "approximate_size": "36x36px"
+    },
+    {
+      "description": "Green circular send button with paper-plane icon",
+      "position": "Bottom-right of chat input bar",
+      "approximate_size": "44x44px"
+    }
+  ]
+}

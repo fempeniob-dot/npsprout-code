@@ -1,0 +1,43 @@
+{
+  "id": "new-grad",
+  "facts": {
+    "credentials": [
+      "PMHNP-BC"
+    ],
+    "insurances": [],
+    "languages": [
+      "English"
+    ],
+    "feeModels": [
+      "Self-pay"
+    ],
+    "testimonials": [],
+    "providerPhotoUrl": null,
+    "logoUrl": null,
+    "acceptingNewPatients": true,
+    "practiceName": "Open Door Psychiatry",
+    "providerName": "Sam Whitfield",
+    "city": "Boise",
+    "state": "ID",
+    "careModel": "telehealth",
+    "telehealthStates": [
+      "ID"
+    ],
+    "specialties": [
+      "Anxiety",
+      "Depression"
+    ],
+    "ageGroups": [
+      "Adults"
+    ],
+    "yearsExperience": null,
+    "education": "MSN, Boise State University",
+    "bio": null,
+    "tagline": null,
+    "officeHours": null
+  },
+  "answers": {
+    "idealPatient": "Young adults starting psychiatric care for the first time.",
+    "differentiator": "Longer first visits and plain explanations."
+  }
+}

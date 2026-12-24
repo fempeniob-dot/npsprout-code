@@ -1,0 +1,16 @@
+.site :is(h1,h2,h3) { font-family: var(--font-heading); }
+.site[data-brand-corners='crisp'] { --site-radius: 4px; }
+.site[data-brand-corners='soft'] { --site-radius: 12px; }
+.site[data-brand-corners='rounded'] { --site-radius: 24px; }
+.site[data-brand-corners] section :is(a, form, details, [class*='rounded']) { border-radius: var(--site-radius) !important; }
+.site[data-brand-spacing='compact'] section { padding-block: 2.5rem !important; }
+.site[data-brand-spacing='comfortable'] section { padding-block: 4rem !important; }
+.site[data-brand-spacing='airy'] section { padding-block: 6rem !important; }
+.site[data-brand-button='outline'] :is(nav,section) :is(a[class*='text-white'][style*='background-color'], [data-practice-action]) { background-color: #fff !important; color: var(--site-color, #493962) !important; border: 2px solid var(--site-color, #493962); }
+.site :is(a,button,input,textarea,summary):focus-visible { outline: 3px solid #493962; outline-offset: 4px; }
+.stickyBooking { display: none; }
+@media (max-width: 639px) {
+ .stickyBooking { display: flex; position: fixed; left: 12px; right: 92px; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 35; min-height: 48px; align-items: center; justify-content: center; gap: 8px; padding: 12px 16px; border-radius: 12px; background: #fff; border: 2px solid currentColor; box-shadow: 0 8px 28px #17122330; font-size: 14px; font-weight: 700; }
+ .hasSticky { padding-bottom: 96px; }
+ .site[data-brand-spacing='airy'] section { padding-block: 4rem !important; }
+}

@@ -1,0 +1,556 @@
+{
+  "testedAt": "2026-12-21T00:12:05.153Z",
+  "conversations": [
+    "cmxwildtz000evqqgwehxgycd",
+    "cmxwimkj1000qvqqg2ntccndq",
+    "cmxwiopv60018vqqgfvjh9s24",
+    "cmxwir84s001pvqqgdk76x8vd"
+  ],
+  "events": [
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": "cmxwildu6000gvqqgkzrhblpn"
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/vision",
+      "status": 200,
+      "event": null,
+      "scope": "element",
+      "tool": null,
+      "error": null,
+      "image": {
+        "width": 1085,
+        "height": 271,
+        "bytes": 12187
+      },
+      "answer": "There are three vertical bars: a short blue bar on the left, a medium-height orange bar in the middle, and a tall green bar on the right. Numerical heights are not labeled.",
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "identified",
+      "scope": null,
+      "tool": "click_element_by_index",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "clicking",
+      "scope": null,
+      "tool": "click_element_by_index",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "verifying",
+      "scope": null,
+      "tool": "verify_action",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "verified",
+      "scope": null,
+      "tool": "verify_action",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "finished",
+      "scope": null,
+      "tool": "page_task",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": "cmxwimkj5000svqqgxb450u59"
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/vision",
+      "status": 200,
+      "event": null,
+      "scope": "viewport",
+      "tool": null,
+      "error": null,
+      "image": {
+        "width": 867,
+        "height": 525,
+        "bytes": 28054
+      },
+      "answer": "Inside the 'Browser integration test fixture' box, there is a bar chart with three vertical bars arranged side-by-side: a short blue bar on the left, a medium orange bar in the middle, and a tall green bar on the right.",
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/vision",
+      "status": 200,
+      "event": null,
+      "scope": "full_page",
+      "tool": null,
+      "error": null,
+      "image": {
+        "width": 861,
+        "height": 1600,
+        "bytes": 36093
+      },
+      "answer": "The page features a left navigation sidebar, a top header bar, and a main content area with helper cards and a green-bordered container holding three vertical bars colored blue, yellow/orange, and green. Below the bars is a dark green button labeled 'Open test panel' and a text input labeled 'Test label'. The rest of the page below is blank white space.",
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "verifying",
+      "scope": null,
+      "tool": "input_text",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "typed",
+      "scope": null,
+      "tool": "input_text",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "verified",
+      "scope": null,
+      "tool": "verify_action",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "verifying",
+      "scope": null,
+      "tool": "verify_action",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "verified",
+      "scope": null,
+      "tool": "verify_action",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "finished",
+      "scope": null,
+      "tool": "page_task",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": "cmxwiopvc001avqqgsjwnlj4u"
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "failed",
+      "scope": null,
+      "tool": "look_at_screen",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/vision",
+      "status": 200,
+      "event": null,
+      "scope": "element",
+      "tool": null,
+      "error": null,
+      "image": {
+        "width": 1085,
+        "height": 271,
+        "bytes": 12609
+      },
+      "answer": "Blue, orange, and green.",
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/vision",
+      "status": 200,
+      "event": null,
+      "scope": "element",
+      "tool": null,
+      "error": null,
+      "image": {
+        "width": 1085,
+        "height": 271,
+        "bytes": 12609
+      },
+      "answer": "From left to right (which is also shortest to tallest), the order is blue (shortest), orange (medium), and green (tallest).",
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "finished",
+      "scope": null,
+      "tool": "page_task",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": "cmxwirmgg001vvqqgtn0hp0gx"
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/vision",
+      "status": 200,
+      "event": null,
+      "scope": "element",
+      "tool": null,
+      "error": null,
+      "image": {
+        "width": 1085,
+        "height": 271,
+        "bytes": 12187
+      },
+      "answer": "The image shows a light-colored webpage area titled 'Browser integration test fixture' featuring three colored rectangular bars (blue, orange, green), a dark green button labeled 'Open test panel' (partially clipped at the bottom), the text 'Closed', and an input field next to the label 'Test label'.",
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "identified",
+      "scope": null,
+      "tool": "click_element_by_index",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "clicking",
+      "scope": null,
+      "tool": "click_element_by_index",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "verifying",
+      "scope": null,
+      "tool": "verify_action",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "verified",
+      "scope": null,
+      "tool": "verify_action",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/llm",
+      "status": 200,
+      "event": null,
+      "scope": null,
+      "tool": null,
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    },
+    {
+      "url": "/api/agent/execution",
+      "status": 200,
+      "event": "finished",
+      "scope": null,
+      "tool": "page_task",
+      "error": null,
+      "image": null,
+      "answer": null,
+      "executionId": null
+    }
+  ],
+  "redaction": {
+    "width": 1085,
+    "height": 271,
+    "magentaPixels": 0
+  },
+  "domPrivateLeaked": false,
+  "thirdScreenshot": {
+    "status": 429,
+    "body": {
+      "error": {
+        "message": "screenshots limit reached for this task",
+        "code": "screenshots limit reached for this task"
+      }
+    }
+  },
+  "httpPrivacy": {
+    "protectedPage": 403,
+    "unavailableAgent": 403
+  },
+  "verifiedClick": "Panel opened",
+  "verifiedInput": "browser-check",
+  "avaTask": {
+    "kind": "page_task",
+    "messageId": "cmxwir9sv001tvqqgarehvr7y"
+  },
+  "notes": "Real preview browser, authenticated existing session and live model. Temporary DOM fixture only. No screenshots retained."
+}

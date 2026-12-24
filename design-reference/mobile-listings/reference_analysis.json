@@ -1,0 +1,135 @@
+{
+  "page_title": "Premium Directories — Healthcare Provider Directory Listings",
+  "layout_sections": [
+    {
+      "role": "section_header",
+      "tag": "section",
+      "y_start": 0,
+      "height": 120,
+      "description": "Purple-tinted banner section introducing 'Premium directories' with a badge count (12), subtitle text, and a purple 'Upgrade to unlock' CTA button with crown icon",
+      "children": [
+        "Crown/trophy icon (purple, ~20x20px) on left",
+        "Heading: 'Premium directories' with badge '12'",
+        "Subtitle: 'High-intent networks where patients actively search for care.'",
+        "'Upgrade to unlock' button with crown icon, purple background (#7c5cbf approx), rounded pill shape"
+      ]
+    },
+    {
+      "role": "feature_cards",
+      "tag": "section",
+      "y_start": 120,
+      "height": 400,
+      "description": "Vertically stacked list of directory cards, each with a logo icon, directory name, 'Mental health' tag pill, short description, and a lock icon on the right indicating locked/premium content",
+      "children": [
+        "Card 1: Psychology Today — logo (blue 'PT' square), title 'Psychology Today', tag 'Mental health', description 'With over 30 million visitors per month, Psychology Today is the...', lock icon top-right",
+        "Card 2: Mental Health Match — logo (dark square with 'mh' icon), title 'Mental Health Match', tag 'Mental health', description 'By joining Mental Health Match, providers gain access to a...', lock icon top-right",
+        "Card 3: Therapist.com — logo (pink heart/check icon), title 'Therapist.com', tag 'Mental health', description 'Therapist.com is the ultimate hassle-free and budget-friendly...', lock icon top-right",
+        "Card 4 (partial): Therapy for Black Girls — logo visible at bottom, title 'Therapy for Black Girls', lock icon top-right"
+      ]
+    }
+  ],
+  "color_palette": {
+    "background": "#f1eefa",
+    "nav_background": "#f0edf9",
+    "primary_text": "#181e25",
+    "secondary_text": "#6b7280",
+    "accent": "#7c5cbf",
+    "surface": "#ffffff",
+    "additional": {
+      "badge_background": "#e9e4f3",
+      "tag_pill_background": "#ece9f7",
+      "tag_pill_text": "#6050b0",
+      "psychology_today_logo_bg": "#1a3090",
+      "psychology_today_logo_accent": "#bacdf5",
+      "lock_icon_color": "#d0d0d0",
+      "card_border": "#f3effa",
+      "upgrade_button_bg": "#7c5cbf"
+    }
+  },
+  "typography": {
+    "primary_font": "Inter, sans-serif",
+    "headline": {
+      "size": "15px",
+      "weight": "600",
+      "color": "#181e25"
+    },
+    "subheadline": {
+      "size": "13px",
+      "weight": "400",
+      "color": "#181e25"
+    },
+    "body": {
+      "size": "12px",
+      "weight": "400",
+      "color": "#4b5563"
+    },
+    "label": {
+      "size": "10px",
+      "weight": "500",
+      "color": "#6050b0"
+    }
+  },
+  "navigation": {
+    "position": "none",
+    "logo_text": null,
+    "items": [],
+    "cta_buttons": [
+      {
+        "label": "Upgrade to unlock",
+        "style": "primary"
+      }
+    ]
+  },
+  "text_content": {
+    "headline": "Premium directories",
+    "subheadline": "High-intent networks where patients actively search for care.",
+    "other_prominent_text": [
+      "Psychology Today",
+      "Mental health",
+      "With over 30 million visitors per month, Psychology Today is the...",
+      "Mental Health Match",
+      "By joining Mental Health Match, providers gain access to a...",
+      "Therapist.com",
+      "Therapist.com is the ultimate hassle-free and budget-friendly...",
+      "Therapy for Black Girls",
+      "12"
+    ]
+  },
+  "images_and_media": [
+    {
+      "description": "Crown/trophy icon in purple, used in section header next to 'Premium directories' title",
+      "position": "top-left of header section, approximately x:113 y:50",
+      "approximate_size": "20x20px"
+    },
+    {
+      "description": "Psychology Today logo — blue square with white 'PT' letters",
+      "position": "left side of card 1, approximately x:118 y:140",
+      "approximate_size": "36x36px"
+    },
+    {
+      "description": "Mental Health Match logo — dark square with stylized 'mh' icon",
+      "position": "left side of card 2, approximately x:118 y:258",
+      "approximate_size": "36x36px"
+    },
+    {
+      "description": "Therapist.com logo — pink/red heart with checkmark icon",
+      "position": "left side of card 3, approximately x:118 y:378",
+      "approximate_size": "36x36px"
+    },
+    {
+      "description": "Therapy for Black Girls logo — partial, teal/green square with 'TF' initials",
+      "position": "left side of card 4 (partial), approximately x:118 y:494",
+      "approximate_size": "36x36px"
+    },
+    {
+      "description": "Lock icons (gray padlock) indicating locked/premium content on each card",
+      "position": "top-right of each card",
+      "approximate_size": "16x16px each"
+    },
+    {
+      "description": "Crown icon inside 'Upgrade to unlock' button",
+      "position": "left of button label, approximately x:112 y:97",
+      "approximate_size": "14x14px"
+    }
+  ]
+}

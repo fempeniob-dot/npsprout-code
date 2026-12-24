@@ -1,0 +1,25 @@
+FROM node:22-bookworm-slim AS node
+FROM npsprout-leadgen-bulk:local AS bulk
+FROM npsprout-leadgen-maps:local AS maps
+FROM debian:trixie-slim
+ENV DEBIAN_FRONTEND=noninteractive PLAYWRIGHT_BROWSERS_PATH=/opt/browsers PLAYWRIGHT_DRIVER_PATH=/opt/ms-playwright-go
+RUN apt-get update && apt-get install -y --no-install-recommends r-base r-base-dev ruby ruby-dev build-essential python3 ca-certificates curl libcurl4-openssl-dev libssl-dev libxml2-dev libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 libxkbcommon0 libatspi2.0-0 libx11-6 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64 && rm -rf /var/lib/apt/lists/*
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=bulk /usr/local/bin/npsprout-nppes /usr/local/bin/npsprout-nppes
+COPY --from=maps /usr/local/bin/google-maps-scraper /usr/local/bin/google-maps-scraper
+COPY --from=maps /opt/browsers /opt/browsers
+COPY --from=maps /opt/ms-playwright-go /opt/ms-playwright-go
+RUN Rscript -e 'install.packages(c("remotes", "jsonlite"), repos="https://cloud.r-project.org")'
+RUN Rscript -e 'remotes::install_url("https://github.com/ropensci/npi/archive/f5eae3f74be8f4fa2a0fdd5774443a5f1f6c23e6.tar.gz", upgrade="never", dependencies=NA)'
+# Keep the legacy package isolated: both R repositories use the same package name.
+RUN mkdir -p /opt/npi-legacy && Rscript -e 'remotes::install_url("https://github.com/djangorris/npi/archive/94c38c1383f764f29c730c5af82aece8ee42cc6a.tar.gz", lib="/opt/npi-legacy", upgrade="never", dependencies=NA)'
+WORKDIR /opt/nppes-api
+ADD https://api.github.com/repos/adhocteam/nppes_api/tarball/33aa0c234e29415dbf2a0c81e87406581e4c83dd /source.tar.gz
+RUN tar -xzf /source.tar.gz --strip-components=1 && rm /source.tar.gz && ruby -e 'require "rubygems/package"; spec=Gem::Specification.load(Dir["*.gemspec"].first); spec.files=Dir["lib/**/*", "*.md", "LICENSE*"]; Gem::Package.build(spec)' && gem install --no-document ./*.gem
+WORKDIR /worker
+COPY worker.mjs npi-search.R npi-search.rb bulk-filter.py repositories.lock.json ./
+RUN useradd --create-home --uid 10001 worker && mkdir -p /data && chown worker:worker /data
+USER worker
+ENV LEADGEN_DATA_DIR=/data
+EXPOSE 8095
+CMD ["node", "worker.mjs"]

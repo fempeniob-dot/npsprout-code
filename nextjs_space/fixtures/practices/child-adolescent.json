@@ -1,0 +1,48 @@
+{
+  "id": "child-adolescent",
+  "facts": {
+    "credentials": [
+      "PMHNP-BC"
+    ],
+    "insurances": [
+      "BCBS NC",
+      "Medicaid"
+    ],
+    "languages": [
+      "English"
+    ],
+    "feeModels": [],
+    "testimonials": [],
+    "providerPhotoUrl": null,
+    "logoUrl": null,
+    "acceptingNewPatients": true,
+    "practiceName": "Willow Lane Child & Adolescent Psychiatry",
+    "providerName": "Daniel Okafor",
+    "city": "Raleigh",
+    "state": "NC",
+    "careModel": "both",
+    "telehealthStates": [
+      "NC"
+    ],
+    "specialties": [
+      "ADHD",
+      "Anxiety in teens",
+      "School and family support"
+    ],
+    "ageGroups": [
+      "Children",
+      "Adolescents"
+    ],
+    "yearsExperience": 12,
+    "phone": "(919) 555-0142",
+    "email": "care@willowlanepsych.com",
+    "education": null,
+    "bio": null,
+    "tagline": null,
+    "officeHours": null
+  },
+  "answers": {
+    "idealPatient": "Parents of kids 6-17 who are overwhelmed by school and behavior concerns.",
+    "differentiator": "I coordinate with schools and pediatricians and include parents in every plan."
+  }
+}

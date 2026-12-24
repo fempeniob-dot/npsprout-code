@@ -1,0 +1,50 @@
+{
+  "id": "telehealth-only",
+  "facts": {
+    "credentials": [
+      "PMHNP-BC"
+    ],
+    "insurances": [
+      "Aetna",
+      "United Healthcare"
+    ],
+    "languages": [
+      "English"
+    ],
+    "feeModels": [],
+    "testimonials": [],
+    "providerPhotoUrl": null,
+    "logoUrl": null,
+    "acceptingNewPatients": true,
+    "practiceName": "Northlight Psychiatry",
+    "providerName": "Maya Lindqvist",
+    "city": "Denver",
+    "state": "CO",
+    "careModel": "telehealth",
+    "telehealthStates": [
+      "CO",
+      "WA",
+      "OR"
+    ],
+    "specialties": [
+      "Anxiety",
+      "Depression",
+      "Medication management"
+    ],
+    "ageGroups": [
+      "Adults"
+    ],
+    "yearsExperience": 9,
+    "email": "hello@northlightpsych.com",
+    "bookingUrl": "https://northlight.example/book",
+    "education": null,
+    "bio": null,
+    "tagline": null,
+    "officeHours": null
+  },
+  "answers": {
+    "idealPatient": "Working adults who want a clinician who actually listens and explains medication choices.",
+    "differentiator": "Evening telehealth slots and 45-minute follow-ups.",
+    "soundsLikeYou": "I trained in community mental health and moved to telehealth so people could keep appointments without leaving work."
+  }
+}

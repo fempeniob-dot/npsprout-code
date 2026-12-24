@@ -1,0 +1,2 @@
+{"conversations":4,"logs":41,"correctUserAndAgent":true,"noScreenshotOrFormContents":true,"executions":[{"id":"cmxwirmgg001vvqqgtn0hp0gx","status":"finished","screenshots":1},{"id":"cmxwimkj5000svqqgxb450u59","status":"finished","screenshots":2},{"id":"cmxwiopvc001avqqgsjwnlj4u","status":"finished","screenshots":2},{"id":"cmxwildu6000gvqqgkzrhblpn","status":"finished","screenshots":1}]}
+{"removedTestLogs":41,"removedTestConversations":4,"remaining":0}

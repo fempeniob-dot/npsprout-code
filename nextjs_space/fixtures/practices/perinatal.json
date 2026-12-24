@@ -1,0 +1,48 @@
+{
+  "id": "perinatal",
+  "facts": {
+    "credentials": [
+      "PMHNP-BC",
+      "PMH-C"
+    ],
+    "insurances": [
+      "HealthPartners",
+      "Blue Plus"
+    ],
+    "languages": [
+      "English"
+    ],
+    "feeModels": [],
+    "testimonials": [],
+    "providerPhotoUrl": null,
+    "logoUrl": null,
+    "acceptingNewPatients": true,
+    "practiceName": "Second Spring Perinatal Psychiatry",
+    "providerName": "Aisha Rahman",
+    "city": "Minneapolis",
+    "state": "MN",
+    "careModel": "both",
+    "telehealthStates": [
+      "MN",
+      "WI"
+    ],
+    "specialties": [
+      "Perinatal depression and anxiety",
+      "Postpartum mood",
+      "Medication in pregnancy and breastfeeding"
+    ],
+    "ageGroups": [
+      "Adults"
+    ],
+    "yearsExperience": 10,
+    "phone": "(612) 555-0155",
+    "education": null,
+    "bio": null,
+    "tagline": null,
+    "officeHours": null
+  },
+  "answers": {
+    "idealPatient": "Pregnant and postpartum parents worried about mood and about medication safety.",
+    "differentiator": "I coordinate with OBs and lactation consultants, and I explain the evidence plainly."
+  }
+}

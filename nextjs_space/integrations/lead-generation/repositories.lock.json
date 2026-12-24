@@ -1,0 +1,9 @@
+{
+  "ropensci/npi": {"commit":"f5eae3f74be8f4fa2a0fdd5774443a5f1f6c23e6","license":"MIT","role":"primary NPI search","runtime":"R"},
+  "adhocteam/nppes_api": {"commit":"33aa0c234e29415dbf2a0c81e87406581e4c83dd","license":"MIT","role":"alternative NPI search","runtime":"Ruby"},
+  "djangorris/npi": {"commit":"94c38c1383f764f29c730c5af82aece8ee42cc6a","license":"MIT","role":"legacy package installed separately; not enabled for live queries","runtime":"R"},
+  "nikothomas/nppes": {"commit":"2a731e78944125af29c8db9ab5dd15213c1a44e4","license":"MIT (Cargo.toml and README)","role":"bulk record parser","runtime":"Rust"},
+  "gosom/google-maps-scraper": {"commit":"903b96d7aa8863188022c04db220e44f3218c860","license":"MIT","role":"Maps and website-email extraction","runtime":"Go + Chromium"},
+  "reacherhq/check-if-email-exists": {"commit":"5fba96e451e987abd7a03ef89dd30df3cc9a0a18","license":"MIT","role":"email verification","runtime":"Rust"},
+  "zmh/shrinksearch": {"commit":null,"license":"not declared","role":"reference only; static NYC data, excluded from active ingestion","runtime":"HTML"}
+}

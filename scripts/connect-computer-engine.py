@@ -1,0 +1,25 @@
+from pathlib import Path
+root=Path('/home/ubuntu/worktrees/106cee05f0/marketing_app/nextjs_space')
+p=root/'lib/browser-vision/remote-execution.ts';s=p.read_text()
+s=s.replace("import { provider, imageModel }", "import { imageModel }")
+s=s.replace("import { ScreenshotConflict }", "import { decideComputerAction, completeComputerTool } from './computer-use-engine';\nimport { ScreenshotConflict }")
+a=s.index('        const reply = await provider(');b=s.index('        try { assertSnapshot',a)
+s=s[:a]+'''        const a = await decideComputerAction(s,frame,model,persona,observation); s.steps++; s.zoomImage=undefined;
+        if(s.status!=='running'||s.humanControl||controlVersion!==(s.controlVersion||0)){completeComputerTool(s,'Control transferred; stale action cancelled',true);break;}
+'''+s[b:]
+s=s.replace("s.lastResult=result;", "s.lastResult=result;completeComputerTool(s,result);")
+s=s.replace("s.lastResult='Completion denied: verify the changed state first.';continue;", "s.lastResult='Completion denied: verify the changed state first.';completeComputerTool(s,s.lastResult,true);continue;")
+s=s.replace("s.status='finished';s.lastResult=", "s.status='finished';completeComputerTool(s,'Task completed after verification');s.lastResult=")
+s=s.replace("if(a.tool==='ask_user'){s.status=", "if(a.tool==='ask_user'){completeComputerTool(s,'Waiting for user');s.status=")
+s=s.replace("s.lastResult='Fresh screenshot captured.';continue;", "s.lastResult='Fresh screenshot captured.';completeComputerTool(s,s.lastResult);continue;")
+s=s.replace("catch {s.lastResult='Action blocked or failed.", "catch {completeComputerTool(s,'Action failed; inspect before choosing a new action',true);s.lastResult='Action blocked or failed.")
+s=s.replace("if(command==='reject'){s.status=", "if(command==='reject'){completeComputerTool(s,'User declined this action',true);s.status=")
+s=s.replace("['click_element','type_text','select_option','click','double_click','right_click','drag','press_key']", "['click_element','type_text','select_option','click','double_click','right_click','middle_click','drag','press_key','navigate_browser','back','forward']")
+p.write_text(s)
+p=root/'lib/browser-vision/remote-browser.ts';s=p.read_text().replace("  zoomImage?:", "  toolHistory?: any[]; pendingTool?: import('./computer-use-engine').ToolCall; modelUsage?: {input:number;output:number;calls:number};\n  zoomImage?:")
+s=s.replace("'double_click', 'right_click', 'drag'", "'double_click', 'right_click', 'middle_click', 'drag'")
+s=s.replace("['click','double_click','right_click','move_mouse'", "['click','double_click','right_click','middle_click','move_mouse'")
+s=s.replace("['double_click','right_click'].includes", "['double_click','right_click','middle_click'].includes")
+s=s.replace("a.tool==='right_click'?'right':'left'", "a.tool==='right_click'?'right':a.tool==='middle_click'?'middle':'left'")
+p.write_text(s)
+p=root/'lib/browser-vision/remote-tools.ts';s=p.read_text().replace("'double_click','right_click'", "'double_click','right_click','middle_click'");p.write_text(s)

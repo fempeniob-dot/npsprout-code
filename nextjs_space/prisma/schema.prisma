@@ -1,0 +1,4100 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-arm64-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  name            String?
+  firstName       String?
+  lastName        String?
+  password        String?
+  emailVerified   DateTime?
+  image           String?
+  role            String    @default("user")
+  plan            String    @default("free")
+  signupSource    String    @default("direct")
+  userType        String    @default("solo")
+  onboardingStage String    @default("not_started")
+  preferredGoal   String?
+  profileImageUrl String?
+  onboardedAt     DateTime?
+  lastActiveAt    DateTime?
+  activatedAt     DateTime?
+  activationStep  Int       @default(0)
+  autoGuides      Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  accounts                   Account[]
+  sessions                   Session[]
+  practiceProfile            PracticeProfile?
+  googleReadiness            GoogleReadiness?
+  referralContacts           ReferralContact[]
+  outreachSequences          OutreachSequence[]
+  actionLogs                 ActionLog[]
+  leads                      Lead[]
+  communityGroups            CommunityGroup[]
+  groupPosts                 GroupPost[]
+  templates                  Template[]
+  generatedContent           GeneratedContent[]
+  practiceInterviewState     PracticeInterviewState?
+  profileConsents            ProfileConsent[]
+  practiceContentDrafts      PracticeContentDraft[]
+  websiteSettings            WebsiteSettings?
+  practiceDomains            PracticeDomain[]
+  domainEvents               DomainEvent[]
+  archivedWebsites           ArchivedWebsite[]
+  gbpAutopilot               GbpAutopilot?
+  monthlyGoals               MonthlyGoal[]
+  listingStatuses            ListingStatus[]
+  listingCopyPack            ListingCopyPack?
+  listingClicks              ListingClick[]
+  rotationProgram            RotationProgram?
+  rotationInquiries          RotationInquiry[]
+  visibilityAudits           VisibilityAudit[]
+  dailyDiscoveryLogs         DailyDiscoveryLog[]
+  discoveryCampaigns         DiscoveryCampaign[]
+  milestones                 UserMilestone[]
+  mailCampaigns              MailCampaign[]
+  mailBatches                MailBatch[]
+  competitorProfiles         CompetitorProfile[]
+  marketAlerts               MarketAlert[]
+  notificationPreference     NotificationPreference?
+  scheduledJobs              ScheduledJob[]
+  engagementSnapshots        EngagementSnapshot[]
+  calendarIntegration        CalendarIntegration?
+  courseProgress             UserCourseProgress[]
+  lessonProgress             UserLessonProgress[]
+  certificates               Certificate[]
+  programCertificates        ProgramCertificate[]
+  reengagementEmails         ReengagementEmail[]
+  marketSnapshots            MarketSnapshot[]
+  competitorInsights         CompetitorInsight[]
+  shareEvents                ShareEvent[]
+  referralsMade              AcademyReferral[]           @relation("Referrer")
+  referredBy                 AcademyReferral[]           @relation("Referred")
+  referralCode               String?                     @unique
+  cardCredits                Int                         @default(0)
+  supportAgent               Boolean                     @default(false)
+  supportConversations       SupportConversation[]       @relation("SupportMember")
+  supportAssigned            SupportConversation[]       @relation("SupportAssignee")
+  supportMessages            SupportMessage[]
+  supportAiTurns             SupportAiTurn[]
+  supportPresence            SupportPresence?
+  // PT Optimizer V2 relations
+  competitionCaptures        CompetitionCapture[]
+  inquiryPulses              InquiryPulse[]
+  listingAreaChanges         ListingAreaChange[]
+  locationExplorations       LocationExploration[]
+  streakFreezes              Int                         @default(0)
+  streakBrokenAt             DateTime?
+  streakFreezeUsedAt         DateTime?
+  cardOrders                 CardOrder[]
+  creditTransactions         CreditTransaction[]
+  mailCreditState            MailCreditState?
+  mailCreditPeriods          MailCreditPeriod[]
+  mailCreditPurchases        MailCreditPurchase[]
+  mailSendAttempts           MailSendAttempt[]
+  userEvents                 UserEvent[]
+  guideProgress              GuideProgress[]
+  errorLogs                  ErrorLog[]
+  healthScores               UserHealthScore[]
+  smartNudges                SmartNudge[]
+  weeklyDigests              WeeklyDigest[]
+  learningRecs               LearningRecommendation[]
+  growthChats                GrowthAdvisorChat[]
+  msgPhoneNumber             MsgPhoneNumber?
+  msgStaff                   MsgStaff[]
+  msgContacts                MsgContact[]
+  msgConversations           MsgConversation[]
+  msgWaTemplates             MsgWaTemplate[]
+  msgCalls                   MsgCall[]
+  msgSavedReplies            MsgSavedReply[]
+  msgNotes                   MsgNote[]
+  msgPushSubscriptions       MsgPushSubscription[]
+  calendarItems              ContentCalendarItem[]
+  followUpRuns               FollowUpSequenceRun[]
+  patientAttributions        PatientAttribution[]
+  growthScoreSnapshots       GrowthScoreSnapshot[]
+  directoryListingPrefs      DirectoryListingPref[]
+  outreachEmails             OutreachEmail[]
+  outreachPreference         OutreachPreference?
+  practiceTasks              PracticeTask[]
+  listingMailbox             ListingMailbox?
+  outreachMailbox            OutreachMailbox?
+  outreachReplies            OutreachReply[]
+  outreachProvisionedMailbox OutreachProvisionedMailbox?
+
+  studioDrafts                  StudioDraft[]
+  studioPreferences             StudioPreferences?
+  studioGenerations             StudioGeneration[]
+  moveInteractions              MoveInteraction[]
+  subscriptions                 Subscription[]
+  // Stripe billing (additive). `plan` stays the single source of entitlements;
+  // the webhook keeps it in sync with the subscription below.
+  stripeCustomerId              String?
+  stripeSubscriptionId          String?
+  subscriptionStatus            String? // active | trialing | past_due | canceled | unpaid | incomplete
+  subscriptionPlan              String? // starter | pro (plan on the Stripe subscription)
+  subscriptionPeriodEnd         DateTime?
+  subscriptionCancelAtPeriodEnd Boolean            @default(false)
+  campaignId                    String? // app-managed campaign applied at signup
+  campaignName                  String?
+  campaignDiscount              String? // e.g. "50% off for the first 3 months"
+
+  @@index([email])
+  @@index([stripeCustomerId])
+  @@index([stripeSubscriptionId])
+}
+
+// Processed Stripe webhook event ids — makes the handler idempotent on retries.
+model StripeWebhookEvent {
+  id        String   @id
+  type      String
+  createdAt DateTime @default(now())
+}
+
+// ============ Subscriptions & billing ledger ============
+// Recurring subscription records and their payment/invoice history. These are a
+// historical LEDGER for the admin billing views — `User.plan` / `User.subscription*`
+// stay the single source of entitlement truth. Seeded with demo data now; the
+// Stripe webhook will upsert real rows here once checkout subscriptions connect.
+model Subscription {
+  id                   String                @id @default(cuid())
+  userId               String
+  user                 User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan                 String // free | starter | pro
+  status               String // active | trialing | past_due | canceled | unpaid | incomplete
+  interval             String                @default("month") // month | year
+  amountCents          Int                   @default(0) // charge per interval, in cents
+  currency             String                @default("usd")
+  isMemberRate         Boolean               @default(false) // $99 member rate vs $199 public
+  currentPeriodStart   DateTime?
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean               @default(false)
+  canceledAt           DateTime?
+  startedAt            DateTime              @default(now())
+  stripeSubscriptionId String?               @unique
+  stripeCustomerId     String?
+  payments             SubscriptionPayment[]
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([plan])
+}
+
+// One invoice / payment attempt against a Subscription.
+model SubscriptionPayment {
+  id                    String       @id @default(cuid())
+  subscriptionId        String
+  subscription          Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  userId                String
+  amountCents           Int          @default(0)
+  currency              String       @default("usd")
+  status                String // paid | failed | refunded | pending
+  periodStart           DateTime?
+  periodEnd             DateTime?
+  paidAt                DateTime?
+  description           String?
+  stripeInvoiceId       String?      @unique
+  stripePaymentIntentId String?
+  createdAt             DateTime     @default(now())
+
+  @@index([subscriptionId])
+  @@index([userId])
+  @@index([status])
+}
+
+// Admin Hub task manager (/admin/tasks, Dec 2026; first built as the Practice Toolkit, removed Oct 2026,
+// re-requested): priority, cadence and a streak that counts consecutive on-cadence completions. Per admin.
+model PracticeTask {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title           String
+  notes           String?
+  priority        String    @default("medium") // low | medium | high
+  frequency       String    @default("once") // once | daily | weekly | monthly
+  category        String? // e.g. listings, content, outreach, admin
+  done            Boolean   @default(false)
+  dueAt           DateTime?
+  lastCompletedAt DateTime?
+  streak          Int       @default(0)
+  bestStreak      Int       @default(0)
+  completions     Int       @default(0)
+  sortOrder       Int       @default(0)
+  archivedAt      DateTime?
+  undo            Json? // snapshot taken before the last completion so "uncomplete" restores streak/dates exactly
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([userId, archivedAt])
+  @@index([userId, done])
+}
+
+// Per-user opt-in for each directory/channel shown in the Directory Listings tool.
+// A missing row means the channel has never been touched (defaults applied in code).
+model DirectoryListingPref {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channelSlug String
+  visible     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, channelSlug])
+  @@index([userId])
+}
+
+model PracticeProfile {
+  id                       String    @id @default(cuid())
+  userId                   String    @unique
+  user                     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  practiceName             String?
+  practiceType             String?   @default("solo")
+  npi                      String?
+  phone                    String?
+  states                   String[]  @default([])
+  specialties              String[]  @default([])
+  insurances               String[]  @default([])
+  serviceCities            String[]  @default([])
+  bookingLink              String?
+  website                  String?
+  logoUrl                  String?
+  brandColor               String?
+  contactEmail             String?
+  bio                      String?
+  tagline                  String?
+  yearsExperience          Int?
+  education                String?
+  certifications           String[]  @default([])
+  zipCode                  String?
+  googlePlaceId            String?
+  ptProfileUrl             String?
+  lastPtRefreshAt          DateTime?
+  // PT Optimizer V2 fields
+  listingArea1Zip          String?
+  listingArea2Zip          String?
+  officeZip                String?
+  rotationCadenceDays      Int       @default(30)
+  lastListingAreaChangedAt DateTime?
+  licenseStates            String[]  @default([])
+  insurancePanels          String[]  @default([])
+  topSpecialties           String[]  @default([])
+  feeModel                 String?
+  feeModels                String[]  @default([])
+  hasVideo                 Boolean   @default(false)
+  hasHeadshot              Boolean   @default(false)
+  listingSlug              String?
+  listingsIntakeAt         DateTime? // done-for-you intake submitted (Directory Listings)
+  listingsIntakeNote       String? // anything the NP wants our team to know
+  // Home "Practice Information" (one source of truth for website + referrals + listings)
+  streetAddress            String?
+  suite                    String?
+  licenseNumber            String?
+  credentials              String[]  @default([])
+  languages                String[]  @default([])
+  ageGroups                String[]  @default([])
+  populations              String[]  @default([])
+  onboardingAnswers        Json?     // provenance for prefilled practice answers
+  deliveryModes            String[]  @default([])
+  acceptingNewPatients     Boolean?
+  officeHours              String?
+  welcomeSeenAt            DateTime? // first-run welcome prompt dismissed/accepted
+  practiceInfoSkippedAt    DateTime? // NP chose "skip for now" on Practice Information
+  interviewCompletedAt     DateTime? // Practice Interview reached its last question (never gates anything)
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  @@index([listingSlug])
+}
+
+// Practice Interview progress — one row per member. Skipped never means "confirmed absent".
+model PracticeInterviewState {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  currentFieldKey String?
+  answeredKeys    String[]  @default([])
+  skippedKeys     String[]  @default([])
+  sessionJson     Json?
+  startedAt       DateTime  @default(now())
+  lastMessageAt   DateTime  @default(now())
+  completedAt     DateTime?
+  dismissedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+// Versioned member consents. The exact sentence shown is stored with every acceptance.
+// consentKey: 'done-for-you-v1' (team-performed actions), 'public-address-v1' (publish street/ZIP).
+model ProfileConsent {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  consentKey String
+  version    Int       @default(1)
+  text       String
+  source     String    // 'interview' | 'form'
+  acceptedAt DateTime  @default(now())
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, consentKey])
+}
+
+// AI drafts for descriptive practice fields only (bio, tagline). Approved drafts are copied
+// into PracticeProfile through the one save path; this table is history, not a second truth.
+model PracticeContentDraft {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fieldKey   String    // 'bio' | 'tagline'
+  style      String    // 'warm' | 'clinical' | 'concise'
+  content    String
+  factsHash  String
+  model      String?
+  status     String    @default("draft") // draft | approved | discarded
+  approvedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, fieldKey])
+}
+
+model GoogleReadiness {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hasProfile      String? // 'yes' | 'no' | 'unsure'
+  officeType      String? // 'home' | 'commercial' | 'telehealth'
+  addressConcern  Boolean   @default(false) // worried about home address showing
+  verified        String? // 'yes' | 'no' | 'unsure'
+  recommendedPath String? // 'sab' | 'storefront' | 'create-sab' | 'fix-visibility'
+  primaryGoal     String? // 'reviews' | 'maps' | 'website' | 'unsure'
+  completedSteps  String[]  @default([]) // ids of guided setup steps marked done
+  setupStartedAt  DateTime? // when they first began the guided setup tracker
+  completed       Boolean   @default(false)
+  dismissed       Boolean   @default(false)
+  completedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model ReferralContact {
+  id                 String                   @id @default(cuid())
+  userId             String
+  user               User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name               String
+  email              String?
+  phone              String?
+  practiceName       String?
+  practiceType       String?
+  specialty          String?
+  address            String?
+  city               String?
+  state              String?
+  zipCode            String?
+  website            String?
+  placeId            String?
+  rating             Float?
+  reviewCount        Int?
+  stage              String                   @default("to_contact")
+  priorityScore      Int                      @default(0)
+  notes              String?
+  isSample           Boolean                  @default(false)
+  source             String?
+  lastContactedAt    DateTime?
+  nextFollowUpAt     DateTime?
+  enrolledSequenceId String?
+  currentStepIndex   Int                      @default(0)
+  npi                String?
+  introToken         String?
+  fitScore           Int?
+  lastEngagedAt      DateTime?
+  repliedAt          DateTime?
+  addressStatus      String?
+  addressVerifiedAt  DateTime?
+  enrichedAt         DateTime?
+  enrichmentStatus   String?
+  leadGrade          Int?
+  sharedLeadId       String?
+  addressSuggestion  Json?
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+  activities         ContactActivity[]
+  mailCampaigns      MailCampaign[]
+  outreachEmails     OutreachEmail[]
+  outreachReplies    OutreachReply[]
+  enrichmentFields   ContactEnrichmentField[]
+  enrichmentRuns     EnrichmentRun[]
+
+  @@index([userId])
+  @@index([userId, stage])
+  @@index([introToken])
+}
+
+model ContactActivity {
+  id          String          @id @default(cuid())
+  contactId   String
+  contact     ReferralContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  type        String
+  description String?
+  metadata    Json?
+  createdAt   DateTime        @default(now())
+
+  @@index([contactId])
+}
+
+model OutreachSequence {
+  id          String   @id @default(cuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  steps       Json     @default("[]")
+  isSystem    Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model ActionLog {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  actionType  String
+  category    String?
+  title       String?
+  description String?
+  metadata    Json?
+  completed   Boolean   @default(false)
+  completedAt DateTime?
+  points      Int       @default(0)
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([userId, createdAt])
+}
+
+model DailyDiscoveryLog {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date        DateTime @default(now()) @db.Date
+  searchCount Int      @default(0)
+  addedCount  Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, date])
+  @@index([userId])
+}
+
+// One saved lead search ("campaign") in the Referral Builder Discover tab:
+// the location searched, when, and a snapshot of every result from each source,
+// so members keep a data bank they can filter, rename and download later.
+model DiscoveryCampaign {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  zip         String   @default("")
+  city        String   @default("")
+  state       String   @default("")
+  searchedAt  DateTime @default(now())
+  npiResults  Json     @default("[]")
+  googleResults Json   @default("[]")
+  aiResults   Json     @default("[]")
+  npiCount    Int      @default(0)
+  googleCount Int      @default(0)
+  aiCount     Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, searchedAt])
+}
+
+model Lead {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type         String   @default("form")
+  source       String?
+  sourceDetail String?
+  name         String?
+  email        String?
+  phone        String?
+  message      String?
+  status       String   @default("new")
+  // Website inquiry pipeline (kanban): new | contacted | scheduled | closed | archived.
+  // Separate from `status` so legacy lead workflows are untouched.
+  stage           String    @default("new")
+  lastContactedAt DateTime?
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId])
+  @@index([userId, status])
+  @@index([userId, stage])
+}
+
+model ConciergeLead {
+  id         String   @id @default(cuid())
+  name       String
+  email      String
+  phone      String?
+  interest   String?
+  source     String   @default("landing_concierge")
+  status     String   @default("new")
+  transcript Json?
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model CommunityGroup {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  platform    String   @default("facebook")
+  url         String?
+  memberCount Int?
+  category    String?
+  posted      Boolean  @default(false)
+  utmCode     String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model GroupPost {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  groupId      String?
+  groupName    String?
+  platform     String    @default("facebook")
+  title        String?
+  content      String
+  postType     String?
+  utmCode      String?
+  status       String    @default("draft")
+  scheduledFor DateTime?
+  clicks       Int       @default(0)
+  responses    Int       @default(0)
+  conversions  Int       @default(0)
+  postedAt     DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @default(now()) @updatedAt
+
+  @@index([userId])
+  @@index([userId, status])
+  @@index([userId, scheduledFor])
+}
+
+model Template {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  category  String
+  type      String
+  subject   String?
+  content   String
+  variables String[] @default([])
+  isSystem  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([category])
+}
+
+model GeneratedContent {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform    String
+  contentType String
+  content     String
+  keywords    String[] @default([])
+  specialties String[] @default([])
+  tone        String?
+  isSample    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([userId, platform])
+}
+
+model GbpAutopilot {
+  id                   String    @id @default(cuid())
+  userId               String    @unique
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enabled              Boolean   @default(false)
+  primaryCategory      String?
+  attributes           String[]  @default([])
+  qaItems              Json?
+  photoReminderDone    Boolean   @default(false)
+  setupCompleted       Boolean   @default(false)
+  lastPostGeneratedAt  DateTime?
+  currentDraft         Json?
+  currentDraftMonth    String?
+  currentDraftApproved Boolean   @default(false)
+  reviewRequestsQueued Int       @default(0)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model WebsiteSettings {
+  builderHtml             String?               @db.Text
+  id                      String                @id @default(cuid())
+  userId                  String                @unique
+  user                    User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slug                    String                @unique
+  published               Boolean               @default(false)
+  theme                   String                @default("professional")
+  tone                    String                @default("warm")
+  enabledSections         String[]              @default([])
+  heroTitle               String?
+  heroSubtitle            String?
+  aboutContent            String?
+  servicesContent         String?
+  servicesList            Json?
+  whatToExpect            Json?
+  heroImageUrl            String?
+  providerPhotoUrl        String?
+  ctaLabel                String?
+  processSteps            Json?
+  faqItems                Json?
+  testimonials            Json?
+  contactEmail            String?
+  contactPhone            String?
+  primaryColor            String?               @default("#6B46C1")
+  bookingUrl              String?
+  sectionVariants         Json?
+  videoBlocks             Json? // [{ id, host, embedUrl, title?, after }] — safe video embeds (YouTube/Vimeo/Loom)
+  sectionStyles           Json? // { [sectionId]: { type, color?, color2?, imageUrl?, overlay?, tone? } } — per-section backgrounds
+  imageMeta               Json? // { hero?: { alt?, focalX?, focalY? }, provider?: {...} } — photo alt text + focal point
+  fontPairing             String?
+  designStyle             String?
+  publishedContent        Json?
+  publishedAt             DateTime?
+  hideBuiltWith           Boolean?
+  copySource              String? // 'instant' | 'ai' | 'manual' — how the current draft copy was produced
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+  siteArchitecture        Json? // Versioned multi-page draft; publication is frozen in publishedContent.
+  servicePages            ServicePage[]
+  brandStyle              Json?
+  seoTitle                String?
+  seoDescription          String?
+  stickyBooking           Boolean               @default(false)
+  bookingType             String? // 'link' (default, off-page button) | 'embed' (in-page calendar, paid plans)
+  bookingEmbedUrl         String? // scheduling URL to embed in an iframe (premium)
+  siteVersion             Int                   @default(1) // 1 = legacy renderer, 2 = Atelier site document renderer
+  siteDocument            Json? // v2 draft SiteDocument (lib/site/schema.ts)
+  publishedSiteDocument   Json? // v2 snapshot served on /practice/[slug] when siteVersion === 2
+  siteQuality             Json? // last lint/QA result for the draft document
+  assistantMemory         Json? // VoiceProfile for the site assistant (lib/website-voice-memory.ts): tone, avoid/prefer words, approved/rejected examples
+  customDomain            String? // Pro: requested domain, e.g. drsmithpsych.com
+  customDomainStatus      String? // 'requested' (records shown) | 'verified' (DNS correct, awaiting activation) | 'connected' (live) | null
+  customDomainRequestedAt DateTime?
+  customDomainToken       String? // ownership value the member publishes in the _npsprout TXT record
+  customDomainCheckedAt   DateTime? // last DNS probe (hourly job or member "Check now")
+  customDomainVerifiedAt  DateTime? // first time both records resolved correctly
+  customDomainCheck       Json? // last probe findings { txt: bool, cname: bool, foundCname: string|null, foundTxt: string[] }
+  healthCheck             Json? // last PageSpeed + Google reviews snapshot {checkedAt, pagespeed, reviews}
+  editHistory             Json? // persistent undo/redo stack {past: [], future: [], updatedAt} (≤30 each, ≤300 KB)
+  profileSyncSignature    String? // signature of PracticeProfile fields at last build/sync; drives the "update from my info" nudge (lib/website-from-profile.ts)
+  aiDraftFields           Json? // { [field]: true } — fields filled by the publish-checklist "Generate for me" AI helper; drives the "AI draft — review anytime" reminder
+  versions                WebsiteVersion[]
+  dailyMetrics            WebsiteDailyMetric[]
+  healthReports           WebsiteHealthReport[]
+}
+
+model WebsiteHealthReport {
+  id                String          @id @default(cuid())
+  websiteSettingsId String
+  websiteSettings   WebsiteSettings @relation(fields: [websiteSettingsId], references: [id], onDelete: Cascade)
+  createdAt         DateTime        @default(now())
+  score             Int
+  findings          Json // [{ id, severity: 'error'|'warning'|'info', section, message, fix?: string (assistant prompt) }]
+  source            String          @default("manual") // 'manual' | 'scheduled'
+
+  @@index([websiteSettingsId, createdAt])
+}
+
+model WebsiteVersion {
+  id                String          @id @default(cuid())
+  websiteSettingsId String
+  websiteSettings   WebsiteSettings @relation(fields: [websiteSettingsId], references: [id], onDelete: Cascade)
+  name              String
+  content           Json
+  createdAt         DateTime        @default(now())
+
+  @@index([websiteSettingsId, createdAt])
+}
+
+model WebsiteDailyMetric {
+  id                String          @id @default(cuid())
+  websiteSettingsId String
+  websiteSettings   WebsiteSettings @relation(fields: [websiteSettingsId], references: [id], onDelete: Cascade)
+  day               DateTime        @db.Date
+  views             Int             @default(0)
+  booking           Int             @default(0)
+  phone             Int             @default(0)
+  contact           Int             @default(0)
+
+  @@unique([websiteSettingsId, day])
+}
+
+model ServicePage {
+  id                String          @id @default(cuid())
+  websiteSettingsId String
+  websiteSettings   WebsiteSettings @relation(fields: [websiteSettingsId], references: [id], onDelete: Cascade)
+  title             String
+  slug              String
+  heroHeadline      String?
+  content           String?
+  seoTitle          String?
+  seoDescription    String?
+  sortOrder         Int             @default(0)
+  published         Boolean         @default(true)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@unique([websiteSettingsId, slug])
+  @@index([websiteSettingsId])
+}
+
+// A full snapshot of a user's website, taken when they delete/reset their site.
+// Lets an admin restore the whole site (draft + published copy + service pages)
+// later. Additive and independent of WebsiteSettings so deletes never lose data.
+model ArchivedWebsite {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label        String // human label, e.g. practice name or "Website archived on <date>"
+  slug         String
+  wasPublished Boolean   @default(false)
+  siteVersion  Int       @default(1)
+  settings     Json // full WebsiteSettings field snapshot (content, design, publish state)
+  servicePages Json? // serialized ServicePage[] captured at archive time
+  archivedAt   DateTime  @default(now())
+  restoredAt   DateTime?
+  restoredBy   String? // admin email that restored it
+
+  @@index([userId, archivedAt])
+  @@index([archivedAt])
+}
+
+model MonthlyGoal {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  month           Int
+  year            Int
+  newContacts     Int      @default(5)
+  emailsSent      Int      @default(10)
+  callsMade       Int      @default(5)
+  referralsGained Int      @default(2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([userId, month, year])
+  @@index([userId])
+}
+
+// One row per NP x directory (publisher slug from lib/listings/registry.ts).
+// status: not_started | in_progress | assist_requested | assist_in_progress |
+//         needs_np_action | live | paused
+// lane:   self | assisted
+model ListingStatus {
+  id                 String    @id @default(cuid())
+  userId             String
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform           String
+  status             String    @default("not_started")
+  profileUrl         String?
+  notes              String?
+  lane               String    @default("self")
+  markedLiveAt       DateTime?
+  assistRequestedAt  DateTime?
+  assistAssignee     String?
+  assigneeUserId     String? // team login (role 'fulfillment') this request is delegated to; assistAssignee keeps the display name
+  assignedAt         DateTime?
+  assistNotes        String?
+  npNote             String?
+  npUpdate           String?
+  evidenceUrl        String?
+  lastAuditAt        DateTime?
+  lastAuditFound     Boolean?
+  lastSeenAt         DateTime? // last time the member opened /listings while this request was open (admin 'seen by member' marker)
+  napScore           Int? // 0-100 name/address/phone consistency from the last verification
+  verifiedAt         DateTime? // last time the listing was found live by an automated check or staff evidence
+  verifiedBy         String? // 'audit' | 'drift' | 'staff' | 'override'
+  evidence           Json? // last evidence row {publisher, foundUrl, snapshotAt, nameMatch, phoneMatch, addressMatch, method, note}
+  accountEmail       String? // email the team registered this directory account with (the member's designated listings address)
+  accountSecret      String? // directory account password, AES-256-GCM encrypted (lib/listings/vault.ts) — never stored in plain text
+  accountSecretSetAt DateTime?
+  handoverReadyAt    DateTime? // set when the listing is live+verified and the account is eligible to hand to the member
+  handedOverAt       DateTime? // set when the account login+password were delivered to the member (one-time credential link consumed)
+  requestNotifiedAt  DateTime? // last time an admin "new request" email was sent for this listing (debounces repeat on/off toggles)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([userId, platform])
+  @@index([userId])
+  @@index([lane, status])
+  @@index([status, assistAssignee])
+  @@index([assigneeUserId, status])
+}
+
+// Audit trail for the directory-submission queue: every status change,
+// assignment, note or NP-visible update, from either the rep (admin) or the
+// NP themselves. Powers the ops activity feed and time-to-live metrics.
+model ListingEvent {
+  id         String   @id @default(cuid())
+  userId     String
+  publisher  String
+  kind       String
+  fromStatus String?
+  toStatus   String?
+  actor      String
+  actorType  String   @default("admin")
+  note       String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, publisher, createdAt])
+  @@index([createdAt])
+  @@index([kind, createdAt])
+}
+
+// The LLM-written "copy pack" for one NP: every bio length / tagline /
+// specialty list every directory needs, generated once from the master
+// profile and re-used across publishers via the registry field maps.
+model ListingCopyPack {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pack          Json
+  profileHash   String
+  version       Int       @default(1)
+  approvedAt    DateTime?
+  publisherCopy Json? // { [publisherSlug]: PublisherCopyRecord } — per-directory validated copy (lib/listings/publisher-specs.ts)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+// A click on a tracked directory link (/l/{slug}/{publisher}).
+model ListingClick {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  publisher String
+  referer   String?
+  area      String? // Smart Rotation: the service-area ZIP the link was tagged with (?a=ZIP)
+  createdAt DateTime @default(now())
+
+  @@index([userId, publisher])
+  @@index([userId, createdAt])
+  @@index([userId, area, createdAt])
+}
+
+// Smart Rotation (live mode): the member's rotation program persisted server-side.
+// `state` is the full RotState the rotation client works with; `live` means real
+// tracked-link metrics drive the cycle instead of the preview simulation.
+model RotationProgram {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  state     Json
+  live      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Smart Rotation (live mode): an inquiry the member attributes to one service area
+// during a cycle (directories do not report inquiries per area).
+model RotationInquiry {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cycle     Int
+  zip       String
+  slot      String // 'anchor' | 'test'
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, cycle])
+  @@index([userId, createdAt])
+}
+
+// A Google-based visibility audit (Serper). userId is null for the public
+// lead-magnet audit; email captures the lead in that case.
+model VisibilityAudit {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email      String?
+  name       String
+  credential String?
+  city       String?
+  state      String?
+  results    Json
+  evidence   Json? // EvidenceRow[] — one per publisher checked (found URL, snapshot time, NAP matches, method)
+  method     String? // 'serper' | 'direct'
+  score      Int      @default(0)
+  queries    Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([email])
+}
+
+model MoveTemplate {
+  id           String   @id @default(cuid())
+  category     String
+  title        String
+  description  String
+  whyItAppears String? // "Why this appears" line shown on the member card
+  actionType   String
+  points       Int      @default(10)
+  difficulty   String   @default("easy")
+  duration     String   @default("5 min")
+  proOnly      Boolean  @default(false)
+  sortOrder    Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  @@index([category])
+  @@index([isActive])
+}
+
+// Member interactions with Daily Moves — powers the admin analytics pipeline
+// (shown -> do_now -> later -> not_relevant -> completed). Additive; no emails.
+model MoveInteraction {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  templateId String?
+  actionType String
+  event      String // 'shown' | 'do_now' | 'later' | 'not_relevant' | 'completed'
+  moveDate   String // YYYY-MM-DD (UTC day) — used for same-day snooze logic
+  metadata   String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, moveDate])
+  @@index([event, createdAt])
+  @@index([actionType, event])
+  @@index([templateId, event])
+}
+
+model UserMilestone {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  milestone  String
+  achievedAt DateTime @default(now())
+  dismissed  Boolean  @default(false)
+  metadata   Json?
+
+  @@unique([userId, milestone])
+  @@index([userId])
+}
+
+model MailBatch {
+  id                 String    @id @default(cuid())
+  userId             String
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quarter            String
+  status             String    @default("proposed")
+  listSnapshot       Json
+  creditsEstimate    Int?
+  adminNote          String?
+  approvedByAdminAt  DateTime?
+  approvedByMemberAt DateTime?
+  sentAt             DateTime?
+  batchId            String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([userId, quarter])
+}
+
+model MailCampaign {
+  id               String           @id @default(cuid())
+  userId           String
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId        String?
+  contact          ReferralContact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  provider         String           @default("thanksio")
+  type             String           @default("letter")
+  status           String           @default("draft")
+  templateId       String?
+  content          String
+  recipientName    String
+  recipientAddress String
+  trackingNumber   String?
+  externalId       String?
+  cost             Float?
+  size             String?
+  frontImageUrl    String?
+  handwritingStyle String?
+  creditsUsed      Int?
+  batchId          String?
+  submittedAt      DateTime?
+  mailedAt         DateTime?
+  deliveredAt      DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  creditReservation MailCreditReservation?
+
+  @@index([userId])
+  @@index([userId, createdAt])
+  @@index([provider, status, createdAt])
+  @@index([userId, status])
+  @@index([contactId])
+  @@index([batchId])
+  @@index([userId, provider, createdAt])
+}
+
+// Mail credits: additive ledgers. Existing User.cardCredits balances stay intact.
+model MailCreditState {
+  userId  String @id
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pending Int    @default(0)
+  used    Int    @default(0)
+}
+
+model MailCreditPeriod {
+  id        String @id @default(cuid())
+  userId    String
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quarter   String
+  allocated Int    @default(0)
+
+  @@unique([userId, quarter])
+}
+
+model MailCreditPurchase {
+  id               String    @id @default(cuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestKey       String
+  packageId        String
+  credits          Int
+  amountCents      Int
+  currency         String    @default("usd")
+  status           String    @default("pending")
+  stripeSessionId  String?   @unique
+  stripeCustomerId String?
+  paymentIntentId  String?
+  checkoutUrl      String?
+  paidAt           DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@unique([userId, requestKey])
+  @@index([userId, createdAt])
+}
+
+model MailSendAttempt {
+  id           String                  @id @default(cuid())
+  userId       String
+  user         User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestKey   String
+  fingerprint  String
+  status       String                  @default("reserved")
+  createdAt    DateTime                @default(now())
+  reservations MailCreditReservation[]
+
+  @@unique([userId, requestKey])
+  @@index([userId, fingerprint, createdAt])
+}
+
+model MailCreditReservation {
+  id         String          @id @default(cuid())
+  attemptId  String
+  attempt    MailSendAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  campaignId String          @unique
+  campaign   MailCampaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  source     String // welcome | quarterly | purchased
+  quarter    String?
+  status     String          @default("reserved") // reserved | charged | released
+
+  @@index([attemptId, status])
+}
+
+model CompetitorProfile {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source        String   @default("psychology_today")
+  externalId    String?
+  name          String
+  credentials   String?
+  practiceName  String?
+  specialties   String[] @default([])
+  insurances    String[] @default([])
+  bio           String?
+  sessionFee    String?
+  zipCode       String?
+  city          String?
+  state         String?
+  rating        Float?
+  reviewCount   Int?
+  profileUrl    String?
+  lastScrapedAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
+  @@index([userId, zipCode])
+  @@index([source, externalId])
+}
+
+model MarketAlert {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        String
+  title       String
+  description String
+  zipCode     String?
+  severity    String    @default("info")
+  metadata    Json?
+  read        Boolean   @default(false)
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([userId, read])
+}
+
+model NotificationPreference {
+  id                      String   @id @default(cuid())
+  userId                  String   @unique
+  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weeklyDigest            Boolean  @default(true)
+  dailySmsNudge           Boolean  @default(false)
+  milestoneEmails         Boolean  @default(true)
+  marketAlerts            Boolean  @default(true)
+  smsPhone                String?
+  digestDay               String   @default("monday")
+  nudgeTime               String   @default("08:00")
+  timezone                String   @default("America/Chicago")
+  maxWeeklyNotifications  Int      @default(5)
+  weeklyNotificationCount Int      @default(0)
+  weeklyCountResetAt      DateTime @default(now())
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+}
+
+model ScheduledJob {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobType    String
+  status     String    @default("active")
+  lastRunAt  DateTime?
+  nextRunAt  DateTime?
+  config     Json?
+  lastResult Json?
+  errorCount Int       @default(0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([jobType, status])
+  @@index([nextRunAt])
+}
+
+model EngagementSnapshot {
+  id               String    @id @default(cuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekStartDate    DateTime  @db.Date
+  movesCompleted   Int       @default(0)
+  movesAvailable   Int       @default(0)
+  pointsEarned     Int       @default(0)
+  streakDays       Int       @default(0)
+  contactsAdded    Int       @default(0)
+  followUpsSent    Int       @default(0)
+  lettersMailed    Int       @default(0)
+  reviewsRequested Int       @default(0)
+  profileRefreshed Boolean   @default(false)
+  topInsight       String?
+  nextPriority     String?
+  emailSentAt      DateTime?
+  emailOpenedAt    DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@unique([userId, weekStartDate])
+  @@index([userId])
+}
+
+model CalendarIntegration {
+  id             String    @id @default(cuid())
+  userId         String    @unique
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform       String
+  accessToken    String?
+  refreshToken   String?
+  externalUserId String?
+  webhookId      String?
+  isActive       Boolean   @default(true)
+  lastSyncAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+// ============ Learning Center / LMS ============
+
+model Course {
+  id               String               @id @default(cuid())
+  slug             String               @unique
+  title            String
+  description      String
+  category         String
+  icon             String
+  order            Int
+  estimatedMinutes Int
+  certificateTitle String
+  lessons          Lesson[]
+  userProgress     UserCourseProgress[]
+  certificates     Certificate[]
+  createdAt        DateTime             @default(now())
+
+  @@index([order])
+}
+
+model Lesson {
+  id            String               @id @default(cuid())
+  courseId      String
+  course        Course               @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  slug          String
+  title         String
+  order         Int
+  content       String
+  toolSpotlight String?
+  toolName      String?
+  keyTakeaway   String?
+  quizQuestions QuizQuestion[]
+  userProgress  UserLessonProgress[]
+  createdAt     DateTime             @default(now())
+
+  @@unique([courseId, slug])
+  @@index([courseId])
+}
+
+model QuizQuestion {
+  id           String @id @default(cuid())
+  lessonId     String
+  lesson       Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  question     String
+  options      String
+  correctIndex Int
+  explanation  String
+  order        Int
+
+  @@index([lessonId])
+}
+
+model UserCourseProgress {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId    String
+  course      Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  @@unique([userId, courseId])
+  @@index([userId])
+}
+
+model UserLessonProgress {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lessonId     String
+  lesson       Lesson    @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  completed    Boolean   @default(false)
+  quizScore    Int?
+  quizAttempts Int       @default(0)
+  completedAt  DateTime?
+
+  @@unique([userId, lessonId])
+  @@index([userId])
+}
+
+model Certificate {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId          String
+  course            Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  certificateNumber String   @unique
+  shareToken        String   @unique
+  referralCount     Int      @default(0)
+  completedAt       DateTime @default(now())
+
+  @@unique([userId, courseId])
+  @@index([shareToken])
+}
+
+model ProgramCertificate {
+  id                String    @id @default(cuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  programId         String
+  programName       String
+  certificateTitle  String
+  badgeTier         String // foundation | specialist | mastery
+  certificateNumber String    @unique
+  shareToken        String    @unique
+  coursesCompleted  Int
+  coursesRequired   Int
+  totalMinutes      Int       @default(0)
+  issuedAt          DateTime  @default(now())
+  expiresAt         DateTime?
+  renewedAt         DateTime?
+
+  @@unique([userId, programId])
+  @@index([shareToken])
+}
+
+// ============ Phase 5: Automation Features ============
+
+model ReengagementEmail {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dayTrigger    Int // 3, 7, 14, 30, 60
+  sentAt        DateTime  @default(now())
+  openedAt      DateTime?
+  clickedAt     DateTime?
+  reactivatedAt DateTime?
+
+  @@index([userId])
+  @@index([userId, dayTrigger])
+}
+
+model MarketSnapshot {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  zipCode       String
+  providerCount Int      @default(0)
+  providerNames Json     @default("[]")
+  scannedAt     DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  @@index([userId])
+  @@index([userId, zipCode])
+}
+
+model CompetitorInsight {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        String // specialty_gap, insurance_gap, bio_differentiation, pricing
+  title       String
+  description String
+  actionable  Boolean  @default(true)
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([userId, type])
+}
+
+// ============ Academy Growth: Share & Referral Tracking ============
+
+model ShareEvent {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        String // certificate_share, course_share, badge_share, referral_share
+  platform    String // facebook, linkedin, twitter, clipboard, text
+  entityId    String? // certificateId, courseSlug, etc.
+  entityTitle String? // "Referral Relationships That Last"
+  metadata    Json? // { shareToken, referralCode, etc. }
+  clickCount  Int      @default(0)
+  signupCount Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([type])
+  @@index([platform])
+  @@index([createdAt])
+}
+
+model AcademyReferral {
+  id             String    @id @default(cuid())
+  referrerId     String
+  referrer       User      @relation("Referrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  referredUserId String?
+  referredUser   User?     @relation("Referred", fields: [referredUserId], references: [id], onDelete: SetNull)
+  referredEmail  String? // email before they signup
+  source         String // certificate_share, course_share, direct_referral, facebook_group
+  courseSlug     String? // which course was being shared
+  converted      Boolean   @default(false)
+  convertedAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([referrerId])
+  @@index([referredUserId])
+  @@index([source])
+}
+
+model AdminConfig {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     Json
+  category  String   @default("general")
+  label     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([category])
+}
+
+model BehavioralTrigger {
+  id           String    @id @default(cuid())
+  name         String
+  description  String?
+  condition    Json // { metric, operator, threshold }
+  action       Json // { type, template, channel }
+  enabled      Boolean   @default(true)
+  priority     Int       @default(0)
+  cooldownDays Int       @default(7)
+  firedCount   Int       @default(0)
+  lastFiredAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([enabled])
+}
+
+model CardOrder {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  service          String // 'handwrite_io' or 'thanks_io'
+  serviceOrderId   String? // external order ID from the service
+  cardType         String // referral_thank_you, introduction, etc.
+  recipientName    String
+  recipientAddress String? // JSON string of address
+  message          String
+  handwritingStyle String?
+  stationeryId     String?
+  status           String   @default("pending") // pending, processing, written, mailed, delivered, failed
+  creditsUsed      Int      @default(0)
+  tier             String   @default("premium") // 'premium' (Handwrite.io) or 'smart' (Thanks.io)
+  proofImageUrl    String?
+  trackingInfo     String?
+  errorMessage     String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status])
+}
+
+model CreditTransaction {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount       Int // positive = purchase, negative = spend
+  type         String // 'purchase', 'spend', 'bonus', 'refund'
+  description  String
+  balanceAfter Int      @default(0)
+  orderId      String? // link to CardOrder if spend
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+// ============================================
+// GROWTH INTELLIGENCE FRAMEWORK
+// ============================================
+
+model UserEvent {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventType String // page_view, feature_use, core_action, upgrade_prompt, onboarding_step, etc.
+  eventName String // specific event: "bio_generated", "card_created", "referral_added"
+  metadata  String? // JSON string with extra context
+  page      String? // URL/route where event occurred
+  sessionId String? // client-generated session ID
+  duration  Int? // ms duration (for page views)
+  createdAt DateTime @default(now())
+
+  @@index([userId, eventType, createdAt])
+  @@index([eventType, createdAt])
+  @@index([createdAt])
+}
+
+model ErrorLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  errorType String // 'js_error', 'api_error', 'slow_page', 'console_error'
+  message   String
+  stack     String? // stack trace
+  page      String? // URL/route where error occurred
+  metadata  String? // JSON string (status code, request details, timing, etc.)
+  severity  String   @default("error") // 'warning', 'error', 'critical'
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([errorType, createdAt])
+  @@index([severity, createdAt])
+  @@index([resolved, createdAt])
+}
+
+model HealthCheck {
+  id          String   @id @default(cuid())
+  checkType   String // 'full', 'api', 'db', 'llm', 'pages'
+  status      String // 'healthy', 'degraded', 'unhealthy'
+  results     String // JSON string of individual check results
+  duration    Int // total check duration in ms
+  failedCount Int      @default(0)
+  totalCount  Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@index([checkType, createdAt])
+  @@index([status, createdAt])
+}
+
+model UserHealthScore {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  overallScore   Int // 0-100
+  recencyScore   Int // 0-100 (weight: 30%)
+  frequencyScore Int // 0-100 (weight: 25%)
+  breadthScore   Int // 0-100 (weight: 20%)
+  depthScore     Int // 0-100 (weight: 15%)
+  streakScore    Int // 0-100 (weight: 10%)
+  segment        String // 'green', 'yellow', 'red'
+  riskFactors    String? // JSON array of risk signals
+  calculatedAt   DateTime @default(now())
+
+  @@unique([userId, calculatedAt])
+  @@index([userId, calculatedAt])
+  @@index([segment, calculatedAt])
+  @@index([overallScore])
+}
+
+// ==========================================
+// Phase 2: Smart Nudges
+// ==========================================
+model SmartNudge {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nudgeType   String // 'activation', 'engagement', 'retention', 'learning', 'feature_discovery'
+  triggerRule String // rule ID that fired, e.g. 'no_bio_7d', 'streak_at_risk'
+  title       String
+  message     String
+  ctaLabel    String? // button text
+  ctaUrl      String? // where button goes
+  priority    Int       @default(5) // 1=highest, 10=lowest
+  channel     String    @default("in_app") // 'in_app', 'email', 'both'
+  status      String    @default("active") // 'active', 'dismissed', 'clicked', 'expired'
+  metadata    String? // JSON - flexible context (health score, trigger data, etc.)
+  expiresAt   DateTime?
+  dismissedAt DateTime?
+  clickedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, status, createdAt])
+  @@index([nudgeType, createdAt])
+  @@index([status, expiresAt])
+}
+
+// ==========================================
+// Phase 2: AI Weekly Digest
+// ==========================================
+model WeeklyDigest {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekStart       DateTime // Monday of the digest week
+  weekEnd         DateTime // Sunday
+  summary         String // AI-generated summary text
+  highlights      String? // JSON array of highlights
+  recommendations String? // JSON array of recommended actions
+  metrics         String? // JSON { eventsCount, featuresUsed, healthScore, streakDays, ... }
+  aiModel         String? // which model generated it
+  status          String    @default("generated") // 'generated', 'sent', 'read'
+  readAt          DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@unique([userId, weekStart])
+  @@index([userId, weekStart])
+  @@index([status, createdAt])
+}
+
+// ==========================================
+// Phase 3: Learning Recommendations (Adaptive)
+// ==========================================
+model LearningRecommendation {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recType     String // 'course', 'feature', 'action', 'quick_win', 'reengagement'
+  targetId    String? // generic - courseSlug, featureSlug, or actionId
+  targetLabel String // human-readable label
+  reason      String // why recommended (AI-generated or rule-based)
+  score       Float     @default(0) // relevance score 0-1
+  source      String    @default("rule") // 'rule', 'ai', 'health_score'
+  status      String    @default("active") // 'active', 'dismissed', 'completed', 'expired'
+  metadata    String? // JSON - flexible context
+  dismissedAt DateTime?
+  completedAt DateTime?
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, status, score])
+  @@index([recType, status])
+  @@index([userId, createdAt])
+}
+
+// ── PT Optimizer V2 Models ─────────────────────────────────
+
+model CompetitionCapture {
+  id                 String   @id @default(cuid())
+  userId             String
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  zipCode            String
+  state              String
+  totalProviders     Int?
+  filteredCount      Int
+  unfilteredCount    Int?
+  insurancePanels    String[]
+  specialty          String?
+  visitFormat        String?
+  videoCount         Int?
+  headshotCount      Int?
+  endorsementCount   Int?
+  acceptingNew       Int?
+  insuranceBreakdown Json?
+  capturedAt         DateTime @default(now())
+  expiresAt          DateTime
+  isExpired          Boolean  @default(false)
+
+  @@index([zipCode, specialty])
+  @@index([zipCode, state])
+  @@index([userId])
+}
+
+model InquiryPulse {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  month           String // "2026-06" format
+  inquiryBucket   String // "0", "1-2", "3-5", "6-10", "11-20", "20+"
+  convertedBucket String?
+  capturedAt      DateTime @default(now())
+
+  @@unique([userId, month])
+  @@index([userId])
+}
+
+model ListingAreaChange {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slot        Int // 1 or 2
+  previousZip String?
+  newZip      String
+  changedAt   DateTime @default(now())
+
+  @@index([userId])
+}
+
+model MarketDataCache {
+  id         String   @id @default(cuid())
+  zipCode    String
+  dataSource String // "census_acs", "cdc_places", "hrsa_hpsa", "nppes"
+  data       Json
+  fetchedAt  DateTime @default(now())
+  expiresAt  DateTime
+
+  @@unique([zipCode, dataSource])
+  @@index([zipCode])
+}
+
+model LocationExploration {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name             String
+  homeBaseZip      String
+  maxDistanceMiles Int
+  visitFrequency   String // "daily", "2-3x_week", "1x_week"
+  licenseStates    String[]
+  serviceMix       String // "in_person", "telehealth", "hybrid"
+  feeModel         String // "insurance", "private_pay", "both"
+  results          Json // Stored ranked results
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model GrowthAdvisorChat {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String   @default("New Chat")
+  messages  Json     @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model ContentCalendarItem {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform      String
+  category      String?
+  content       String
+  caption       String?
+  hashtags      String[] @default([])
+  scheduledDate DateTime
+  scheduledTime String?  @default("09:00")
+  status        String   @default("draft")
+  aiGenerated   Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
+  @@index([userId, scheduledDate])
+  @@index([userId, platform])
+}
+
+model FollowUpSequenceRun {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId     String
+  sequenceId    String
+  sequenceName  String
+  currentStep   Int       @default(0)
+  totalSteps    Int       @default(4)
+  status        String    @default("active")
+  nextSendAt    DateTime?
+  lastSentAt    DateTime?
+  completedAt   DateTime?
+  pausedReason  String?
+  stepHistory   Json      @default("[]")
+  pausedAt      DateTime?
+  stoppedReason String?
+  lastEmailId   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([userId, status])
+  @@index([contactId])
+  @@index([status, nextSendAt])
+}
+
+model PatientAttribution {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  patientName    String?
+  channel        String
+  channelDetail  String?
+  convertedAt    DateTime @default(now())
+  estimatedValue Float?   @default(0)
+  notes          String?
+  leadId         String?
+  contactId      String?
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+  @@index([userId, channel])
+  @@index([userId, convertedAt])
+}
+
+// Daily snapshot of the Practice Growth Score so we can show week-over-week
+// momentum ("you moved +N this week") and detect personal-best moments.
+model GrowthScoreSnapshot {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+  score     Int
+  phase     String?
+  createdAt DateTime @default(now())
+
+  @@unique([userId, date])
+  @@index([userId, date])
+}
+
+// NextAuth adapter models (Google sign-in)
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// Short-lived passwordless challenges. No plaintext codes or login secrets are stored.
+model EmailAuthChallenge {
+  id          String    @id
+  email       String
+  method      String
+  secretHash  String
+  browserHash String
+  attempts    Int       @default(0)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([expiresAt])
+}
+
+// Cross-process send/guess limits: hashed bucket keys, bounded by expiration.
+model EmailAuthRateLimit {
+  id        String   @id
+  count     Int      @default(0)
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+// Admin action audit trail (who changed what in the Admin Hub)
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  adminEmail String
+  action     String // 'credits.grant', 'credits.refund', 'order.update', 'mail.update', 'lead.update', 'user.role', 'config.update', 'listing.pause' ...
+  targetType String // 'user', 'cardOrder', 'mailCampaign', 'conciergeLead', 'adminConfig', 'listing'
+  targetId   String?
+  summary    String
+  meta       Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([targetType, targetId])
+  @@index([adminId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Email outreach (Referral Network pillar). One row per email we render/send.
+// format: plain | branded  (branded = Pro-only HTML; layout letter | card)
+// status: queued | scheduled | sent | delivered | bounced | failed | test | sandbox | skipped
+// ---------------------------------------------------------------------------
+model OutreachEmail {
+  id                String           @id @default(cuid())
+  userId            String
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId         String?
+  contact           ReferralContact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  sequenceRunId     String?
+  stepIndex         Int?
+  templateId        String?
+  format            String           @default("plain")
+  layout            String?
+  subject           String
+  bodyText          String
+  bodyHtml          String?
+  recipientEmail    String
+  provider          String           @default("platform")
+  providerMessageId String?
+  status            String           @default("queued")
+  requestedFormat   String?
+  downgradeReason   String?
+  skipReason        String?
+  scheduledFor      DateTime?
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  bouncedAt         DateTime?
+  bounceReason      String?
+  openedAt          DateTime?
+  lastOpenedAt      DateTime?
+  openCount         Int              @default(0)
+  firstClickAt      DateTime?
+  clickCount        Int              @default(0)
+  repliedAt         DateTime?
+  unsubscribedAt    DateTime?
+  trackingToken     String           @unique
+  requestId         String?
+  links             Json?
+  isTest            Boolean          @default(false)
+  inReplyToReplyId  String? // set when this email answers an OutreachReply (Inbox "Reply")
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  replies           OutreachReply[]
+
+  @@index([userId, createdAt])
+  @@index([contactId])
+  @@index([sequenceRunId])
+  @@index([requestId])
+  @@index([status, scheduledFor])
+}
+
+// Addresses that must never receive outreach again. userId null = global suppression.
+model EmailSuppression {
+  id        String   @id @default(cuid())
+  userId    String?
+  emailHash String
+  email     String?
+  reason    String   @default("unsubscribed")
+  createdAt DateTime @default(now())
+
+  @@index([emailHash])
+  @@index([userId])
+}
+
+// Per-member outreach settings. System default format is always plain.
+model OutreachPreference {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  defaultFormat   String   @default("plain")
+  defaultLayout   String   @default("letter")
+  replyToEmail    String?
+  sendWindowStart Int      @default(8)
+  sendWindowEnd   Int      @default(17)
+  skipRecentDays  Int      @default(14)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// Contact enrichment: one candidate value per field per source, with evidence.
+// Only high-confidence emails are auto-applied; everything else waits for review.
+model ContactEnrichmentField {
+  id         String          @id @default(cuid())
+  contactId  String
+  contact    ReferralContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  userId     String
+  field      String // email | phone | website | address | npi
+  value      String
+  source     String // npi_registry | serper | website | user
+  sourceUrl  String?
+  confidence String // high | medium | low
+  emailType  String? // business_named | business_general | personal
+  status     String          @default("review") // verified | review | rejected | applied
+  evidence   Json?
+  mxValid    Boolean?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@unique([contactId, field, value])
+  @@index([contactId])
+  @@index([userId, status])
+}
+
+model EnrichmentRun {
+  id            String          @id @default(cuid())
+  userId        String
+  contactId     String
+  contact       ReferralContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  trigger       String // manual | bulk | auto
+  status        String          @default("queued") // queued | running | done | failed | skipped
+  stage         String?
+  searches      Int             @default(0)
+  pagesFetched  Int             @default(0)
+  costUsd       Float           @default(0)
+  attempts      Int             @default(0)
+  nextAttemptAt DateTime?
+  error         String?
+  result        Json?
+  createdAt     DateTime        @default(now())
+  startedAt     DateTime?
+  finishedAt    DateTime?
+
+  @@index([status, nextAttemptAt])
+  @@index([userId, startedAt])
+  @@index([contactId])
+}
+
+// Shared lead library: one record per real referral source (keyed by registry NPI,
+// else name + ZIP/phone). Enriched once from public sources and reused for every
+// member, so the same lead is never searched twice. Never holds member-typed values.
+model SharedLead {
+  id          String   @id @default(cuid())
+  identityKey String   @unique
+  npi         String?
+  name        String
+  zip         String?
+  status      String   @default("done") // done | partial (partial may be improved by a later search)
+  facts       Json
+  grade       Int?
+  searches    Int      @default(0)
+  costUsd     Float    @default(0)
+  hits        Int      @default(0)
+  enrichedAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([npi])
+}
+
+// Month-to-date metered spend per paid provider (hard cap lives in AdminConfig).
+model ApiSpend {
+  id        String   @id @default(cuid())
+  provider  String
+  month     String // YYYY-MM (UTC)
+  calls     Int      @default(0)
+  costUsd   Float    @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@unique([provider, month])
+}
+
+// Designated listings mailbox per member on the catch-all listings domain: login-email name part (e.g. jane.smith@npcollaborator.io).
+// Reps register directory accounts with it, so members never share their own email or passwords.
+model ListingMailbox {
+  id                  String               @id @default(cuid())
+  userId              String               @unique
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  address             String               @unique // lowercase full address
+  forwardEmailAliasId String? // Forward Email alias id once the address is registered there
+  forwardTo           String? // after handover, inbound mail to this designated address is forwarded here (member's own email)
+  handedOverAt        DateTime? // when the mailbox was handed to the member and forwarding switched on
+  createdAt           DateTime             @default(now())
+  messages            ListingMailMessage[]
+}
+
+// Mail received on the listings domain (Cloudflare catch-all -> Email Worker -> /api/listing-mail/inbound).
+// mailboxId is null when the address matches no member.
+model ListingHandoverToken {
+  id              String    @id @default(cuid())
+  userId          String // the member the account is being handed to
+  listingStatusId String // the ListingStatus (member x directory) this credential belongs to
+  platform        String // directory slug, denormalized for display on the credential page
+  tokenHash       String    @unique // sha256 of the single-use token; the raw token only lives in the emailed link
+  expiresAt       DateTime // 48h after creation
+  consumedAt      DateTime? // set the first time the member reveals the credentials; the link is dead afterwards
+  createdBy       String // team member who initiated the handover
+  createdAt       DateTime  @default(now())
+
+  @@index([userId])
+  @@index([listingStatusId])
+}
+
+model ListingMailMessage {
+  id          String          @id @default(cuid())
+  mailboxId   String?
+  mailbox     ListingMailbox? @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
+  toAddress   String
+  fromAddress String
+  fromName    String?
+  subject     String          @default("")
+  textBody    String          @default("")
+  codes       String[]        @default([])
+  links       Json? // [{label, url}] verify / confirm links found in the email
+  publisher   String? // directory slug guessed from the sender domain
+  source      String          @default("cloudflare") // 'cloudflare' | 'forwardemail' | 'demo'
+  messageId   String?         @unique
+  receivedAt  DateTime        @default(now())
+  readAt      DateTime?
+
+  @@index([mailboxId, receivedAt])
+  @@index([toAddress])
+}
+
+// Outreach reply address per member on the same catch-all domain (e.g. jane.smith.replies@npcollaborator.io).
+// Separate from ListingMailbox so the two can never collide. Created silently on first outreach send.
+model OutreachMailbox {
+  id                  String          @id @default(cuid())
+  userId              String          @unique
+  user                User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  address             String          @unique // lowercase full address, no plus-tag
+  forwardCopy         Boolean         @default(true) // also email a copy of each reply to the member's own address
+  forwardEmailAliasId String? // Forward Email alias id once the address is registered there
+  createdAt           DateTime        @default(now())
+  replies             OutreachReply[]
+}
+
+// A reply to member outreach (doctor's office -> member). Members only; reps never see these.
+// matchMethod: token (plus-tag) | thread (In-Reply-To) | sender (contact email) | domain (practice domain) | manual | none
+// intent: reply | opt_out | auto_reply
+model OutreachReply {
+  id              String           @id @default(cuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mailboxId       String?
+  mailbox         OutreachMailbox? @relation(fields: [mailboxId], references: [id], onDelete: SetNull)
+  contactId       String?
+  contact         ReferralContact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  outreachEmailId String?
+  outreachEmail   OutreachEmail?   @relation(fields: [outreachEmailId], references: [id], onDelete: SetNull)
+  toAddress       String
+  fromEmail       String
+  fromName        String?
+  subject         String           @default("")
+  textBody        String           @default("")
+  htmlBody        String?
+  snippet         String           @default("")
+  messageId       String?          @unique
+  inReplyTo       String?
+  matchMethod     String           @default("none")
+  trusted         Boolean          @default(false)
+  intent          String           @default("reply")
+  source          String           @default("cloudflare") // cloudflare | forwardemail | demo
+  receivedAt      DateTime         @default(now())
+  readAt          DateTime?
+  archivedAt      DateTime?
+  ignoredAt       DateTime?
+  repliedBackAt   DateTime?
+  forwardedAt     DateTime?
+
+  @@index([userId, receivedAt])
+  @@index([userId, readAt])
+  @@index([contactId])
+  @@index([outreachEmailId])
+}
+
+// ---------- Chat Support ----------
+model SupportArticle {
+  id              String   @id @default(cuid())
+  slug            String   @unique
+  title           String
+  category        String   @default("getting-started")
+  body            String   @default("")
+  keywords        String[] @default([])
+  relatedPath     String?
+  audience        String   @default("all") // all | free | starter | pro
+  published       Boolean  @default(true)
+  source          String   @default("manual") // manual | generated
+  helpfulCount    Int      @default(0)
+  notHelpfulCount Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([category, published])
+}
+
+model SupportAiTurn {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversationId String?
+  question       String
+  answer         String
+  articleIds     String[] @default([])
+  sourceIds      String[] @default([]) // knowledge sources Ava cited in this answer
+  confidence     String   @default("none") // high | low | none
+  feedback       String? // up | down
+  pageUrl        String?
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([feedback])
+  @@index([userId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Ava actions — tasks Ava performs on a member's/admin's instruction
+// (lib/support/ava-actions). One AvaRun per request; steps hold what was
+// planned, what ran, and the before-state used by undo.
+// ---------------------------------------------------------------------------
+model AvaRun {
+  id        String   @id @default(cuid())
+  userId    String
+  audience  String   @default("member") // member | admin (the session that ran it)
+  request   String
+  reply     String   @default("")
+  steps     Json     @default("[]") // [{ tool, params, status, summary, before? }]
+  status    String   @default("done") // done | partial | failed | pending
+  pageUrl   String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+model AvaPendingAction {
+  id         String    @id @default(cuid())
+  userId     String
+  audience   String    @default("member")
+  tool       String
+  params     Json
+  summary    String
+  tier       String // cost | send | irreversible
+  request    String    @default("")
+  pageUrl    String?
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, expiresAt])
+}
+
+model SupportConversation {
+  id                String           @id @default(cuid())
+  userId            String
+  user              User             @relation("SupportMember", fields: [userId], references: [id], onDelete: Cascade)
+  status            String           @default("waiting") // waiting | active | closed
+  assigneeId        String?
+  assignee          User?            @relation("SupportAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  subject           String           @default("")
+  pageUrl           String?
+  lastMessageAt     DateTime         @default(now())
+  lastReadByUserAt  DateTime?
+  lastReadByAgentAt DateTime?
+  memberTypingAt    DateTime?
+  firstReplyAt      DateTime?
+  claimedAt         DateTime?
+  closedAt          DateTime?
+  closedById        String?
+  rating            Int?
+  ratingNote        String?
+  avaTranscript     Json?
+  waitingEmailAt    DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  messages          SupportMessage[]
+
+  @@index([status, lastMessageAt])
+  @@index([assigneeId, status])
+  @@index([userId, status])
+}
+
+model SupportMessage {
+  id             String              @id @default(cuid())
+  conversationId String
+  conversation   SupportConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String?
+  sender         User?               @relation(fields: [senderId], references: [id], onDelete: SetNull)
+  senderType     String              @default("member") // member | agent | system
+  body           String
+  isInternalNote Boolean             @default(false)
+  emailedAt      DateTime?
+  createdAt      DateTime            @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model SupportPresence {
+  userId                 String    @id
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastSeenAt             DateTime  @default(now())
+  typingInConversationId String?
+  typingAt               DateTime?
+}
+
+/// Admin-added knowledge source (uploaded PDF, text, Word, spreadsheet, image, video — or a crawled website) that Ava can answer from.
+model SupportSource {
+  id                 String               @id @default(cuid())
+  title              String
+  fileName           String
+  contentType        String
+  kind               String // pdf | text | docx | sheet | image | video | web
+  cloud_storage_path String? // null for crawled websites (no stored file)
+  sourceUrl          String? // start URL for kind=web
+  crawlMode          String? // page | site (kind=web)
+  maxPages           Int                  @default(0)
+  pageCount          Int                  @default(0)
+  lastCrawledAt      DateTime?
+  excludePaths       String[]             @default([]) // kind=web: path prefixes left out of the crawl, e.g. /blog
+  crawlStartedAt     DateTime? // set while a crawl runs in the background
+  crawlProgress      Int                  @default(0) // pages read so far in the running crawl
+  isPublic           Boolean              @default(false)
+  sizeBytes          Int                  @default(0)
+  status             String               @default("processing") // processing | ready | failed
+  error              String?
+  summary            String?
+  extractedText      String?
+  chunkCount         Int                  @default(0)
+  avaEnabled         Boolean              @default(true) // when false Ava ignores this source
+  autoRecrawl        Boolean              @default(false) // kind=web: re-crawl automatically every 7 days
+  uploadedById       String?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  chunks             SupportSourceChunk[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model SupportSourceChunk {
+  id       String        @id @default(cuid())
+  sourceId String
+  source   SupportSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  idx      Int
+  text     String
+  keywords String[]      @default([])
+  url      String? // page address for crawled-website passages
+
+  @@index([sourceId])
+}
+
+model GuideProgress {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tourId      String
+  stepIndex   Int       @default(0)
+  status      String    @default("started") // started | completed | stopped
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([userId, tourId])
+  @@index([userId, status])
+}
+
+// Admin-only Content Studio pilot; legacy content and calendar records remain untouched.
+model StudioDraft {
+  id                String             @id @default(cuid())
+  userId            String
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version           Int                @default(1)
+  status            String             @default("needs_review")
+  archived          Boolean            @default(false)
+  channel           String
+  payload           Json
+  factsHash         String
+  approvalFactsHash String?
+  legacyKey         String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  revisions         StudioRevision[]
+  approvals         StudioApproval[]
+  events            StudioAuditEvent[]
+
+  @@unique([userId, legacyKey])
+  @@index([userId, id])
+  @@index([userId, archived, updatedAt])
+  @@index([userId, status])
+}
+
+model StudioRevision {
+  id        String      @id @default(cuid())
+  draftId   String
+  draft     StudioDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  version   Int
+  payload   Json
+  hash      String
+  createdAt DateTime    @default(now())
+
+  @@unique([draftId, version])
+}
+
+model StudioApproval {
+  id         String      @id @default(cuid())
+  draftId    String
+  draft      StudioDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  version    Int
+  reviewerId String
+  hash       String
+  factsHash  String
+  attested   Boolean
+  reasons    Json
+  createdAt  DateTime    @default(now())
+
+  @@unique([draftId, version])
+}
+
+model StudioAuditEvent {
+  id        String      @id @default(cuid())
+  draftId   String
+  draft     StudioDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  version   Int
+  action    String
+  actorId   String
+  createdAt DateTime    @default(now())
+
+  @@index([draftId, createdAt])
+}
+
+model StudioPreferences {
+  userId          String    @id
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tone            String    @default("warm")
+  audience        String    @default("Adults seeking general mental health education")
+  avoidWords      String    @default("")
+  generationUntil DateTime?
+  updatedAt       DateTime  @updatedAt
+}
+
+model StudioGeneration {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestId String
+  inputHash String
+  state     String   @default("running")
+  draftIds  String[] @default([])
+  errorCode String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, requestId])
+  @@index([userId, createdAt])
+}
+
+// Admin sales prospecting; deliberately separate from member referral contacts and patient inquiries.
+model LeadGenProspect {
+  id                String    @id @default(cuid())
+  npi               String    @unique
+  name              String
+  entityType        String
+  credential        String    @default("")
+  taxonomy          String
+  address           String
+  city              String
+  state             String
+  postalCode        String
+  phone             String
+  registryUrl       String
+  registrySource    String
+  enumeratedAt      String?
+  registryUpdatedAt String?
+  registrySeenAt    DateTime  @default(now())
+  website           String?
+  mapsUrl           String?
+  placeId           String?
+  mapsName          String?
+  mapsCheckedAt     DateTime?
+  rating            Float?
+  reviewCount       Int?
+  emails            Json      @default("[]")
+  enrichment        Json      @default("{}")
+  opportunityScore  Int       @default(0)
+  signals           String[]  @default([])
+  status            String    @default("new")
+  notes             String    @default("")
+  // Endato contact append (admin only): matched | no_match | error | skipped
+  appendStatus      String?
+  appendAt          DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([state, opportunityScore, id])
+  @@index([status, id])
+  @@index([opportunityScore, id])
+}
+
+model LeadGenRun {
+  id          String   @id @default(cuid())
+  kind        String
+  source      String
+  status      String   @default("queued")
+  requestedBy String
+  prospectId  String?
+  workerJobId String?
+  request     Json
+  result      Json     @default("{}")
+  processed   Int      @default(0)
+  error       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([createdAt])
+  @@index([requestedBy, createdAt])
+  @@index([status, createdAt])
+}
+
+// ===========================================================================
+// LeadPoolEntry — the SHARED lead cache / database that both engines use.
+// Admin lead-gen (B2B PMHNP prospecting) and member referral-partner discovery
+// both READ from this pool first (free, instant) and WRITE back everything they
+// fetch from third parties, so the same provider is never paid for twice.
+// Refresh policy: NPI + Apify-sourced facts are kept long-term (public / licensed);
+// Google-derived fields (rating, reviewCount, website-from-places) are treated as
+// stale after 30 days and re-fetched. Nothing here is per-user: a member's own
+// saved partners live in ReferralContact (their CRM), separate from this cache.
+// ===========================================================================
+model LeadPoolEntry {
+  id                String    @id @default(cuid())
+  // Stable dedupe key: "npi:<n>", "place:<id>", or "pt:<profileId>".
+  key               String    @unique
+  npi               String?
+  placeId           String?
+  name              String
+  entityType        String    @default("")
+  credential        String    @default("")
+  taxonomy          String    @default("")
+  // Partner category used by member fit scoring (e.g. "Primary care"); blank for admin PMHNP targets.
+  partnerType       String    @default("")
+  address           String    @default("")
+  city              String    @default("")
+  state             String    @default("")
+  zip               String    @default("")
+  phone             String    @default("")
+  website           String?
+  rating            Float?
+  reviewCount       Int?
+  emails            Json      @default("[]")
+  signals           String[]  @default([])
+  opportunityScore  Int       @default(0)
+  enrichment        Json      @default("{}")
+  // Which third parties contributed, e.g. ["npi","google","serper","apify"].
+  sources           String[]  @default([])
+  // Per-source freshness for the 30-day staleness policy.
+  npiRefreshedAt    DateTime?
+  googleRefreshedAt DateTime?
+  enrichedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  // Coreference (lib/coref): rows that describe the same real practice/provider share
+  // one root. canonicalId = that root's id (null on the root itself). worksAtId links a
+  // clinician (NPI-1) to the practice row at the same address — a link, never a merge.
+  canonicalId       String?
+  worksAtId         String?
+  identities        LeadIdentity[]
+  facts             LeadFact[]
+
+  @@index([state, zip])
+  @@index([state, partnerType])
+  @@index([npi])
+  @@index([placeId])
+  @@index([googleRefreshedAt])
+  @@index([canonicalId])
+}
+
+// One identifying key (npi, place_id, cid, phone, domain, street_zip, pt_id, email)
+// → the pool row that first claimed it. Used to resolve new rows to existing ones.
+model LeadIdentity {
+  id        String        @id @default(cuid())
+  entityId  String
+  entity    LeadPoolEntry @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  kind      String
+  value     String
+  strength  String // strong | medium | weak
+  source    String        @default("")
+  firstSeen DateTime      @default(now())
+  lastSeen  DateTime      @default(now())
+
+  @@unique([kind, value])
+  @@index([entityId])
+}
+
+// Every contact value ever observed for a pool row (never deleted, graded later).
+model LeadFact {
+  id             String        @id @default(cuid())
+  entityId       String
+  entity         LeadPoolEntry @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  field          String // email | phone | fax | website | address
+  value          String // lowercase email / E.164 phone / base domain / normalized address
+  display        String        @default("")
+  label          String        @default("general")
+  source         String        @default("")
+  method         String        @default("")
+  sourceUrl      String        @default("")
+  confidence     Int           @default(0)
+  verification   String        @default("unchecked")
+  observations   Int           @default(1)
+  sources        String[]      @default([])
+  firstSeen      DateTime      @default(now())
+  lastSeen       DateTime      @default(now())
+  lastVerifiedAt DateTime?
+
+  @@unique([entityId, field, value])
+  @@index([field, value])
+}
+
+// Per-member review verdicts on found contact details (plan §6.3). PER-USER data:
+// hidden in the New Free User preview. accept = member_confirmed (+10 on the shared
+// facts); reject = hidden for that member, and 2+ members rejecting suppresses it.
+model LeadFactFeedback {
+  id        String   @id @default(cuid())
+  userId    String
+  field     String // email | phone | website | address
+  value     String // normalized like LeadFact.value
+  verdict   String // accept | reject
+  entityId  String? // root pool row of the reviewed contact, when known
+  contactId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, field, value])
+  @@index([field, value])
+  @@index([entityId])
+}
+
+// Admin precision audit (plan §8): a sampled member-visible contact marked right/wrong.
+model LeadAudit {
+  id        String   @id @default(cuid())
+  entityId  String
+  field     String
+  value     String
+  verdict   String // right | wrong
+  adminId   String
+  note      String   @default("")
+  createdAt DateTime @default(now())
+
+  @@unique([entityId, field, value])
+  @@index([createdAt])
+}
+
+// ===========================================================================
+// NPSprout — admin-only growth console (Phase 0 / Foundation).
+// Additive models; nothing above is modified. All rows are scoped by practiceId.
+// Demo data is served in-memory (see lib/npsprout/demo.ts) and is NOT written here.
+// ===========================================================================
+
+model NpsPractice {
+  id               String   @id @default(cuid())
+  name             String
+  websiteUrl       String?
+  phone            String?
+  email            String?
+  timezone         String   @default("America/New_York")
+  city             String?
+  state            String?
+  addressLine      String?
+  lat              Float?
+  lng              Float?
+  specialties      String[] @default([])
+  careType         String   @default("both") // in_person | telehealth | both
+  telehealthStates String[] @default([])
+  insurance        String[] @default([])
+  placeId          String?
+  isDemo           Boolean  @default(false)
+  createdById      String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  providers    NpsProvider[]
+  keywords     NpsKeyword[]
+  reviews      NpsReview[]
+  articles     NpsArticle[]
+  integrations NpsIntegration[]
+  auditLogs    NpsAuditLog[]
+  aiUsage      NpsAiUsage[]
+
+  @@index([createdById])
+  @@index([isDemo])
+}
+
+model NpsProvider {
+  id          String      @id @default(cuid())
+  practiceId  String
+  practice    NpsPractice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  name        String
+  credentials String? // e.g. "PMHNP-BC"
+  npi         String?
+  headshotUrl String?
+  bio         String?
+  createdAt   DateTime    @default(now())
+
+  @@index([practiceId])
+}
+
+model NpsKeyword {
+  id           String      @id @default(cuid())
+  practiceId   String
+  practice     NpsPractice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  phrase       String
+  intent       String? // informational | commercial | navigational | local
+  serviceGroup String?
+  priority     String      @default("medium") // high | medium | low
+  createdAt    DateTime    @default(now())
+
+  @@index([practiceId])
+}
+
+model NpsReview {
+  id          String      @id @default(cuid())
+  practiceId  String
+  practice    NpsPractice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  externalId  String?
+  rating      Int
+  text        String?
+  reviewer    String?
+  reviewedAt  DateTime
+  replyStatus String      @default("needs_reply") // needs_reply | replied | ignored
+  createdAt   DateTime    @default(now())
+
+  replies NpsReviewReply[]
+
+  @@index([practiceId, replyStatus])
+}
+
+model NpsReviewReply {
+  id              String    @id @default(cuid())
+  reviewId        String
+  review          NpsReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  body            String
+  status          String    @default("draft") // draft | posted
+  compliancePass  Boolean   @default(false)
+  complianceFlags String[]  @default([])
+  authoredById    String
+  postedAt        DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([reviewId])
+}
+
+model NpsArticle {
+  id                   String      @id @default(cuid())
+  practiceId           String
+  practice             NpsPractice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  title                String
+  targetKeyword        String?
+  contentType          String      @default("blog_post") // service_page | location_page | condition_explainer | blog_post | faq_page
+  status               String      @default("idea") // idea | brief | draft | in_review | approved | scheduled | published | failed
+  body                 String?     @db.Text
+  metaTitle            String?
+  metaDescription      String?
+  slug                 String?
+  seoScore             Int         @default(0)
+  compliancePass       Boolean     @default(false)
+  complianceFlags      String[]    @default([])
+  reviewedByProviderId String?
+  wpPostId             String?
+  wpUrl                String?
+  aiCostUsd            Float       @default(0)
+  createdById          String
+  publishedAt          DateTime?
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  @@index([practiceId, status])
+}
+
+model NpsIntegration {
+  id           String      @id @default(cuid())
+  practiceId   String
+  practice     NpsPractice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  provider     String // google_business | search_console | wordpress | maps_serp
+  status       String      @default("disconnected") // connected | disconnected | error | blocked_external
+  accountLabel String?
+  externalIds  Json        @default("{}")
+  scopes       String[]    @default([])
+  expiresAt    DateTime?
+  lastError    String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@unique([practiceId, provider])
+  @@index([practiceId])
+}
+
+model NpsAuditLog {
+  id         String      @id @default(cuid())
+  practiceId String
+  practice   NpsPractice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  actorId    String
+  action     String // reply.posted | article.approved | reply.compliance_blocked ...
+  entityType String?
+  entityId   String?
+  detail     Json        @default("{}")
+  createdAt  DateTime    @default(now())
+
+  @@index([practiceId, createdAt])
+}
+
+model NpsAiUsage {
+  id         String      @id @default(cuid())
+  practiceId String
+  practice   NpsPractice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  feature    String // review_reply | article | keyword_research | insight
+  model      String
+  units      Int         @default(0)
+  costUsd    Float       @default(0)
+  createdAt  DateTime    @default(now())
+
+  @@index([practiceId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Content Network (admin-only syndication module under Future roadmaps).
+// One Original Article -> per-channel drafts across a distribution network.
+// Additive only; createdBy stores the admin user id (no relation).
+// ---------------------------------------------------------------------------
+model CnNetwork {
+  id           String          @id @default(cuid())
+  name         String
+  archived     Boolean         @default(false)
+  createdBy    String
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  destinations CnDestination[]
+  campaigns    CnCampaign[]
+
+  @@index([archived, updatedAt])
+}
+
+model CnDestination {
+  id        String    @id @default(cuid())
+  networkId String
+  network   CnNetwork @relation(fields: [networkId], references: [id], onDelete: Cascade)
+  channel   String // facebook | threads | linkedin | bluesky | gbp | wordpress | medium | tumblr | blogger | reddit
+  enabled   Boolean   @default(false)
+  connected Boolean   @default(false)
+  updatedAt DateTime  @updatedAt
+
+  @@unique([networkId, channel])
+}
+
+model CnCampaign {
+  id           String    @id @default(cuid())
+  networkId    String
+  network      CnNetwork @relation(fields: [networkId], references: [id], onDelete: Cascade)
+  name         String
+  title        String    @default("")
+  bodyHtml     String    @default("")
+  sourceUrl    String    @default("")
+  author       String    @default("")
+  publishedAt  DateTime?
+  images       String[]  @default([])
+  status       String    @default("draft") // draft | drafts_ready | scheduled | published
+  publishMode  String    @default("schedule") // schedule | now
+  scheduledFor DateTime?
+  timezone     String    @default("America/New_York")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  drafts       CnDraft[]
+
+  @@index([networkId, updatedAt])
+}
+
+model CnDraft {
+  id              String     @id @default(cuid())
+  campaignId      String
+  campaign        CnCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  channel         String
+  body            String     @default("")
+  status          String     @default("no_draft") // no_draft | needs_review | approved | published
+  complianceFlags Json       @default("[]")
+  publishedUrl    String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@unique([campaignId, channel])
+}
+
+// ---------------------------------------------------------------------------
+// Mailgun inbound email (Phase 1 of the Outreach Email System). Standalone
+// models — Mailgun POSTs inbound mail to /api/webhooks/mailgun/inbound; we
+// verify the signature, persist the message + attachments (bytes in private
+// S3, never in the DB) and a processing event trail, surfaced in the admin
+// Mailgun Inbound monitor. Additive only; no relation to existing models.
+// ---------------------------------------------------------------------------
+model MailgunInboundMessage {
+  id                   String                      @id @default(cuid())
+  provider             String                      @default("mailgun")
+  providerMessageId    String?                     @unique // Mailgun 'Message-Id' header; dedupe key
+  correlationId        String // our internal id for the whole receive→persist flow
+  mailgunToken         String? // webhook token (replay-dedupe safeguard when Message-Id missing)
+  senderEmail          String                      @default("")
+  senderName           String?
+  recipientEmail       String                      @default("")
+  originalRecipient    String?
+  subject              String                      @default("")
+  bodyText             String                      @default("")
+  bodyHtml             String? // raw html as received
+  bodyHtmlSanitized    String? // sanitized html safe to render in a sandboxed iframe
+  strippedText         String?
+  messageHeaders       Json?
+  inReplyTo            String?
+  references           String?
+  attachmentCount      Int                         @default(0)
+  attachmentTotalBytes Int                         @default(0)
+  processingStatus     String                      @default("received") // received | processed | failed | rejected | duplicate
+  // Outreach routing (Phase 2): maps a received message to a provisioned mailbox
+  // without duplicating the raw message. Routing runs after persistence.
+  outreachMailboxId    String?
+  outreachMailbox      OutreachProvisionedMailbox? @relation(fields: [outreachMailboxId], references: [id], onDelete: SetNull)
+  outreachRouting      String                      @default("pending") // pending | matched | unmatched_recipient
+  processingError      String?
+  mailgunTimestamp     Int?
+  receivedAt           DateTime                    @default(now())
+  processedAt          DateTime?
+  // NP-facing inbox state (independent of admin processingStatus / processedAt).
+  npReadAt             DateTime? // when the practice owner opened it in their in-app inbox
+  npArchivedAt         DateTime? // archived from the NP inbox
+  npRepliedAt          DateTime? // last time the owner replied from the in-app inbox
+  createdAt            DateTime                    @default(now())
+  updatedAt            DateTime                    @updatedAt
+
+  attachments MailgunInboundAttachment[]
+  events      MailgunInboundEvent[]
+
+  @@index([receivedAt])
+  @@index([processingStatus])
+  @@index([senderEmail])
+  @@index([recipientEmail])
+  @@index([correlationId])
+  @@index([outreachMailboxId])
+  @@index([outreachRouting])
+}
+
+model MailgunInboundAttachment {
+  id          String                @id @default(cuid())
+  messageId   String
+  message     MailgunInboundMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  filename    String                @default("attachment")
+  mimeType    String                @default("application/octet-stream")
+  fileSize    Int                   @default(0)
+  storagePath String // private S3 key; bytes never stored in the DB
+  contentHash String?
+  scanStatus  String                @default("stored") // stored | skipped_too_large | error
+  createdAt   DateTime              @default(now())
+
+  @@index([messageId])
+}
+
+model MailgunInboundEvent {
+  id            String                 @id @default(cuid())
+  messageId     String?
+  message       MailgunInboundMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  correlationId String
+  eventType     String // received | signature_ok | signature_failed | dedupe | persisted | attachment_stored | processed | failed | rejected | retry
+  stage         String                 @default("") // ingest | validate | persist | storage | finalize | admin
+  status        String                 @default("info") // info | success | warning | error
+  meta          Json?
+  errorCode     String?
+  errorMessage  String?
+  createdAt     DateTime               @default(now())
+
+  @@index([messageId])
+  @@index([correlationId])
+  @@index([createdAt])
+  @@index([eventType])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Outreach Email System V2 — multi-domain mailbox provisioning (Phase 2).
+//
+// Distinct from the legacy `OutreachMailbox` (referral-reply routing on the
+// npcollaborator.io catch-all via Forward Email). This system provisions one
+// stable mailbox per user on an admin-managed, Mailgun-backed domain, with the
+// sending domain resolved dynamically from the user's mailbox (never hardcoded).
+// ─────────────────────────────────────────────────────────────────────────────
+
+model OutreachDomain {
+  id                        String    @id @default(cuid())
+  domainName                String    @unique // e.g. lynkaro.com (lowercase)
+  mailgunDomain             String // Mailgun sending domain identifier (usually == domainName)
+  mailgunRegion             String    @default("us") // us | eu
+  sendingVerified           Boolean   @default(false)
+  receivingVerified         Boolean   @default(false)
+  inboundRouteVerified      Boolean   @default(false) // proven by a real delivery test, not URL reachability
+  sendingEnabled            Boolean   @default(false)
+  receivingEnabled          Boolean   @default(false)
+  randomProvisioningEnabled Boolean   @default(false)
+  status                    String    @default("draft") // draft | pending_verification | verified | active | disabled | failed
+  lastVerifiedAt            DateTime?
+  lastVerificationError     String?
+  inboundTestToken          String? // token used to correlate a manual inbound delivery test
+  inboundTestRequestedAt    DateTime?
+  inboundTestPassedAt       DateTime?
+  notes                     String?
+  createdBy                 String?
+  updatedBy                 String?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  mailboxes OutreachProvisionedMailbox[]
+
+  @@index([status])
+  @@index([randomProvisioningEnabled])
+  @@map("outreach_domains")
+}
+
+model OutreachProvisionedMailbox {
+  id                  String          @id @default(cuid())
+  userId              String          @unique // MVP: one primary mailbox per user
+  user                User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  domainId            String?
+  domain              OutreachDomain? @relation(fields: [domainId], references: [id], onDelete: Restrict)
+  emailAddress        String?         @unique // lowercase full address; null only while pending_domain
+  normalizedLocalPart String?
+  status              String          @default("active") // active | pending_domain | disabled | failed
+  provisionedAt       DateTime?
+  activatedAt         DateTime?
+  disabledAt          DateTime?
+  provisioningError   String?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  inboundMessages MailgunInboundMessage[]
+
+  @@index([domainId])
+  @@index([status])
+  @@map("outreach_provisioned_mailboxes")
+}
+
+model OutreachProvisioningEvent {
+  id                 String   @id @default(cuid())
+  userId             String?
+  mailboxId          String?
+  eventType          String // provisioned | pending_domain | failed | skipped | retry | disabled | migrated
+  selectedDomainId   String?
+  selectedDomainName String?
+  emailAddress       String?
+  outcome            String   @default("success") // success | failure | pending | skipped
+  reason             String?
+  actor              String   @default("system") // system | backfill | admin:<email>
+  meta               Json?
+  createdAt          DateTime @default(now())
+
+  @@index([userId])
+  @@index([eventType])
+  @@index([createdAt])
+  @@map("outreach_provisioning_events")
+}
+
+model OutreachBackfillJob {
+  id             String    @id @default(cuid())
+  status         String    @default("idle") // idle | running | paused | completed | failed
+  totalEligible  Int       @default(0)
+  processedCount Int       @default(0)
+  successCount   Int       @default(0)
+  failureCount   Int       @default(0)
+  skippedCount   Int       @default(0)
+  pendingCount   Int       @default(0)
+  checkpoint     String? // cursor: last processed user id (stable ordering)
+  lastError      String?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  startedBy      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status])
+  @@map("outreach_backfill_jobs")
+}
+
+// Isolated visual-builder documents. Existing website drafts and live snapshots are untouched.
+model VisualWebsite {
+  id                String   @id
+  userId            String   @unique
+  draft             Json
+  revision          Int      @default(1)
+  published         Json?
+  publishedRevision Int?
+  publishedAt       DateTime?
+  publishedVersionId String?
+  snapshotMinutes   Int      @default(5)
+  snapshotStructure Boolean  @default(true)
+  snapshotAI        Boolean  @default(true)
+  versions          VisualWebsiteRevision[]
+  updatedAt         DateTime @updatedAt
+}
+
+model VisualWebsiteRevision {
+  id          String   @id @default(cuid())
+  websiteId   String
+  website     VisualWebsite @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+  document    Json
+  contentHash String
+  assetIds    String[] @default([])
+  revision    Int
+  name        String
+  notes       String   @default("")
+  type        String
+  reason      String
+  protected   Boolean  @default(false)
+  authorId    String
+  authorName  String
+  requestId   String?
+  createdAt   DateTime @default(now())
+  @@unique([websiteId, requestId])
+  @@index([websiteId, createdAt, id])
+  @@index([assetIds], type: Gin)
+}
+
+model VisualBuilderAsset {
+  id                 String   @id @default(cuid())
+  websiteId          String
+  userId             String
+  name               String
+  contentType        String
+  cloud_storage_path String   @unique
+  isPublic           Boolean  @default(true)
+  complete           Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  @@index([websiteId, userId, createdAt])
+}
+
+// Brand Voice Agent (Admin Hub → Future roadmaps). Behaviour ported from Chatwoot MIT core
+// (Meta webhooks, 24h window, hand-off); additive tables only, nothing existing is touched.
+model BrandVoiceAgent {
+  id                  String   @id @default(cuid())
+  name                String
+  practiceName        String   @default("")
+  persona             String   @default("")
+  tone                Json
+  templates           Json
+  mode                String   @default("draft") // off | draft | auto
+  voiceApproved       Boolean  @default(false)
+  confidenceThreshold Int      @default(70)
+  maxBotTurns         Int      @default(6)
+  monthlyReplyCap     Int      @default(1000)
+  bookingUrl          String   @default("")
+  phone               String   @default("")
+  discloseFirst       Boolean  @default(true)
+  crisisAutoSend      Boolean  @default(true)
+  notifyEmail         String   @default("")
+  model               String   @default("gpt-5.4-mini")
+  createdById         String
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  channels            BrandVoiceChannel[]
+  sources             BrandVoiceSource[]
+  examples            BrandVoiceExample[]
+  conversations       BrandVoiceConversation[]
+}
+
+model BrandVoiceChannel {
+  id             String    @id @default(cuid())
+  agentId        String
+  agent          BrandVoiceAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  kind           String // website | facebook | instagram
+  name           String
+  externalId     String? // Facebook Page id or Instagram account id
+  authMode       String    @default("page") // instagram only: page (Facebook Login) | instagram (Instagram Login)
+  tokenSealed    String?
+  widgetKey      String?   @unique
+  allowedOrigins String[]  @default([])
+  humanAgentTag  Boolean   @default(false)
+  status         String    @default("pending") // pending | active | error | disabled
+  lastError      String?
+  lastEventAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  conversations  BrandVoiceConversation[]
+
+  @@unique([kind, externalId])
+  @@index([agentId])
+}
+
+model BrandVoiceSource {
+  id         String   @id @default(cuid())
+  agentId    String
+  agent      BrandVoiceAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  kind       String // faq | text | url (one page) | site (crawl) | file
+  title      String
+  origin     String   @default("")
+  content    String   @default("")
+  status     String   @default("processing") // processing | ready | error
+  error      String?
+  chunkCount Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  chunks     BrandVoiceChunk[]
+
+  @@index([agentId])
+}
+
+model BrandVoiceChunk {
+  id       String   @id @default(cuid())
+  sourceId String
+  source   BrandVoiceSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  agentId  String
+  content  String
+  tokens   String[] @default([])
+  position Int      @default(0)
+
+  @@index([agentId])
+  @@index([sourceId])
+}
+
+model BrandVoiceExample {
+  id        String   @id @default(cuid())
+  agentId   String
+  agent     BrandVoiceAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  question  String
+  answer    String
+  createdAt DateTime @default(now())
+
+  @@index([agentId])
+}
+
+model BrandVoiceConversation {
+  id             String    @id @default(cuid())
+  agentId        String
+  agent          BrandVoiceAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  channelId      String
+  channel        BrandVoiceChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  externalUserId String
+  displayName    String?
+  status         String    @default("open") // open | needs_human | urgent | resolved
+  botPaused      Boolean   @default(false)
+  labels         String[]  @default([])
+  botTurns       Int       @default(0)
+  lastIncomingAt DateTime?
+  lastMessageAt  DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  messages       BrandVoiceMessage[]
+
+  @@unique([channelId, externalUserId])
+  @@index([agentId, lastMessageAt])
+}
+
+model BrandVoiceMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  conversation   BrandVoiceConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String // contact | bot | admin
+  content        String
+  status         String   @default("sent") // received | draft | sent | failed | discarded
+  externalId     String?
+  error          String?
+  meta           Json?
+  createdAt      DateTime @default(now())
+
+  @@unique([conversationId, externalId])
+  @@index([conversationId, createdAt])
+}
+
+model BrandVoiceEvent {
+  id             String   @id @default(cuid())
+  agentId        String
+  conversationId String?
+  messageId      String?
+  action         String
+  category       String?
+  reason         String?
+  confidence     Int?
+  retrieved      Json?
+  model          String?
+  latencyMs      Int?
+  createdAt      DateTime @default(now())
+
+  @@index([agentId, createdAt])
+  @@index([conversationId])
+}
+
+// Reviews & reputation (roadmap Feature 2). Keyed by the practice owner's userId.
+model PracticeReview {
+  id            String    @id @default(cuid())
+  userId        String
+  source        String    @default("google")
+  externalKey   String
+  authorName    String?
+  authorPhoto   String?
+  rating        Int
+  text          String?
+  publishedAt   DateTime
+  replyDraft    String?
+  replyText     String?
+  replyStatus   String    @default("needs_reply") // needs_reply | drafted | approved | posted | skipped
+  repliedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([userId, source, externalKey])
+  @@index([userId, publishedAt])
+}
+
+model ReviewRequest {
+  id            String    @id @default(cuid())
+  userId        String
+  recipientName String
+  email         String?
+  phone         String?
+  channel       String    // email | sms
+  reviewLink    String
+  status        String    @default("sent") // sent | reminded | reviewed | failed
+  sentAt        DateTime  @default(now())
+  remindedAt    DateTime?
+  reviewedAt    DateTime?
+  error         String?
+  createdAt     DateTime  @default(now())
+
+  @@index([userId, sentAt])
+}
+
+// ---------------------------------------------------------------------------
+// Messaging core (roadmap CORE-02 subset) + Inbox v0 (IN-00).
+// One Contact per practice per phone; one Conversation per Contact per channel;
+// Calls link to the Conversation they started. Twilio events arrive through
+// /api/webhooks/twilio/* and are deduplicated in MsgWebhookEvent.
+// ---------------------------------------------------------------------------
+
+// The practice's texting number (Twilio). Inbound webhooks resolve the practice by `number`.
+model MsgPhoneNumber {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  number     String   @unique // E.164
+  provider   String   @default("twilio")
+  providerId String? // Twilio IncomingPhoneNumber SID
+  createdAt  DateTime @default(now())
+}
+
+model MsgStaff {
+  id            String            @id @default(cuid())
+  userId        String
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  email         String?
+  sortOrder     Int               @default(0)
+  createdAt     DateTime          @default(now())
+  conversations MsgConversation[]
+
+  @@index([userId, sortOrder])
+}
+
+model MsgContact {
+  id            String            @id @default(cuid())
+  userId        String
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone         String // E.164
+  name          String?
+  leadSource    String? // missed_call | sms | web | referral | unknown
+  smsConsent    String            @default("unknown") // unknown | opted_in | opted_out
+  smsConsentAt  DateTime?
+  status        String            @default("new") // new | patient | closed
+  mergedIntoId  String? // set when this handle (e.g. a WhatsApp number) was merged into another contact (IN-03)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  conversations MsgConversation[]
+  calls         MsgCall[]
+  consentEvents MsgConsentEvent[]
+  bookings      MsgBooking[]
+
+  @@unique([userId, phone])
+  @@index([mergedIntoId])
+  @@index([userId, updatedAt])
+}
+
+model MsgConversation {
+  id             String       @id @default(cuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId      String
+  contact        MsgContact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  channel        String       @default("sms") // sms | ig | wa | fb | web — the channel replies go out on (latest inbound)
+  channels       String[]     @default([]) // every channel merged into this thread (IN-03); empty = just `channel`
+  status         String       @default("open") // open | closed
+  handling       String       @default("staff") // staff | ai | handed_off
+  tags           String[]     @default([]) // e.g. "missed_call", "crisis"
+  crisisAt       DateTime? // IN-07: last inbound message that matched crisis language
+  missedCallAt   DateTime? // set when the thread started from a missed call
+  textBackAt     DateTime? // when the automatic text-back went out
+  assignedToId   String?
+  assignedTo     MsgStaff?    @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+  lastMessageAt  DateTime     @default(now())
+  lastPreview    String       @default("")
+  unreadCount    Int          @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  messages       MsgMessage[]
+  calls          MsgCall[]
+  bookings       MsgBooking[]
+  notes          MsgNote[]
+
+  @@index([userId, status, lastMessageAt])
+  @@index([contactId])
+}
+
+// Consent record (IN-04 / CORE-07): one row per change, so the panel and audits can show who set it and how.
+model MsgConsentEvent {
+  id        String     @id @default(cuid())
+  contactId String
+  contact   MsgContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  channel   String     @default("sms")
+  state     String // opted_in | opted_out
+  source    String // keyword | first_text | staff | web
+  note      String?
+  at        DateTime   @default(now())
+
+  @@index([contactId, at])
+}
+
+// Booking record (IN-04 / CORE-02): a visit on the calendar for this contact. Created by staff for now; the AI agent and web forms add theirs later.
+model MsgBooking {
+  id             String           @id @default(cuid())
+  userId         String
+  contactId      String
+  contact        MsgContact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  conversationId String?
+  conversation   MsgConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  startsAt       DateTime
+  status         String           @default("scheduled") // scheduled | completed | cancelled | no_show
+  source         String           @default("staff") // staff | ai | web
+  note           String?
+  createdBy      String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@index([userId, startsAt])
+  @@index([contactId, startsAt])
+}
+
+model MsgMessage {
+  id             String          @id @default(cuid())
+  conversationId String
+  conversation   MsgConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  direction      String // inbound | outbound
+  channel        String? // null = the conversation's channel; set on merged threads (IN-03)
+  kind           String          @default("message") // message | text_back | system | template
+  body           String
+  authorType     String          @default("contact") // contact | staff | system | ai
+  authorName     String?
+  providerSid    String?         @unique
+  deliveryStatus String          @default("received") // received | queued | sent | delivered | failed | not_connected
+  error          String?
+  createdAt      DateTime        @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model MsgCall {
+  id             String           @id @default(cuid())
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId      String?
+  contact        MsgContact?      @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  conversationId String?
+  conversation   MsgConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  fromNumber     String
+  toNumber       String
+  providerSid    String?          @unique
+  outcome        String // missed | declined | abandoned | answered
+  occurredAt     DateTime         @default(now())
+  textBackAt     DateTime?
+  textBackStatus String? // sent | skipped_landline | skipped_opted_out | skipped_recent | not_connected
+  createdAt      DateTime         @default(now())
+
+  @@index([userId, occurredAt])
+  @@index([fromNumber, occurredAt])
+}
+
+// Idempotency log for provider webhooks (one row per provider event id).
+model MsgWebhookEvent {
+  id         String   @id @default(cuid())
+  provider   String   @default("twilio")
+  eventKey   String   @unique
+  kind       String // sms | voice
+  receivedAt DateTime @default(now())
+  payload    Json?
+  error      String?
+}
+
+// WhatsApp message templates approved by Meta for a practice (CH-03 fills these in;
+// IN-02 offers them when the 24-hour customer-service window has closed).
+model MsgWaTemplate {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String // template name as approved, e.g. appointment_follow_up
+  language   String   @default("en_US")
+  category   String   @default("UTILITY") // UTILITY | MARKETING | AUTHENTICATION
+  body       String // approved body text; {{1}} style placeholders allowed
+  status     String   @default("approved") // approved | pending | rejected
+  externalId String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, name, language])
+  @@index([userId, status])
+}
+
+// Saved replies (IN-05): per-practice canned messages staff insert in one click. Placeholders: {{first_name}} {{practice_name}} {{booking_link}}.
+model MsgSavedReply {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, sortOrder])
+}
+
+// Internal notes on a thread (IN-05): never sent to the contact.
+model MsgNote {
+  id             String          @id @default(cuid())
+  userId         String
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversationId String
+  conversation   MsgConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  body           String
+  authorName     String          @default("")
+  createdAt      DateTime        @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+// IN-07: a phone/browser that asked for push alerts (handoffs and crisis messages). One row per device.
+model MsgPushSubscription {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint   String   @unique
+  p256dh     String
+  auth       String
+  userAgent  String   @default("")
+  createdAt  DateTime @default(now())
+  lastSentAt DateTime?
+
+  @@index([userId])
+}
+
+// Admin Hub ops (Dec 2026): team activity feed shown on the Admin dashboard and in the bot.
+model AdminActivity {
+  id        String   @id @default(cuid())
+  userId    String?
+  actorName String?
+  kind      String // task_added | task_done | task_undone | post_created | post_posted | client_added | listing_saved | bio_written
+  message   String
+  link      String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// Admin Hub ops: social posts drafted from the bot ("New Post"). clientId null = NP Sprout's own channels.
+model AdminPost {
+  id        String       @id @default(cuid())
+  userId    String
+  clientId  String?
+  client    AdminClient? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  channel   String // instagram | facebook | linkedin | google
+  topic     String
+  body      String
+  status    String       @default("draft") // draft | posted
+  postedAt  DateTime?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([createdAt])
+}
+
+// Admin Hub ops: clients whose directory listings the team writes (not necessarily app members).
+model AdminClient {
+  id           String               @id @default(cuid())
+  name         String
+  credentials  String?
+  practiceName String?
+  location     String?
+  specialties  String[]             @default([])
+  approach     String?
+  notes        String?
+  createdById  String
+  archivedAt   DateTime?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  listings     AdminClientListing[]
+  posts        AdminPost[]
+
+  @@index([archivedAt])
+}
+
+// One directory listing per client per directory (Psychology Today, GoodTherapy, TherapyDen, Zocdoc).
+model AdminClientListing {
+  id          String      @id @default(cuid())
+  clientId    String
+  client      AdminClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  directory   String
+  headline    String      @default("")
+  bio         String      @default("")
+  status      String      @default("draft") // draft | submitted | live
+  url         String?
+  generatedAt DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@unique([clientId, directory])
+}
+
+// Server-to-server ops keys. Only a digest is retained; owner access is rechecked on every call.
+model AdminIntegrationKey {
+  id           String   @id @default(cuid())
+  ownerId      String
+  name         String
+  secretHash   String   @unique
+  mode         String   @default("read")
+  resources    String[]
+  host         String
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  lastUsedAt   DateTime?
+  lastMethod   String?
+  lastPath     String?
+  requestCount Int      @default(0)
+  windowStart  DateTime @default(now())
+  windowCount  Int      @default(0)
+
+  @@index([ownerId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// SiteBot (Dec 2026): the agency ops console ported natively into the Admin Hub
+// (/admin/sitebot). Team-wide workspace shared by every admin; createdById is
+// informational only. Replaces the former employee.abacusai.app iframe + API-key
+// connector. Tables are additive; nothing from the older Admin* ops tables is dropped.
+// ---------------------------------------------------------------------------
+model SiteBotPost {
+  id          String    @id @default(cuid())
+  title       String
+  content     String    @db.Text
+  tags        String[]  @default([])
+  status      String    @default("draft") // draft | scheduled | published
+  scheduledAt DateTime?
+  publishedAt DateTime?
+  imageUrl    String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, createdAt])
+}
+
+model SiteBotTask {
+  id          String    @id @default(cuid())
+  name        String
+  frequency   String    @default("one-time") // one-time | daily | weekly
+  priority    String    @default("medium") // low | medium | high
+  dueDate     DateTime?
+  completed   Boolean   @default(false)
+  completedAt DateTime?
+  streak      Int       @default(0)
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([completed, createdAt])
+}
+
+model SiteBotClient {
+  id          String           @id @default(cuid())
+  name        String
+  email       String?
+  phone       String?
+  specialty   String?
+  notes       String?          @db.Text
+  externalId  String?          @unique
+  source      String?
+  createdById String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  listings    SiteBotListing[]
+
+  @@index([createdAt])
+}
+
+model SiteBotListing {
+  id          String        @id @default(cuid())
+  clientId    String
+  client      SiteBotClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  directory   String
+  profileUrl  String?
+  status      String        @default("draft") // draft | pending | active | needs_update
+  content     String?       @db.Text
+  specialties String[]      @default([])
+  generatedAt DateTime?
+  createdById String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([clientId])
+  @@index([status])
+}
+
+model SiteBotSkill {
+  id             String   @id @default(cuid())
+  key            String   @unique
+  name           String
+  pillar         String
+  description    String   @db.Text
+  promptTemplate String   @db.Text
+  minWords       Int      @default(120)
+  maxWords       Int      @default(220)
+  tone           String   @default("warm, professional")
+  mustInclude    String[] @default([])
+  avoid          String[] @default([])
+  active         Boolean  @default(true)
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model SiteBotActivity {
+  id        String   @id @default(cuid())
+  type      String
+  message   String
+  actorName String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// Domain sales foundation. Existing WebsiteSettings domain fields remain unchanged.
+// practiceId references the existing website owner's User.id, not a browser-supplied ID.
+enum PracticeDomainSource {
+  entri_purchase
+  own_domain
+  npsprout_subdomain
+}
+
+enum PracticeDomainStatus {
+  draft
+  purchase_started
+  purchased
+  dns_configuring
+  ssl_pending
+  live
+  needs_attention
+  failed
+  removed
+}
+
+enum PracticeDomainProvider {
+  ionos
+  godaddy
+  squarespace
+}
+
+model PracticeDomain {
+  id                   String                 @id @default(cuid())
+  practiceId           String                 @map("practice_id")
+  practice             User                   @relation(fields: [practiceId], references: [id], onDelete: Restrict)
+  domain               String
+  hostname             String                 @unique
+  source               PracticeDomainSource
+  provider             PracticeDomainProvider?
+  entriJobId           String?                @map("entri_job_id")
+  entriPurchaseId      String?                @map("entri_purchase_id")
+  isTest               Boolean                @default(false) @map("is_test")
+  isPrimary            Boolean                @default(false) @map("is_primary")
+  status               PracticeDomainStatus   @default(draft)
+  cfCustomHostnameId   String?                @unique @map("cf_custom_hostname_id")
+  cfHostnameStatus     String?                @map("cf_hostname_status")
+  cfSslStatus          String?                @map("cf_ssl_status")
+  lastError            String?                @map("last_error")
+  createdAt            DateTime               @default(now()) @map("created_at")
+  purchasedAt          DateTime?              @map("purchased_at")
+  registeredAt         DateTime?              @map("registered_at")
+  liveAt               DateTime?              @map("live_at")
+  lastCheckedAt        DateTime?              @map("last_checked_at")
+  removedAt            DateTime?              @map("removed_at")
+  events               DomainEvent[]
+
+  @@index([practiceId, status])
+  @@index([status, lastCheckedAt])
+  @@index([purchasedAt])
+  @@index([entriJobId])
+  @@index([entriPurchaseId])
+  @@map("practice_domains")
+}
+
+model DomainEvent {
+  id                   String          @id @default(cuid())
+  practiceDomainId     String          @map("practice_domain_id")
+  practiceDomain       PracticeDomain  @relation(fields: [practiceDomainId], references: [id], onDelete: Restrict)
+  practiceId           String          @map("practice_id")
+  practice             User            @relation(fields: [practiceId], references: [id], onDelete: Restrict)
+  type                 String
+  payloadJson          Json?           @map("payload_json")
+  createdAt            DateTime        @default(now()) @map("created_at")
+
+  @@index([practiceDomainId, createdAt])
+  @@index([practiceId, createdAt])
+  @@index([createdAt])
+  @@map("domain_events")
+}
+
+// No ingestion in Step 1. The receiver must enforce retention before storing events.
+// Entri updates may reuse event IDs; a later payload must not be mistaken for a replay.
+model EntriWebhookEvent {
+  eventId              String    @id @map("event_id")
+  type                 String
+  receivedAt           DateTime  @default(now()) @map("received_at")
+  rawBody              String    @db.Text @map("raw_body")
+  processedAt          DateTime? @map("processed_at")
+  result               String?
+  payloadHash          String?   @map("payload_hash")
+  lastReceivedAt       DateTime? @map("last_received_at")
+
+  @@index([processedAt, receivedAt])
+  @@index([receivedAt])
+  @@map("entri_webhook_events")
+}
+
+// ---------------------------------------------------------------------------
+// NP Sprout Copilot (browser extension) — connection tokens, conversations,
+// messages and the per-action audit log. Token secrets are stored as SHA-256.
+// ---------------------------------------------------------------------------
+model CopilotToken {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  label      String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+
+  @@index([userId, createdAt])
+}
+
+model CopilotConversation {
+  id        String           @id @default(cuid())
+  userId    String
+  agentId   String
+  model     String
+  title     String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  messages  CopilotMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+// Private chat attachments and versioned generated files. No member records are rewritten.
+model AgentChatFile {
+  id                 String   @id @default(cuid())
+  userId             String
+  name               String
+  contentType        String
+  size               Int
+  cloud_storage_path String   @unique
+  isPublic           Boolean  @default(false)
+  complete           Boolean  @default(false)
+  source             String   @default("upload")
+  parentId           String?
+  createdAt          DateTime @default(now())
+
+  @@index([userId, complete, createdAt])
+}
+
+model CopilotMessage {
+  id             String              @id @default(cuid())
+  conversationId String
+  conversation   CopilotConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String // user | assistant | system
+  content        String
+  meta           Json?
+  createdAt      DateTime            @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model CopilotActionLog {
+  id             String   @id @default(cuid())
+  userId         String
+  conversationId String?
+  agentId        String
+  url            String?
+  tool           String
+  params         Json?
+  outcome        String
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// Private reference knowledge. Each row is an immutable source import; revision guards lifecycle changes.
+model AgentKnowledgeSource {
+  id                 String @id @default(cuid())
+  userId             String
+  agentId            String
+  title              String
+  kind               String
+  origin             String
+  fingerprint        String
+  cloud_storage_path String?
+  isPublic           Boolean @default(false)
+  mime               String?
+  status             String @default("queued")
+  revision           Int @default(1)
+  attempts           Int @default(0)
+  lease              String?
+  leaseUntil         DateTime?
+  error              String?
+  warnings           Json @default("[]")
+  chunkCount         Int @default(0)
+  approvedAt         DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  chunks             AgentKnowledgeChunk[]
+  @@unique([userId, agentId, fingerprint])
+  @@unique([id, userId, agentId])
+  @@index([userId, agentId, status, createdAt])
+  @@index([userId, agentId, createdAt])
+}
+
+model AgentKnowledgeChunk {
+  id       String @id @default(cuid())
+  sourceId String
+  userId   String
+  agentId  String
+  ordinal  Int
+  location String
+  text     String
+  terms    String[]
+  source AgentKnowledgeSource @relation(fields: [sourceId, userId, agentId], references: [id, userId, agentId], onDelete: Cascade)
+  @@unique([sourceId, ordinal])
+  @@index([userId, agentId])
+  @@index([terms], type: Gin)
+}
+
+model AgentKnowledgeEvent {
+  id        String @id @default(cuid())
+  userId    String
+  agentId   String
+  sourceId  String
+  action    String
+  createdAt DateTime @default(now())
+  @@index([userId, agentId, createdAt])
+  @@index([sourceId])
+}
+
+/// Tool connections: connectors, MCP servers, and plugins an owner has linked.
+model AgentToolConnection {
+  id          String @id @default(cuid())
+  userId      String
+  /// connector | mcp | plugin
+  kind        String
+  name        String
+  description String @default("")
+  /// URL for MCP servers, service identifier for connectors, package id for plugins
+  endpoint    String @default("")
+  /// connected | disconnected | error
+  status      String @default("connected")
+  statusError String?
+  /// Discovered tool names as JSON array
+  tools       String[] @default([])
+  /// Arbitrary config (scopes, version, etc.) stored as JSON string
+  config      String @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  assignments AgentToolAssignment[]
+  @@unique([userId, kind, name])
+  @@index([userId])
+}
+
+/// Per-agent tool assignment: which tools from a connection an agent may use.
+model AgentToolAssignment {
+  id           String @id @default(cuid())
+  userId       String
+  agentId      String
+  connectionId String
+  /// Specific tool name from the connection (or "*" for all)
+  toolName     String
+  /// active | disabled | revoked
+  status       String @default("active")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  connection   AgentToolConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  @@unique([userId, agentId, connectionId, toolName])
+  @@index([userId, agentId, status])
+  @@index([connectionId])
+}
+
+
+/// Learned procedures (skills/workflows) an agent can execute.
+model AgentKnowledgeSkill {
+  id            String @id @default(cuid())
+  userId        String
+  agentId       String
+  title         String
+  /// skill | workflow
+  kind          String @default("skill")
+  latestVersion Int    @default(1)
+  activeVersion Int?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  versions      AgentKnowledgeSkillVersion[]
+  @@unique([userId, agentId, title])
+  @@index([userId, agentId])
+}
+
+/// Versioned procedure specs with evaluation and approval lifecycle.
+model AgentKnowledgeSkillVersion {
+  id               String   @id @default(cuid())
+  userId           String
+  agentId          String
+  skillId          String
+  version          Int
+  /// draft | review | approved | retired
+  status           String   @default("draft")
+  spec             Json
+  evaluation       Json?
+  approvalEvidence String?
+  approvedAt       DateTime?
+  createdAt        DateTime @default(now())
+  skill AgentKnowledgeSkill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  @@unique([skillId, version])
+  @@index([userId, agentId])
+}
+
+/// Task-completion memories for learning from past executions.
+model AgentKnowledgeMemory {
+  id        String   @id @default(cuid())
+  userId    String
+  agentId   String
+  taskId    String
+  /// completed | partial | blocked | failed | stopped
+  outcome   String
+  summary   String
+  tools     String[] @default([])
+  evidence  Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([userId, agentId, taskId])
+  @@index([userId, agentId])
+}

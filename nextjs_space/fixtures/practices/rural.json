@@ -1,0 +1,49 @@
+{
+  "id": "rural",
+  "facts": {
+    "credentials": [
+      "PMHNP-BC"
+    ],
+    "insurances": [
+      "Medicare",
+      "Medicaid",
+      "BCBS Nebraska"
+    ],
+    "languages": [
+      "English"
+    ],
+    "feeModels": [],
+    "testimonials": [],
+    "providerPhotoUrl": null,
+    "logoUrl": null,
+    "acceptingNewPatients": true,
+    "practiceName": "High Plains Behavioral Health",
+    "providerName": "Ruth Ann Keller",
+    "city": "Scottsbluff",
+    "state": "NE",
+    "careModel": "both",
+    "telehealthStates": [
+      "NE",
+      "WY"
+    ],
+    "specialties": [
+      "Depression",
+      "Bipolar disorder",
+      "Medication management"
+    ],
+    "ageGroups": [
+      "Adults",
+      "Older adults"
+    ],
+    "yearsExperience": 18,
+    "phone": "(308) 555-0117",
+    "education": null,
+    "bio": null,
+    "tagline": null,
+    "officeHours": null
+  },
+  "answers": {
+    "idealPatient": "Farm and ranch families who drive a long way and want straightforward care.",
+    "differentiator": "Same clinician every visit, telehealth when roads are bad."
+  }
+}

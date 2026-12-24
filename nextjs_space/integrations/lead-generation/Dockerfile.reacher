@@ -1,0 +1,18 @@
+FROM messense/rust-musl-cross:x86_64-musl AS build
+WORKDIR /usr/src/reacher
+ADD https://api.github.com/repos/reacherhq/check-if-email-exists/tarball/5fba96e451e987abd7a03ef89dd30df3cc9a0a18 /source.tar.gz
+RUN tar -xzf /source.tar.gz --strip-components=1 && rm /source.tar.gz
+ENV SQLX_OFFLINE=true
+RUN cargo build --bin reacher_backend --release --target=x86_64-unknown-linux-musl
+FROM zenika/alpine-chrome:123
+USER root
+RUN apk add --no-cache chromium-chromedriver
+WORKDIR /home/reacher
+COPY --from=build /usr/src/reacher/target/x86_64-unknown-linux-musl/release/reacher_backend .
+COPY --from=build /usr/src/reacher/backend/docker.sh .
+COPY --from=build /usr/src/reacher/backend/backend_config.toml .
+RUN chown -R chrome:chrome /home/reacher
+USER chrome
+ENV RCH__HTTP_HOST=0.0.0.0 RCH__WORKER__ENABLE=false RCH__SMTP_TIMEOUT=30
+ENTRYPOINT []
+CMD ["./docker.sh"]

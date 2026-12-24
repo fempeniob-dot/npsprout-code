@@ -1,0 +1,746 @@
+{
+  "studioFacts": {
+    "clinicianName": "QA Clinician",
+    "lastName": "",
+    "credentials": [
+      "PMHNP-BC"
+    ],
+    "practiceName": "Isolated QA Practice",
+    "phone": "",
+    "street": "",
+    "hideAddress": true,
+    "city": "Tampa",
+    "state": "FL",
+    "zip": "",
+    "websiteUrl": "",
+    "bookingUrl": "",
+    "visitMode": "both",
+    "licenseStates": [
+      "FL",
+      "CA"
+    ],
+    "insurances": [],
+    "insuranceNotSure": true,
+    "acceptingNewPatients": null,
+    "specialties": [],
+    "officeHours": "By appointment",
+    "feeModels": [
+      "Self-pay"
+    ],
+    "feeAmount": null,
+    "firstVisitDetails": null,
+    "provenance": {
+      "source": "Practice Information",
+      "updatedAt": "2026-11-27T15:04:51.655Z",
+      "verification": "Self-reported; clinician review required"
+    }
+  },
+  "studioCreated": {
+    "id": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+    "body": "A consistent bedtime can support a calmer evening. Pick one small routine that feels manageable.",
+    "kind": "social",
+    "title": "Isolated manual QA",
+    "source": "manual",
+    "status": "needs_review",
+    "channel": "facebook",
+    "history": [
+      {
+        "at": "2026-11-27T15:04:51.689Z",
+        "actor": "QA Clinician",
+        "action": "Draft created",
+        "version": 1
+      }
+    ],
+    "version": 1,
+    "dismissed": {},
+    "scheduledFor": "2026-11-27T15:04:51.689Z",
+    "archived": false,
+    "factsChanged": false,
+    "flags": []
+  },
+  "studioEdited": {
+    "id": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+    "body": "A consistent bedtime can support a calmer evening. Pick one small routine that feels manageable. Start small.",
+    "kind": "social",
+    "title": "Isolated manual QA",
+    "source": "manual",
+    "status": "needs_review",
+    "channel": "facebook",
+    "history": [
+      {
+        "at": "2026-11-27T15:04:51.689Z",
+        "actor": "QA Clinician",
+        "action": "Draft created",
+        "version": 1
+      },
+      {
+        "at": "2026-11-27T15:04:51.751Z",
+        "actor": "QA Clinician, PMHNP-BC",
+        "action": "Edited draft",
+        "version": 2
+      },
+      {
+        "at": "2026-11-27T15:04:51.751Z",
+        "actor": "QA Clinician",
+        "action": "edit",
+        "version": 2
+      }
+    ],
+    "version": 2,
+    "dismissed": {},
+    "scheduledFor": "2026-11-27T15:04:51.689Z",
+    "archived": false,
+    "factsChanged": false,
+    "flags": []
+  },
+  "studioApproved": {
+    "id": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+    "body": "A consistent bedtime can support a calmer evening. Pick one small routine that feels manageable. Start small.",
+    "kind": "social",
+    "title": "Isolated manual QA",
+    "source": "manual",
+    "status": "ready_to_post",
+    "channel": "facebook",
+    "history": [
+      {
+        "at": "2026-11-27T15:04:51.689Z",
+        "actor": "QA Clinician",
+        "action": "Draft created",
+        "version": 1
+      },
+      {
+        "at": "2026-11-27T15:04:51.751Z",
+        "actor": "QA Clinician, PMHNP-BC",
+        "action": "Edited draft",
+        "version": 2
+      },
+      {
+        "at": "2026-11-27T15:04:51.751Z",
+        "actor": "QA Clinician",
+        "action": "edit",
+        "version": 2
+      },
+      {
+        "at": "2026-11-27T15:04:51.805Z",
+        "actor": "QA Clinician",
+        "action": "approve",
+        "version": 3
+      }
+    ],
+    "version": 3,
+    "approval": {
+      "at": "2026-11-27T15:04:51.805Z",
+      "by": "QA Clinician",
+      "version": 3
+    },
+    "dismissed": {},
+    "scheduledFor": "2026-11-27T15:04:51.689Z",
+    "archived": false,
+    "factsChanged": false,
+    "flags": []
+  },
+  "studioCopied": {
+    "id": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+    "body": "A consistent bedtime can support a calmer evening. Pick one small routine that feels manageable. Start small.",
+    "kind": "social",
+    "title": "Isolated manual QA",
+    "source": "manual",
+    "status": "ready_to_post",
+    "channel": "facebook",
+    "history": [
+      {
+        "at": "2026-11-27T15:04:51.689Z",
+        "actor": "QA Clinician",
+        "action": "Draft created",
+        "version": 1
+      },
+      {
+        "at": "2026-11-27T15:04:51.751Z",
+        "actor": "QA Clinician, PMHNP-BC",
+        "action": "Edited draft",
+        "version": 2
+      },
+      {
+        "at": "2026-11-27T15:04:51.751Z",
+        "actor": "QA Clinician",
+        "action": "edit",
+        "version": 2
+      },
+      {
+        "at": "2026-11-27T15:04:51.805Z",
+        "actor": "QA Clinician",
+        "action": "approve",
+        "version": 3
+      },
+      {
+        "at": "2026-11-27T15:04:51.851Z",
+        "actor": "QA Clinician",
+        "action": "copy",
+        "version": 4
+      }
+    ],
+    "version": 4,
+    "approval": {
+      "at": "2026-11-27T15:04:51.805Z",
+      "by": "QA Clinician",
+      "version": 3
+    },
+    "dismissed": {},
+    "scheduledFor": "2026-11-27T15:04:51.689Z",
+    "archived": false,
+    "factsChanged": false,
+    "flags": []
+  },
+  "studioExported": {
+    "id": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+    "body": "A consistent bedtime can support a calmer evening. Pick one small routine that feels manageable. Start small.",
+    "kind": "social",
+    "title": "Isolated manual QA",
+    "source": "manual",
+    "status": "ready_to_post",
+    "channel": "facebook",
+    "history": [
+      {
+        "at": "2026-11-27T15:04:51.689Z",
+        "actor": "QA Clinician",
+        "action": "Draft created",
+        "version": 1
+      },
+      {
+        "at": "2026-11-27T15:04:51.751Z",
+        "actor": "QA Clinician, PMHNP-BC",
+        "action": "Edited draft",
+        "version": 2
+      },
+      {
+        "at": "2026-11-27T15:04:51.751Z",
+        "actor": "QA Clinician",
+        "action": "edit",
+        "version": 2
+      },
+      {
+        "at": "2026-11-27T15:04:51.805Z",
+        "actor": "QA Clinician",
+        "action": "approve",
+        "version": 3
+      },
+      {
+        "at": "2026-11-27T15:04:51.851Z",
+        "actor": "QA Clinician",
+        "action": "copy",
+        "version": 4
+      },
+      {
+        "at": "2026-11-27T15:04:51.887Z",
+        "actor": "QA Clinician",
+        "action": "export",
+        "version": 5
+      }
+    ],
+    "version": 5,
+    "approval": {
+      "at": "2026-11-27T15:04:51.805Z",
+      "by": "QA Clinician",
+      "version": 3
+    },
+    "dismissed": {},
+    "scheduledFor": "2026-11-27T15:04:51.689Z",
+    "archived": false,
+    "factsChanged": false,
+    "flags": []
+  },
+  "studioPosted": {
+    "id": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+    "body": "A consistent bedtime can support a calmer evening. Pick one small routine that feels manageable. Start small.",
+    "kind": "social",
+    "title": "Isolated manual QA",
+    "source": "manual",
+    "status": "posted",
+    "channel": "facebook",
+    "history": [
+      {
+        "at": "2026-11-27T15:04:51.689Z",
+        "actor": "QA Clinician",
+        "action": "Draft created",
+        "version": 1
+      },
+      {
+        "at": "2026-11-27T15:04:51.751Z",
+        "actor": "QA Clinician, PMHNP-BC",
+        "action": "Edited draft",
+        "version": 2
+      },
+      {
+        "at": "2026-11-27T15:04:51.751Z",
+        "actor": "QA Clinician",
+        "action": "edit",
+        "version": 2
+      },
+      {
+        "at": "2026-11-27T15:04:51.805Z",
+        "actor": "QA Clinician",
+        "action": "approve",
+        "version": 3
+      },
+      {
+        "at": "2026-11-27T15:04:51.851Z",
+        "actor": "QA Clinician",
+        "action": "copy",
+        "version": 4
+      },
+      {
+        "at": "2026-11-27T15:04:51.887Z",
+        "actor": "QA Clinician",
+        "action": "export",
+        "version": 5
+      },
+      {
+        "at": "2026-11-27T15:04:51.926Z",
+        "actor": "QA Clinician, PMHNP-BC",
+        "action": "Marked posted",
+        "version": 5
+      },
+      {
+        "at": "2026-11-27T15:04:51.926Z",
+        "actor": "QA Clinician",
+        "action": "Marked posted by you (not provider-confirmed)",
+        "version": 6
+      }
+    ],
+    "version": 6,
+    "approval": {
+      "at": "2026-11-27T15:04:51.805Z",
+      "by": "QA Clinician",
+      "version": 3
+    },
+    "postedAt": "2026-11-27T15:04:51.926Z",
+    "dismissed": {},
+    "scheduledFor": "2026-11-27T15:04:51.689Z",
+    "archived": false,
+    "factsChanged": false,
+    "flags": []
+  },
+  "studioHistory": [
+    {
+      "id": "cmwz44jx8000nttqnyllf84ja",
+      "draftId": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+      "version": 6,
+      "payload": {
+        "id": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+        "body": "A consistent bedtime can support a calmer evening. Pick one small routine that feels manageable. Start small.",
+        "kind": "social",
+        "title": "Isolated manual QA",
+        "source": "manual",
+        "status": "posted",
+        "channel": "facebook",
+        "history": [
+          {
+            "at": "2026-11-27T15:04:51.689Z",
+            "actor": "QA Clinician",
+            "action": "Draft created",
+            "version": 1
+          },
+          {
+            "at": "2026-11-27T15:04:51.751Z",
+            "actor": "QA Clinician, PMHNP-BC",
+            "action": "Edited draft",
+            "version": 2
+          },
+          {
+            "at": "2026-11-27T15:04:51.751Z",
+            "actor": "QA Clinician",
+            "action": "edit",
+            "version": 2
+          },
+          {
+            "at": "2026-11-27T15:04:51.805Z",
+            "actor": "QA Clinician",
+            "action": "approve",
+            "version": 3
+          },
+          {
+            "at": "2026-11-27T15:04:51.851Z",
+            "actor": "QA Clinician",
+            "action": "copy",
+            "version": 4
+          },
+          {
+            "at": "2026-11-27T15:04:51.887Z",
+            "actor": "QA Clinician",
+            "action": "export",
+            "version": 5
+          },
+          {
+            "at": "2026-11-27T15:04:51.926Z",
+            "actor": "QA Clinician, PMHNP-BC",
+            "action": "Marked posted",
+            "version": 5
+          },
+          {
+            "at": "2026-11-27T15:04:51.926Z",
+            "actor": "QA Clinician",
+            "action": "Marked posted by you (not provider-confirmed)",
+            "version": 6
+          }
+        ],
+        "version": 6,
+        "approval": {
+          "at": "2026-11-27T15:04:51.805Z",
+          "by": "QA Clinician",
+          "version": 3
+        },
+        "postedAt": "2026-11-27T15:04:51.926Z",
+        "dismissed": {},
+        "scheduledFor": "2026-11-27T15:04:51.689Z"
+      },
+      "hash": "67735760b26c1780c9b582c8512bbac2b649d3f508f9a356a48fd4ea5735db64",
+      "createdAt": "2026-11-27T15:04:51.932Z"
+    },
+    {
+      "id": "cmwz44jw3000jttqn85i2rm5f",
+      "draftId": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+      "version": 5,
+      "payload": {
+        "id": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+        "body": "A consistent bedtime can support a calmer evening. Pick one small routine that feels manageable. Start small.",
+        "kind": "social",
+        "title": "Isolated manual QA",
+        "source": "manual",
+        "status": "ready_to_post",
+        "channel": "facebook",
+        "history": [
+          {
+            "at": "2026-11-27T15:04:51.689Z",
+            "actor": "QA Clinician",
+            "action": "Draft created",
+            "version": 1
+          },
+          {
+            "at": "2026-11-27T15:04:51.751Z",
+            "actor": "QA Clinician, PMHNP-BC",
+            "action": "Edited draft",
+            "version": 2
+          },
+          {
+            "at": "2026-11-27T15:04:51.751Z",
+            "actor": "QA Clinician",
+            "action": "edit",
+            "version": 2
+          },
+          {
+            "at": "2026-11-27T15:04:51.805Z",
+            "actor": "QA Clinician",
+            "action": "approve",
+            "version": 3
+          },
+          {
+            "at": "2026-11-27T15:04:51.851Z",
+            "actor": "QA Clinician",
+            "action": "copy",
+            "version": 4
+          },
+          {
+            "at": "2026-11-27T15:04:51.887Z",
+            "actor": "QA Clinician",
+            "action": "export",
+            "version": 5
+          }
+        ],
+        "version": 5,
+        "approval": {
+          "at": "2026-11-27T15:04:51.805Z",
+          "by": "QA Clinician",
+          "version": 3
+        },
+        "dismissed": {},
+        "scheduledFor": "2026-11-27T15:04:51.689Z"
+      },
+      "hash": "960f81c7f5765108c65ddd522d28f82defdd352bf1986788345457dd2756bd78",
+      "createdAt": "2026-11-27T15:04:51.891Z"
+    },
+    {
+      "id": "cmwz44jv3000fttqn1h2d57de",
+      "draftId": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+      "version": 4,
+      "payload": {
+        "id": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+        "body": "A consistent bedtime can support a calmer evening. Pick one small routine that feels manageable. Start small.",
+        "kind": "social",
+        "title": "Isolated manual QA",
+        "source": "manual",
+        "status": "ready_to_post",
+        "channel": "facebook",
+        "history": [
+          {
+            "at": "2026-11-27T15:04:51.689Z",
+            "actor": "QA Clinician",
+            "action": "Draft created",
+            "version": 1
+          },
+          {
+            "at": "2026-11-27T15:04:51.751Z",
+            "actor": "QA Clinician, PMHNP-BC",
+            "action": "Edited draft",
+            "version": 2
+          },
+          {
+            "at": "2026-11-27T15:04:51.751Z",
+            "actor": "QA Clinician",
+            "action": "edit",
+            "version": 2
+          },
+          {
+            "at": "2026-11-27T15:04:51.805Z",
+            "actor": "QA Clinician",
+            "action": "approve",
+            "version": 3
+          },
+          {
+            "at": "2026-11-27T15:04:51.851Z",
+            "actor": "QA Clinician",
+            "action": "copy",
+            "version": 4
+          }
+        ],
+        "version": 4,
+        "approval": {
+          "at": "2026-11-27T15:04:51.805Z",
+          "by": "QA Clinician",
+          "version": 3
+        },
+        "dismissed": {},
+        "scheduledFor": "2026-11-27T15:04:51.689Z"
+      },
+      "hash": "d02ee4d0cc5a5536ceaa1781aa20fc79cfa691131a8949f92c84982c16d0fd12",
+      "createdAt": "2026-11-27T15:04:51.855Z"
+    },
+    {
+      "id": "cmwz44jtt0009ttqn4unuxlba",
+      "draftId": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+      "version": 3,
+      "payload": {
+        "id": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+        "body": "A consistent bedtime can support a calmer evening. Pick one small routine that feels manageable. Start small.",
+        "kind": "social",
+        "title": "Isolated manual QA",
+        "source": "manual",
+        "status": "ready_to_post",
+        "channel": "facebook",
+        "history": [
+          {
+            "at": "2026-11-27T15:04:51.689Z",
+            "actor": "QA Clinician",
+            "action": "Draft created",
+            "version": 1
+          },
+          {
+            "at": "2026-11-27T15:04:51.751Z",
+            "actor": "QA Clinician, PMHNP-BC",
+            "action": "Edited draft",
+            "version": 2
+          },
+          {
+            "at": "2026-11-27T15:04:51.751Z",
+            "actor": "QA Clinician",
+            "action": "edit",
+            "version": 2
+          },
+          {
+            "at": "2026-11-27T15:04:51.805Z",
+            "actor": "QA Clinician",
+            "action": "approve",
+            "version": 3
+          }
+        ],
+        "version": 3,
+        "approval": {
+          "at": "2026-11-27T15:04:51.805Z",
+          "by": "QA Clinician",
+          "version": 3
+        },
+        "dismissed": {},
+        "scheduledFor": "2026-11-27T15:04:51.689Z"
+      },
+      "hash": "fa4af85775f888d24450ce3ddb2cdd61fd2ee10a9b18a1a6350d73d95e84cdbe",
+      "createdAt": "2026-11-27T15:04:51.809Z"
+    },
+    {
+      "id": "cmwz44jsi0005ttqnl97juzeg",
+      "draftId": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+      "version": 2,
+      "payload": {
+        "id": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+        "body": "A consistent bedtime can support a calmer evening. Pick one small routine that feels manageable. Start small.",
+        "kind": "social",
+        "title": "Isolated manual QA",
+        "source": "manual",
+        "status": "needs_review",
+        "channel": "facebook",
+        "history": [
+          {
+            "at": "2026-11-27T15:04:51.689Z",
+            "actor": "QA Clinician",
+            "action": "Draft created",
+            "version": 1
+          },
+          {
+            "at": "2026-11-27T15:04:51.751Z",
+            "actor": "QA Clinician, PMHNP-BC",
+            "action": "Edited draft",
+            "version": 2
+          },
+          {
+            "at": "2026-11-27T15:04:51.751Z",
+            "actor": "QA Clinician",
+            "action": "edit",
+            "version": 2
+          }
+        ],
+        "version": 2,
+        "dismissed": {},
+        "scheduledFor": "2026-11-27T15:04:51.689Z"
+      },
+      "hash": "8b673c41f7066f9b68a25f317cc66dc835fb80ef9836aaf31ba0dcf62302385b",
+      "createdAt": "2026-11-27T15:04:51.762Z"
+    },
+    {
+      "id": "cmwz44jqi0002ttqnuzvljx4n",
+      "draftId": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+      "version": 1,
+      "payload": {
+        "id": "263fe174-0dca-4c96-aa2e-cb10e94fa7b9",
+        "body": "A consistent bedtime can support a calmer evening. Pick one small routine that feels manageable.",
+        "kind": "social",
+        "title": "Isolated manual QA",
+        "source": "manual",
+        "status": "needs_review",
+        "channel": "facebook",
+        "history": [
+          {
+            "at": "2026-11-27T15:04:51.689Z",
+            "actor": "QA Clinician",
+            "action": "Draft created",
+            "version": 1
+          }
+        ],
+        "version": 1,
+        "dismissed": {},
+        "scheduledFor": "2026-11-27T15:04:51.689Z"
+      },
+      "hash": "b1f9092d7a020f229f73e578966ee96bdd827073fb4dfd8be1152781efd3814d",
+      "createdAt": "2026-11-27T15:04:51.690Z"
+    }
+  ],
+  "networkApproved": {
+    "network": {
+      "id": "cmwz44jxp000qttqnsfjs6f5j",
+      "name": "Isolated QA Network",
+      "archived": false
+    },
+    "destinations": [
+      {
+        "channel": "facebook",
+        "label": "Facebook Pages",
+        "enabled": true,
+        "connected": false,
+        "canPublish": false,
+        "status": "Manual only"
+      }
+    ],
+    "campaigns": [
+      {
+        "id": "cmwz44jy7000tttqnqsdomszj",
+        "networkId": "cmwz44jxp000qttqnsfjs6f5j",
+        "name": "Isolated QA campaign",
+        "title": "Bedtime routines",
+        "bodyHtml": "A consistent bedtime can support a calmer evening. Pick one small routine that feels manageable.",
+        "sourceUrl": "",
+        "author": "",
+        "publishedAt": null,
+        "images": [],
+        "status": "draft",
+        "publishMode": "schedule",
+        "scheduledFor": null,
+        "timezone": "America/New_York",
+        "createdAt": "2026-11-27T15:04:51.967Z",
+        "updatedAt": "2026-11-27T15:04:51.967Z",
+        "drafts": [
+          {
+            "id": "cmwz44jye000vttqn3uaoy147",
+            "campaignId": "cmwz44jy7000tttqnqsdomszj",
+            "channel": "facebook",
+            "body": "A consistent bedtime can support a calmer evening. Pick one small routine that feels manageable.",
+            "status": "approved",
+            "complianceFlags": [],
+            "publishedUrl": null,
+            "createdAt": "2026-11-27T15:04:51.974Z",
+            "updatedAt": "2026-11-27T15:04:52.128Z",
+            "storedStatus": "approved",
+            "reviewToken": "98c5be9cd387e97c5cbab5d8848946acf49ec508ccae968041752a9f743e7430",
+            "reviewRequired": false,
+            "approval": {
+              "at": "2026-11-27T15:04:52.127Z",
+              "by": "cmwz44jpj0000ttqn2g2vjb5g",
+              "attested": true,
+              "citations": [],
+              "factsHash": "ceecbcade36eea5e44b3e4c721b5bd6c2a3b3f1d32a54df6a783150aac100ece",
+              "sourceHash": "f0eb3602c470cbb182f8210913c2d853fca35b5f9dff5c66a91b9e9663bc577e",
+              "contentHash": "e0e44366cae2df1852c13d58067828e2f949f56b6d977f263974712b5e9d4f18",
+              "warningReason": ""
+            },
+            "revisions": [
+              {
+                "at": "2026-11-27T15:04:52.082Z",
+                "body": "We guarantee a cure.",
+                "actor": "cmwz44jpj0000ttqn2g2vjb5g",
+                "action": "Preserved original",
+                "status": "needs_review",
+                "approval": null,
+                "publishedUrl": null
+              },
+              {
+                "at": "2026-11-27T15:04:52.082Z",
+                "body": "A consistent bedtime can support a calmer evening. Pick one small routine that feels manageable.",
+                "actor": "cmwz44jpj0000ttqn2g2vjb5g",
+                "action": "edit",
+                "status": "needs_review",
+                "approval": null,
+                "publishedUrl": null
+              },
+              {
+                "at": "2026-11-27T15:04:52.127Z",
+                "body": "A consistent bedtime can support a calmer evening. Pick one small routine that feels manageable.",
+                "actor": "cmwz44jpj0000ttqn2g2vjb5g",
+                "action": "approve",
+                "status": "approved",
+                "approval": {
+                  "at": "2026-11-27T15:04:52.127Z",
+                  "by": "cmwz44jpj0000ttqn2g2vjb5g",
+                  "attested": true,
+                  "citations": [],
+                  "factsHash": "ceecbcade36eea5e44b3e4c721b5bd6c2a3b3f1d32a54df6a783150aac100ece",
+                  "sourceHash": "f0eb3602c470cbb182f8210913c2d853fca35b5f9dff5c66a91b9e9663bc577e",
+                  "contentHash": "e0e44366cae2df1852c13d58067828e2f949f56b6d977f263974712b5e9d4f18",
+                  "warningReason": ""
+                },
+                "publishedUrl": null
+              }
+            ],
+            "providerConfirmed": false
+          }
+        ],
+        "sourceToken": "f0eb3602c470cbb182f8210913c2d853fca35b5f9dff5c66a91b9e9663bc577e",
+        "practice": {
+          "ownerId": "cmwz44jpj0000ttqn2g2vjb5g",
+          "name": "Isolated QA Practice",
+          "source": {
+            "source": "Practice Information",
+            "updatedAt": "2026-11-27T15:04:51.655Z",
+            "verification": "Self-reported; clinician review required"
+          }
+        },
+        "dispatchEnabled": false
+      }
+    ]
+  }
+}
