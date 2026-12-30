@@ -65,7 +65,7 @@ export function ChangeCard({ agent, messageId, change, onChange }: { agent: AiAg
     </div>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       {change.canUndo && messageId && <button type="button" onClick={() => void turn()} disabled={busy} className={PILL_QUIET}>{busy && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}{label}</button>}
-      {done && <a href={change.viewHref || change.href} {...(change.viewHref ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className={LINK}>{change.viewHref ? 'See it' : 'Open it'}</a>}
+      {done && <a href={change.viewHref || change.href} {...(change.viewHref ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className={LINK}>{change.viewHref ? 'See it' : change.kind === 'website' ? 'Open my website' : 'Open it'}</a>}
       {done && change.live && change.kind === 'website' && <span className="inline-flex items-center gap-1.5 text-[14px] text-[#5d574f]"><Check aria-hidden className="h-4 w-4 text-[#23864f]" />Checked: visitors see it</span>}
     </div>
     {error && <p role="alert" className="text-[14px] text-[#8a4a2e]">{error}</p>}

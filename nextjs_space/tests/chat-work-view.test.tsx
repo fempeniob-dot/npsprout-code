@@ -12,7 +12,6 @@ function Viewer(props: any) { const [mount] = useState(() => ++mounts); return <
 const loader = Module as any, original = loader._load;
 loader._load = function(id: string, ...args: any[]) {
  if (id === './interface-control') return { useAgentJobs: () => ({ takeover() {}, pause() {}, resume() {} }) };
- if (id === './website-draft-preview') return { __esModule: true, default: (props: any) => <div data-draft-preview={props.websiteId || 'owned'} data-active={props.active} /> };
  if (id === './embedded-live-feed') return { __esModule: true, default: Viewer };
  if (id.endsWith('.module.css')) return { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) };
  return original.call(this, id, ...args);
@@ -31,9 +30,8 @@ const click = (label: string) => act(() => root().findAllByType('button').find((
 assert.equal(root().findAllByProps({ 'data-viewer': 'old' }).length, 0, 'A new task must never show a prior session');
 act(() => { props = { ...props, job: { ...props.job, executionId: 'exact' } }; tree.update(render()); });
 assert.equal(root().findByProps({ 'data-viewer': 'exact' }).props['data-mount'], 1);
-assert.equal(root().findByProps({ 'data-draft-preview': 'owned' }).props['data-active'], true);
+assert.ok(!JSON.stringify(tree.toJSON()).includes('Saved website draft'), 'The chat never draws the website itself');
 click('Hide work'); assert.equal(view().props['data-open'], false);
-assert.equal(root().findByProps({ 'data-draft-preview': 'owned' }).props['data-active'], false);
 assert.equal(root().findByProps({ 'data-viewer': 'exact' }).props['data-mount'], 1);
 act(() => tree.update(render())); assert.equal(view().props['data-open'], false, 'Ordinary updates must not undo collapse');
 click('Show work'); click('Larger view'); assert.equal(view().props['data-expanded'], true);
@@ -47,7 +45,6 @@ assert.equal(root().findAllByProps({ 'data-viewer': 'old' }).length, 0);
 assert.ok(JSON.stringify(tree.toJSON()).includes('No other session is being substituted'));
 act(() => { props = { ...props, job: undefined, executionId: 'research', sessions: [{ executionId: 'research', agentId: 'team-webster', adapter: 'headless', page: '/workspace' }] }; tree.update(render()); });
 assert.equal(view().props['data-open'], true, 'Research opens automatically for a new exact session');
-assert.equal(root().findAllByProps({ 'data-draft-preview': 'owned' }).length, 0, 'External Webster research must not show an unrelated website draft');
 assert.equal(root().findAllByProps({ 'data-viewer': 'research' }).length, 1);
 click('Hide work'); act(() => tree.update(render())); assert.equal(view().props['data-open'], false);
 act(() => { props = { ...props, agent: getAiAgent('maildred'), executionId: 'lead', task: 'Find referral partners', sessions: [{ executionId: 'lead', agentId: 'team-maildred', adapter: 'headless', page: '/workspace' }] }; tree.update(render()); });
@@ -65,5 +62,7 @@ act(() => { props = { ...props, agent: getAiAgent('ava') }; tree.update(render()
 assert.equal(tree.toJSON(), null);
 act(() => { props = { ...props, agent: getAiAgent('desi') }; tree.update(render()); });
 assert.equal(tree.toJSON(), null);
+act(() => { props = { agent: getAiAgent('webster'), userId: 'fixture', sessions: [] }; tree.update(render()); });
+assert.equal(tree.toJSON(), null, 'Without work on a screen, nothing opens in the chat by itself');
 act(() => tree.unmount());
 console.log('PASS: exact task/session binding; persistent collapse/expand; per-agent controls; no session substitution; Ava and Desi excluded.');
