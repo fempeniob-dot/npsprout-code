@@ -1,0 +1,63 @@
+[
+  {
+    "check": "Real model edited and saved only its own work document; parent URL, panels and unsent drafts unchanged",
+    "revision": 2,
+    "modelCalls": 5,
+    "parent": {
+      "path": "/workspace",
+      "open": "open",
+      "dock": null,
+      "panels": [
+        {
+          "id": "sage",
+          "x": 21,
+          "y": 89,
+          "width": 1006,
+          "height": 1330
+        },
+        {
+          "id": "webster",
+          "x": 1039,
+          "y": 89,
+          "width": 1006,
+          "height": 1330
+        }
+      ],
+      "drafts": [
+        {
+          "placeholder": "Message Sprout\u2026",
+          "value": "Keep Sprout\u2019s unsent draft"
+        },
+        {
+          "placeholder": "Message Webster\u2026",
+          "value": "Keep Webster\u2019s next unsent prompt"
+        }
+      ]
+    }
+  },
+  {
+    "check": "Fresh authenticated editor load and real visitor renderer show the saved draft revision",
+    "revision": 2,
+    "publishedRevision": null
+  },
+  {
+    "check": "Denied save is visibly failed and leaves saved revision unchanged"
+  },
+  {
+    "check": "Stop removes the assigned work area without another save"
+  },
+  {
+    "check": "Work-document reload interrupts without replaying the task",
+    "status": "unverified"
+  },
+  {
+    "check": "Denied execution stops without model calls, parent fallback, publication or member-data writes"
+  },
+  {
+    "check": "Agent publishes from its isolated visual editor only after chat approval; signed-out visitor sees the exact saved publication",
+    "revision": 2,
+    "modelCalls": 9,
+    "persistence": "memory-only fixture",
+    "parentUnchanged": true
+  }
+]

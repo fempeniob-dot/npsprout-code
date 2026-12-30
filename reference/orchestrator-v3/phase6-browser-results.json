@@ -1,0 +1,31 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "check": "Website preview opens by default inside bounded chat",
+      "revision": 2
+    },
+    {
+      "check": "Committed direct change refreshes actual saved output and affected section without fake browser activity",
+      "revision": 3
+    },
+    {
+      "check": "Assigned editor page hint and browser edit/save refresh the matching chat preview",
+      "revision": 4,
+      "page": "second"
+    },
+    {
+      "check": "Failed save retains committed revision; forged parent hints ignored"
+    },
+    {
+      "check": "Fresh editor reload confirms saved draft; phone viewport keeps composer and conversation bounded; no publication",
+      "revision": 4
+    },
+    {
+      "check": "Access revocation clears private preview; retry restores only server-authorized output; zero model calls or member writes"
+    }
+  ],
+  "errors": [],
+  "unexpectedWrites": [],
+  "realModelCalls": 0
+}

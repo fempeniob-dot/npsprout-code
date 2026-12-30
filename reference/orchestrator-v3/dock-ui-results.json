@@ -1,0 +1,10 @@
+{
+  "checks": [
+    {
+      "failure": "({'w': 2160, 'h': 1350}, 1440)"
+    }
+  ],
+  "blockedWrites": [],
+  "errors": [],
+  "scope": "Signed-in UI; API writes blocked. Resized desktop browser, not physical phone or keyboard verification."
+}

@@ -1,0 +1,68 @@
+{
+  "mode": "no-check",
+  "result": {
+    "success": false,
+    "summary": "0 of 0 recorded outcome check(s) matched. No outcome check has been recorded. No consequential action was retried automatically. Outcome checks remain incomplete after bounded verification recovery. No outcome check has been recorded.",
+    "steps": [
+      {
+        "tool": "click_element_by_index",
+        "input": "",
+        "output": "",
+        "ok": true
+      },
+      {
+        "tool": "check_task_result",
+        "input": "",
+        "output": "",
+        "ok": false
+      },
+      {
+        "tool": "check_task_result",
+        "input": "",
+        "output": "",
+        "ok": false
+      },
+      {
+        "tool": "check_task_result",
+        "input": "",
+        "output": "",
+        "ok": false
+      },
+      {
+        "tool": "done",
+        "input": "",
+        "output": "",
+        "ok": true
+      }
+    ],
+    "stopped": false,
+    "status": "blocked",
+    "verification": {
+      "checked": 0,
+      "matched": 0,
+      "unmatched": 0,
+      "lastIssue": "No outcome check has been recorded."
+    }
+  },
+  "calls": 5,
+  "actions": [
+    "click_element_by_index",
+    "done",
+    "done",
+    "done",
+    "done"
+  ],
+  "events": [
+    "identified",
+    "clicking",
+    "verifying",
+    "failed",
+    "verifying",
+    "failed",
+    "verifying",
+    "failed",
+    "errored"
+  ],
+  "saves": 1,
+  "unexpectedWrites": []
+}

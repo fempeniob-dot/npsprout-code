@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "checks": [
+    "Real research session opens by default in bounded chat with actual source screenshot, excerpt and incomplete barrier label",
+    "Inspected-source link opens separately without replacing parent chat or its unsent drafts",
+    "Repeated show/hide and expansion preserve exact session, panel geometry and drafts without restarting research",
+    "New persisted result automatically reaches the same conversation with linked observations and incomplete\u2014not successful\u2014research status",
+    "Revoked live-source authorization clears the viewer; restoring access returns only the exact authorized session",
+    "Phone-sized layout keeps conversation and composer usable and preserves separate teammate drafts",
+    "Reload restores saved source observations from the existing conversation"
+  ],
+  "pageErrors": [],
+  "unexpectedWrites": [],
+  "realModelCalls": 0,
+  "scope": "Real app chat/viewer with actual memory-only routes and synthetic Chromium evidence; resized phone viewport, not physical device"
+}

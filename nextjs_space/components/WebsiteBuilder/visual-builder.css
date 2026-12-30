@@ -3,3 +3,15 @@
 .vb-context-backdrop{position:fixed;inset:0;z-index:130}.vb-context-menu{position:absolute;display:grid;width:205px;padding:8px;background:#fff;color:#17332a;border-radius:12px;box-shadow:0 12px 50px #102b3533}.vb-context-menu button{padding:10px;text-align:left;border:0;background:transparent;border-radius:6px}.vb-context-menu button:hover{background:#edf7f0}
 
 .vb-source-notice{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 20px;background:#eef6f0;color:#234c32;border-bottom:1px solid #c9dfcf;font-size:12px;flex:none}.vb-source-notice button{flex:none}@media(max-width:700px){.vb-source-notice{align-items:flex-start;flex-direction:column;gap:8px}}
+.vb-sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.vb-template-use{margin:2px 0 8px;font-size:12px;line-height:1.4;color:#5b6d63}
+.vb-template-sketch.vb-template-designed{border-radius:16px;background:linear-gradient(170deg,#f5f8e8,#cddfb2)}
+.vb-style-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 18px}
+.vb-style-list button{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:4px;height:auto;min-height:92px;padding:12px;border:1px solid #d7e0da;border-radius:14px;background:#fff;text-align:left;white-space:normal}
+.vb-style-list button:hover{border-color:#23864f}
+.vb-style-list button[aria-pressed="true"]{border:2px solid #23864f;padding:11px;background:#f1f8f3}
+.vb-style-list strong{font-size:13px}.vb-style-list small{font-size:12px;line-height:1.35;color:#5b6d63}
+.vb-style-dots{display:flex;gap:3px;margin-bottom:4px}.vb-style-dots i{width:15px;height:15px;border-radius:50%;border:1px solid rgba(0,0,0,.08)}
+.vb-finish-list button{min-height:0}
+@media(max-width:760px){.vb-style-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.vb-lockable{display:contents;border:0;margin:0;padding:0;min-width:0}.vb-lockable:disabled :is(input,textarea,select,button){opacity:.55;cursor:not-allowed}

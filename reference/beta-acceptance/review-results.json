@@ -1,0 +1,332 @@
+[
+  {
+    "reason": "desktop: Home",
+    "status": 200,
+    "result": {
+      "look": {
+        "scores": {
+          "clear": 3,
+          "idea": 2,
+          "variety": 3,
+          "letters": 3,
+          "color": 3,
+          "pictures": 2,
+          "words": 3,
+          "booking": 3,
+          "device_fit": 3
+        },
+        "first_impression": "Calm and clean layout that feels slightly sterile due to abstract graphics instead of authentic human presence.",
+        "weakest": [
+          {
+            "section": 7,
+            "problem": "Contains an unformatted raw newline escape sequence in the body copy and lacks a real provider photo.",
+            "fix": "Remove the raw code characters and replace the abstract illustration with an actual clinician portrait."
+          },
+          {
+            "section": 2,
+            "problem": "The geometric tree vector feels generic and impersonal for a mental health practice.",
+            "fix": "Swap the repeated vector illustration for photography that conveys a warm, grounding therapeutic space."
+          },
+          {
+            "section": 6,
+            "problem": "The curved step lines create visual clutter and awkward whitespace around the sequence numbers.",
+            "fix": "Simplify to a linear, four-column card sequence with consistent padding and typography."
+          }
+        ]
+      },
+      "model": "gemini-3.8-flash",
+      "remaining": 16
+    }
+  },
+  {
+    "reason": "phone: Home",
+    "status": 200,
+    "result": {
+      "look": {
+        "scores": {
+          "clear": 3,
+          "idea": 2,
+          "variety": 3,
+          "letters": 3,
+          "color": 3,
+          "pictures": 2,
+          "words": 3,
+          "booking": 4,
+          "device_fit": 2
+        },
+        "first_impression": "A calm, structured layout marred by unrendered code and awkward text wrapping.",
+        "weakest": [
+          {
+            "section": 7,
+            "problem": "Raw newline escape codes are visible in the body copy and the signature line overlaps heavily.",
+            "fix": "Remove the literal '\\n\\n' strings and fix the CSS positioning to stop the name and title from colliding."
+          },
+          {
+            "section": 3,
+            "problem": "The word 'Individualized' breaks mid-word awkwardly across lines in the card heading.",
+            "fix": "Adjust the font size or container padding so 'Individualized Plans' fits without hyphenating the word."
+          },
+          {
+            "section": 6,
+            "problem": "The step path numbering and cards feel repetitive with little visual hierarchy.",
+            "fix": "Condense the card padding and give the step numbers a clearer, unified horizontal treatment."
+          }
+        ]
+      },
+      "model": "gemini-3.8-flash",
+      "remaining": 16
+    }
+  },
+  {
+    "reason": "desktop: Home",
+    "status": 200,
+    "result": {
+      "look": {
+        "scores": {
+          "clear": 3,
+          "idea": 2,
+          "variety": 3,
+          "letters": 3,
+          "color": 3,
+          "pictures": 2,
+          "words": 3,
+          "booking": 3,
+          "device_fit": 3
+        },
+        "first_impression": "Clean and calming structure with an overly generic, placeholder aesthetic.",
+        "weakest": [
+          {
+            "section": 7,
+            "problem": "Generic geometric graphic stands in for an actual clinical provider photo.",
+            "fix": "Replace the abstract polygon graphic with an authentic portrait of the practitioner."
+          },
+          {
+            "section": 3,
+            "problem": "Cards contain vague, repetitive copy that adds little informative value.",
+            "fix": "Replace general buzzwords with specific practice logistics like insurance accepted or hours."
+          },
+          {
+            "section": 2,
+            "problem": "Illustrative tree graphic feels stock and disconnected from clinical practice.",
+            "fix": "Swap the geometric pattern for imagery reflecting a welcoming physical office."
+          }
+        ]
+      },
+      "model": "gemini-3.8-flash",
+      "remaining": 16
+    }
+  },
+  {
+    "reason": "desktop: Home",
+    "status": 200,
+    "result": {
+      "look": {
+        "scores": {
+          "clear": 4,
+          "idea": 3,
+          "variety": 3,
+          "letters": 3,
+          "color": 3,
+          "pictures": 2,
+          "words": 3,
+          "booking": 4,
+          "device_fit": 3
+        },
+        "first_impression": "Calm, cleanly structured layout that feels somewhat generic and text-heavy.",
+        "weakest": [
+          {
+            "section": 7,
+            "problem": "A small abstract graphic replaces an actual clinician photo, reducing personal trust.",
+            "fix": "Replace the geometric placeholder with an authentic portrait of the provider."
+          },
+          {
+            "section": 3,
+            "problem": "The three cards contain vague, repetitive descriptors with minimal concrete value.",
+            "fix": "Rewrite card copy to state specific session formats, accepted insurances, or ages served."
+          },
+          {
+            "section": 5,
+            "problem": "Asymmetric card sizing creates awkward negative space beneath the shorter items.",
+            "fix": "Equalize the grid rows so all service blocks share consistent vertical alignment."
+          }
+        ]
+      },
+      "model": "gemini-3.8-flash",
+      "remaining": 16
+    }
+  },
+  {
+    "reason": "phone: Home",
+    "status": 200,
+    "result": {
+      "look": {
+        "scores": {
+          "clear": 4,
+          "idea": 2,
+          "variety": 3,
+          "letters": 3,
+          "color": 3,
+          "pictures": 2,
+          "words": 3,
+          "booking": 4,
+          "device_fit": 3
+        },
+        "first_impression": "Clean, orderly outpatient layout that leans heavily on generic placeholder branding.",
+        "weakest": [
+          {
+            "section": 7,
+            "problem": "Text collision and overlap at the bottom near the team signature line.",
+            "fix": "Increase vertical padding and fix the overlapping label container."
+          },
+          {
+            "section": 5,
+            "problem": "Generic decorative geometric vector replaces actual clinic or provider imagery.",
+            "fix": "Use a warm, authentic photo of the provider or therapeutic environment."
+          },
+          {
+            "section": 3,
+            "problem": "The dense grid of vague generic features adds visual clutter without distinct value.",
+            "fix": "Reduce to key concrete credentials or replace with direct patient intake details."
+          }
+        ]
+      },
+      "model": "gemini-3.8-flash",
+      "remaining": 16
+    }
+  },
+  {
+    "reason": "desktop: Home",
+    "status": 200,
+    "result": {
+      "look": {
+        "scores": {
+          "clear": 3,
+          "idea": 2,
+          "variety": 3,
+          "letters": 3,
+          "color": 3,
+          "pictures": 2,
+          "words": 3,
+          "booking": 4,
+          "device_fit": 3
+        },
+        "first_impression": "Clean and calming structure, but relies heavily on repetitive abstract geometric shapes rather than real human connection.",
+        "weakest": [
+          {
+            "section": 7,
+            "problem": "The team image is a generic geometric pattern rather than an authentic provider photo, undermining trust.",
+            "fix": "Replace the abstract graphic with a warm, professional headshot of the clinical team."
+          },
+          {
+            "section": 10,
+            "problem": "Labels and form inputs are poorly organized, with huge header text for 'Full Name' and misaligned input boxes.",
+            "fix": "Rebuild the form layout with standard label sizing directly above clean, evenly spaced fields."
+          },
+          {
+            "section": 9,
+            "problem": "Reuses the identical dark green mountain graphic from the hero, feeling redundant.",
+            "fix": "Switch to a simple solid background or distinct visual element to close the page."
+          }
+        ]
+      },
+      "model": "gemini-3.8-flash",
+      "remaining": 16
+    }
+  },
+  {
+    "reason": "desktop: Home",
+    "status": 200,
+    "result": {
+      "look": {
+        "scores": {
+          "clear": 3,
+          "idea": 2,
+          "variety": 3,
+          "letters": 3,
+          "color": 3,
+          "pictures": 2,
+          "words": 3,
+          "booking": 4,
+          "device_fit": 3
+        },
+        "first_impression": "Clean and calming structure, though generic corporate styling weakens the personal care connection.",
+        "weakest": [
+          {
+            "section": 10,
+            "problem": "Labels look detached and giant placeholder text confuses the form layout.",
+            "fix": "Standardize label sizes and align inputs into a balanced two-column form."
+          },
+          {
+            "section": 7,
+            "problem": "Small abstract graphic replaces what should be a personal clinician portrait.",
+            "fix": "Swap the geometric pattern with an actual headshot of the care provider."
+          },
+          {
+            "section": 3,
+            "problem": "Cards repeat redundant generic phrases directly beneath the hero.",
+            "fix": "Replace vague bullet points with key clinical specialties or insurance details."
+          }
+        ]
+      },
+      "model": "gemini-3.8-flash",
+      "remaining": 16
+    }
+  },
+  {
+    "reason": "phone: Home",
+    "status": 200,
+    "result": {
+      "look": {
+        "scores": {
+          "clear": 4,
+          "idea": 2,
+          "variety": 3,
+          "letters": 3,
+          "color": 3,
+          "pictures": 2,
+          "words": 3,
+          "booking": 4,
+          "device_fit": 3
+        },
+        "first_impression": "Clean and well-organized mental health layout that relies too heavily on text and generic graphics.",
+        "weakest": [
+          {
+            "section": 7,
+            "problem": "The clinician attribution has overlapping, unreadable text lines beneath the small headshot.",
+            "fix": "Fix line-height and remove overlapping absolute positioning on the provider title text."
+          },
+          {
+            "section": 10,
+            "problem": "Labels and inputs are misaligned and the submit button repeats input placeholder text.",
+            "fix": "Properly associate labels above inputs and change the button label to 'Send Message'."
+          },
+          {
+            "section": 3,
+            "problem": "Vector illustration cuts abruptly into cards without communicating relevant practice details.",
+            "fix": "Replace the decorative landscape illustration with clear, human-centered photography."
+          }
+        ]
+      },
+      "model": "gemini-3.8-flash",
+      "remaining": 16
+    }
+  },
+  {
+    "reason": "desktop: Home",
+    "status": 429,
+    "result": {
+      "error": {
+        "message": "Acceptance call budget reached"
+      }
+    }
+  },
+  {
+    "reason": "phone: Home",
+    "status": 429,
+    "result": {
+      "error": {
+        "message": "Acceptance call budget reached"
+      }
+    }
+  }
+]

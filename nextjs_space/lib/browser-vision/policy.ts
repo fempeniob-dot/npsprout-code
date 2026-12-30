@@ -38,15 +38,40 @@ export function allowedPage(raw: string): boolean {
   return VISION_POLICY.allowedPaths.some((p) => path === p || path.startsWith(p + '/'));
 }
 
-export function redact(text: string): string {
-  return text
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
-    .replace(/\b(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}\b/g, '[phone]')
+/** The visual editor holds public website content, so the practice's own phone, email and service words belong there. */
+export function websiteEditorPage(page?: string | null): boolean {
+  return typeof page === 'string' && /^\/website-builder\/[A-Za-z0-9_-]+\/stage$/.test(page);
+}
+
+export function redact(text: string, page?: string | null): string {
+  const contacts = websiteEditorPage(page)
+    ? text
+    : text
+        .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
+        .replace(/\b(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}\b/g, '[phone]');
+  return contacts
     .replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[private]')
     .replace(/\b(?:\d[ -]?){13,19}\b/g, '[private]');
 }
 
-export function hasSensitiveRequest(text: string) {
+/** Credentials and wording about one identifiable patient stay blocked in the website editor too. */
+const EDITOR_SECRET_RE = /\b(passwords?|passcode|secret key|client secret|api key|credit card number|card number|cvv|social security|medical records? (?:number|no\b|#)|mrn|date of birth|dob)\b/i;
+const ONE_PATIENT_RE = [
+  /\bpatient,?\s+(?:named|called|name is)\b/i,
+  /\b[Pp]atient,?\s+(?!(?:Portal|Forms?|Care|Center|Resources?|Reviews?|Experience|Education|Safety|Support|Information|Privacy|Rights|Intake|Login)\b)[A-Z][a-z]+(?:\s+[A-Z][a-z.]*)?,?\s+(?:is|was|has|had|came|started|takes|told|said|suffers|lives)\b/,
+  /\b(?!(?:Every|Each|Anyone|Everyone|Someone|Nobody|If|When|What|Once|Who|You|Child|Teen|Adult|Autism|Anxiety|Depression)\b)[A-Z][a-z]+(?:\s+[A-Z][a-z.]*)?\s+(?:was|has been|had been)\s+(?:\w+\s+)?diagnosed\b/,
+];
+
+export function hasSensitiveRequest(text: string, page?: string | null) {
+  if (websiteEditorPage(page)) {
+    // Normalize common key separators/casing before inspection, not before rendering.
+    const normalized = text.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ');
+    // Permit public navigation/service wording, not arbitrary patient narratives or records.
+    const publicCopy = normalized.replace(/\b(?:new\s+)?patients?\s+(?:portal|forms?|care|center|resources?|reviews?|experience|education|safety|support|information|privacy|rights|intake|login)\b/gi, 'public service');
+    return EDITOR_SECRET_RE.test(normalized) || /\b(?:access|refresh|auth|bearer|session)\s*token\b|\b(?:private|secret)\s*key\b|\bclient\s*secret\b/i.test(normalized) ||
+      /\bpatients?\b|\bmedical\s+records?\b|\bssn\b/i.test(publicCopy) ||
+      ONE_PATIENT_RE.some((r) => new RegExp(r.source, 'i').test(normalized)) || redact(text, page) !== text;
+  }
   return (
     /\b(patient|diagnosis|diagnoses|medical record|date of birth|password|secret|api key|credit card|social security)\b/i.test(
       text

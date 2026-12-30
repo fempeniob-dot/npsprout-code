@@ -1,0 +1,22 @@
+{
+  "passed": true,
+  "checks": [
+    "Actual planner tool result reaches team reply",
+    "Actual conversation handler reloads the identical saved data result",
+    "Result links are sanitized and private fields absent",
+    "Canonical ledger retains discovery tool event",
+    "Cross-owner history cannot read results",
+    "Another teammate cannot read results",
+    "Signed-out result read denied",
+    "Empty discovery is an explicit zero result",
+    "Failed discovery is not a successful receipt",
+    "Prepared enrichment is not reported as executed",
+    "Follow-up preserves the supplied canonical conversation",
+    "Reload retains prior result and follow-up in the same history",
+    "Data-only turns allocate no browser"
+  ],
+  "realModelCalls": 0,
+  "memberDataWrites": 0,
+  "browserAllocations": 0,
+  "scope": "Actual planner loop, engine, ledger and conversation handler; synthetic model/tool outputs and memory persistence"
+}

@@ -1,0 +1,282 @@
+{
+  "page_title": "NP Sprout — Mailedred Knowledge Base",
+  "layout_sections": [
+    {
+      "role": "navigation",
+      "tag": "nav",
+      "y_start": 0,
+      "height": 64,
+      "description": "Top navigation bar with logo on left, nav tabs in center, search bar and user avatar on right. Light warm background.",
+      "children": [
+        "Logo: leaf icon + 'NP Sprout' text",
+        "Nav tab: Workspace (with pulse icon)",
+        "Nav tab: Approvals (with checkmark icon)",
+        "Nav tab: Results (with key icon)",
+        "Nav tab active: Knowledge Base (with book icon, dark green pill background)",
+        "Search input: 'Search NP Sprout...'",
+        "Notification bell icon with green dot",
+        "User avatar: 'VG' dark green circle with dropdown arrow"
+      ]
+    },
+    {
+      "role": "sidebar",
+      "tag": "aside",
+      "y_start": 64,
+      "height": 877,
+      "description": "Left sidebar listing AI agents. Title 'Agents / Your AI workforce' at top, then list of agent items with avatar icons, name, and subtitle. Mailedred is the active/selected item with highlighted background.",
+      "children": [
+        "Section header: 'Agents' bold, 'Your AI workforce' subtitle",
+        "Agent item: Sage avatar (green robot) — 'Sage / Research & Insights'",
+        "Agent item: Webster avatar (blue robot) — 'Webster / Website & SEO'",
+        "Agent item active: Mailedred avatar (purple robot) — 'Mailedred / Referrals & Email' with right arrow indicator",
+        "Agent item: Revi avatar (red robot) — 'Revi / Verification & Quality'",
+        "Agent item: Desi avatar (tan robot) — 'Desi / Creative & Content'"
+      ]
+    },
+    {
+      "role": "main_content_header",
+      "tag": "header",
+      "y_start": 64,
+      "height": 160,
+      "description": "Knowledge base header card spanning main area. Contains agent avatar, title 'Mailedred Knowledge Base', subtitle, and 'Teach this agent' CTA button. Below that are three stat boxes: Approved skills 12, Saved workflows 8, Connected tools 4.",
+      "children": [
+        "Purple robot avatar (Mailedred)",
+        "Headline: 'Mailedred Knowledge Base'",
+        "Subtitle: 'Learned skills, workflows, and connected tools for referrals and email automation.'",
+        "CTA button: '✦ Teach this agent' (dark green background, white text)",
+        "Stat card: stacked layers icon + 'Approved skills' + '12'",
+        "Stat card: network icon + 'Saved workflows' + '8'",
+        "Stat card: puzzle icon + 'Connected tools' + '4'"
+      ]
+    },
+    {
+      "role": "skills_workflows_panel",
+      "tag": "section",
+      "y_start": 260,
+      "height": 490,
+      "description": "Left-center panel titled 'Skills & workflows'. Contains three skill rows with icons, titles, descriptions, and 'Approved' green badges. Below is 'Learning activity' section with recent log entries.",
+      "children": [
+        "Section header: stacked icon + 'Skills & workflows' bold title",
+        "Subtitle: 'Reusable, approved playbooks this agent can execute.'",
+        "Skill row: email icon + 'Verify referral status' + 'Check, confirm, and update a referral record.' + Approved badge + ellipsis menu",
+        "Skill row: paper plane icon + 'Send follow-up email' + description + Approved badge + ellipsis",
+        "Skill row: checklist icon + 'Complete intake checklist' + 'Review intake form and prepare next steps.' + Approved badge + ellipsis",
+        "Section divider",
+        "Section header: open book icon + 'Learning activity' bold title",
+        "Subtitle: 'Recent learning and skill updates.'",
+        "Log entry: green check + 'Task completed' bold + 'Dec 20, 2026 · 3:14 PM' + 'Processed referral and updated status.'",
+        "Log entry: green check + 'Outcome verified' + 'Dec 20, 2026 · 3:16 PM' + 'Result confirmed and logged.'",
+        "Log entry: purple stacked icon + 'Reusable skill proposed' bold + 'Dec 20, 2026 · 3:17 PM' + 'Created a reusable workflow from this task.'",
+        "Log entry: orange clock icon + 'Awaiting approval' + 'Dec 20, 2026 · 3:18 PM' + 'Pending review before activation.'"
+      ]
+    },
+    {
+      "role": "tools_integrations_panel",
+      "tag": "section",
+      "y_start": 260,
+      "height": 490,
+      "description": "Center-right panel titled 'Tools & integrations'. Lists Connectors (Gmail, Google Calendar), MCP servers (GitHub MCP), and Plugins (Internal CRM), each showing Connected status and Configure button. Bottom row to add new connector.",
+      "children": [
+        "Section header: plug icon + 'Tools & integrations'",
+        "Subtitle: 'Connectors, MCP servers, and plugins the agent can learn and use.'",
+        "Subsection: 'Connectors'",
+        "Row: Gmail logo + 'Gmail' + green dot 'Connected' + 'Configure' button",
+        "Row: Google Calendar logo + 'Google Calendar' + green dot 'Connected' + 'Configure' button",
+        "Subsection: 'MCP servers'",
+        "Row: GitHub logo + 'GitHub MCP' + green dot 'Connected' + 'Configure' button",
+        "Subsection: 'Plugins'",
+        "Row: cyan swirl icon + 'Internal CRM' + green dot 'Connected' + 'Configure' button",
+        "Add row: '+' icon + 'Add connector, MCP, or plugin' + right chevron"
+      ]
+    },
+    {
+      "role": "right_sidebar",
+      "tag": "aside",
+      "y_start": 64,
+      "height": 877,
+      "description": "Right sidebar with two main sections: 'Train agent' (with Upload files, Add URL, Connect GitHub, Add text action cards) and 'Knowledge sources' (listing synced files and repos with sync status).",
+      "children": [
+        "Section header: graduation cap icon + 'Train agent' bold",
+        "Description: 'Add knowledge, train new skills, and expand this agent's capabilities.'",
+        "Action card: upload arrow icon + 'Upload files'",
+        "Action card: link icon + 'Add URL'",
+        "Action card: GitHub logo + 'Connect GitHub'",
+        "Action card: document icon + 'Add text'",
+        "Section header: stacked coin icon + 'Knowledge sources' bold",
+        "Description: 'References, documentation, and training materials for this agent.'",
+        "Source row: PDF red icon + 'Referral SOP.pdf' + green 'Synced' + 'Dec 19, 2026'",
+        "Source row: Excel green icon + 'Email Templates.xlsx' + green 'Synced' + 'Dec 19, 2026'",
+        "Source row: GitHub icon + 'github.com/org/ayo-referrals' + 'Playbooks · Workflows · Instructions' + green 'Synced' + 'Dec 18, 2026'",
+        "Info box: info circle + 'New knowledge is indexed automatically. Extracted skills and workflows are tested and reviewed before activation.'"
+      ]
+    }
+  ],
+  "color_palette": {
+    "background": "#f0f0f0",
+    "nav_background": "#fbfaf9",
+    "primary_text": "#1a1a1a",
+    "secondary_text": "#676768",
+    "accent": "#1c5c3a",
+    "surface": "#ffffff",
+    "additional": {
+      "active_nav_pill": "#1c5c3a",
+      "active_nav_text": "#ffffff",
+      "sidebar_active_item": "#eeecec",
+      "approved_badge_bg": "#e6f4ec",
+      "approved_badge_text": "#1c5c3a",
+      "connected_dot": "#22c55e",
+      "stat_card_bg": "#f8faf8",
+      "configure_button_bg": "#ffffff",
+      "configure_button_border": "#e0e0e0",
+      "info_box_bg": "#f0f9f4",
+      "blue_accent": "#3f80d7",
+      "dark_surface": "#21242a"
+    }
+  },
+  "typography": {
+    "primary_font": "Inter, sans-serif",
+    "headline": {
+      "size": "24px",
+      "weight": "700",
+      "color": "#1a1a1a"
+    },
+    "subheadline": {
+      "size": "14px",
+      "weight": "400",
+      "color": "#676768"
+    },
+    "body": {
+      "size": "13px",
+      "weight": "400",
+      "color": "#4a4a4a"
+    },
+    "label": {
+      "size": "11px",
+      "weight": "500",
+      "color": "#676768"
+    }
+  },
+  "navigation": {
+    "position": "top",
+    "logo_text": "NP Sprout",
+    "items": [
+      "Workspace",
+      "Approvals",
+      "Results",
+      "Knowledge Base"
+    ],
+    "cta_buttons": [
+      {
+        "label": "Knowledge Base",
+        "style": "primary"
+      },
+      {
+        "label": "Teach this agent",
+        "style": "primary"
+      }
+    ]
+  },
+  "text_content": {
+    "headline": "Mailedred Knowledge Base",
+    "subheadline": "Learned skills, workflows, and connected tools for referrals and email automation.",
+    "other_prominent_text": [
+      "Agents — Your AI workforce",
+      "Approved skills: 12",
+      "Saved workflows: 8",
+      "Connected tools: 4",
+      "Skills & workflows — Reusable, approved playbooks this agent can execute.",
+      "Verify referral status — Check, confirm, and update a referral record.",
+      "Send follow-up email — Personalize and send a follow-up to referral providers.",
+      "Complete intake checklist — Review intake form and prepare next steps.",
+      "Learning activity — Recent learning and skill updates.",
+      "Task completed — Dec 20, 2026 · 3:14 PM — Processed referral and updated status.",
+      "Outcome verified — Dec 20, 2026 · 3:16 PM — Result confirmed and logged.",
+      "Reusable skill proposed — Dec 20, 2026 · 3:17 PM — Created a reusable workflow from this task.",
+      "Awaiting approval — Dec 20, 2026 · 3:18 PM — Pending review before activation.",
+      "Tools & integrations — Connectors, MCP servers, and plugins the agent can learn and use.",
+      "Train agent — Add knowledge, train new skills, and expand this agent's capabilities.",
+      "Knowledge sources — References, documentation, and training materials for this agent.",
+      "Referral SOP.pdf — Synced — Dec 19, 2026",
+      "Email Templates.xlsx — Synced — Dec 19, 2026",
+      "github.com/org/ayo-referrals — Playbooks · Workflows · Instructions — Synced — Dec 18, 2026",
+      "New knowledge is indexed automatically. Extracted skills and workflows are tested and reviewed before activation."
+    ]
+  },
+  "images_and_media": [
+    {
+      "description": "NP Sprout logo — green leaf icon",
+      "position": "top-left navigation",
+      "approximate_size": "32x32px"
+    },
+    {
+      "description": "Mailedred agent avatar — purple cartoon robot/monster face",
+      "position": "knowledge base header, left of title",
+      "approximate_size": "56x56px"
+    },
+    {
+      "description": "Sage agent avatar — green robot icon",
+      "position": "sidebar, first agent row",
+      "approximate_size": "36x36px"
+    },
+    {
+      "description": "Webster agent avatar — blue robot icon",
+      "position": "sidebar, second agent row",
+      "approximate_size": "36x36px"
+    },
+    {
+      "description": "Mailedred agent avatar — purple robot icon (sidebar)",
+      "position": "sidebar, third agent row (active)",
+      "approximate_size": "36x36px"
+    },
+    {
+      "description": "Revi agent avatar — red robot icon",
+      "position": "sidebar, fourth agent row",
+      "approximate_size": "36x36px"
+    },
+    {
+      "description": "Desi agent avatar — tan/beige robot icon",
+      "position": "sidebar, fifth agent row",
+      "approximate_size": "36x36px"
+    },
+    {
+      "description": "Gmail logo — colorful M icon",
+      "position": "Tools & integrations panel, Gmail row",
+      "approximate_size": "24x24px"
+    },
+    {
+      "description": "Google Calendar logo — calendar grid icon",
+      "position": "Tools & integrations panel, Google Calendar row",
+      "approximate_size": "24x24px"
+    },
+    {
+      "description": "GitHub logo — octocat black icon",
+      "position": "Tools & integrations panel, GitHub MCP row",
+      "approximate_size": "24x24px"
+    },
+    {
+      "description": "Internal CRM logo — cyan swirl icon",
+      "position": "Tools & integrations panel, Internal CRM row",
+      "approximate_size": "24x24px"
+    },
+    {
+      "description": "PDF file icon — red document icon",
+      "position": "Knowledge sources panel, Referral SOP.pdf row",
+      "approximate_size": "28x28px"
+    },
+    {
+      "description": "Excel file icon — green spreadsheet icon",
+      "position": "Knowledge sources panel, Email Templates.xlsx row",
+      "approximate_size": "28x28px"
+    },
+    {
+      "description": "GitHub logo — black octocat icon",
+      "position": "Knowledge sources panel, github.com row",
+      "approximate_size": "28x28px"
+    },
+    {
+      "description": "User avatar — dark green circle with 'VG' initials",
+      "position": "top-right navigation",
+      "approximate_size": "36x36px"
+    }
+  ]
+}

@@ -6,7 +6,7 @@ import { prisma } from '../lib/db';
 
 const base = 'http://127.0.0.1:3000';
 async function main() {
-  const admin = await prisma.user.findUnique({ where: { email: 'removed@example.invalid' }, select: { id: true, email: true, role: true, name: true, plan: true, onboardingStage: true } });
+  const admin = await prisma.user.findUnique({ where: { email: 'john@doe.com' }, select: { id: true, email: true, role: true, name: true, plan: true, onboardingStage: true } });
   assert(admin?.role === 'admin', 'An existing seeded admin is required; no account will be created or modified.');
   assert(process.env.NEXTAUTH_SECRET, 'Auth configuration is required.');
   async function session(user: { id: string; email: string; role: string; name: string | null; plan: string }) {

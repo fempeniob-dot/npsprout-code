@@ -1,0 +1,30 @@
+{
+  "checks": [
+    {
+      "agent": "webster",
+      "desktopBounded": true,
+      "collapseExpandRepeated": true,
+      "hideReopenKeptTaskAndDraft": true,
+      "exactSession": true
+    },
+    {
+      "agent": "maildred",
+      "desktopBounded": true,
+      "collapseExpandRepeated": true,
+      "hideReopenKeptTaskAndDraft": true,
+      "exactSession": true
+    },
+    {
+      "agent": "webster",
+      "phoneViewportBounded": true,
+      "switchKeptCollapsedStateAndDraft": true
+    },
+    {
+      "agent": "maildred",
+      "phoneViewportBounded": true,
+      "switchKeptCollapsedStateAndDraft": true
+    }
+  ],
+  "unexpectedWrites": [],
+  "realModelCalls": 0
+}

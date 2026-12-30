@@ -1,0 +1,550 @@
+[
+  {
+    "label": "initial",
+    "screenshotId": "a4f1cf14-2e85-412d-bd7d-31039fbfc325",
+    "sequence": 1,
+    "url": "https://docs.python.org/3/",
+    "status": "running"
+  },
+  {
+    "label": "human-takeover",
+    "screenshotId": "3747b743-7c13-437c-a407-d01943e98efe",
+    "sequence": 3,
+    "url": "https://docs.python.org/3/",
+    "status": "paused"
+  },
+  {
+    "label": "step-0",
+    "screenshotId": "38f6a5bb-e3e6-473a-bcbd-19ba8d1b9fac",
+    "sequence": 5,
+    "url": "https://docs.python.org/3/",
+    "status": "waiting_for_approval"
+  },
+  {
+    "toolCall": {
+      "id": "call_10870080883236625650",
+      "name": "left_click",
+      "input": {
+        "coordinate": [
+          1022,
+          30
+        ]
+      }
+    },
+    "action": {
+      "tool": "click",
+      "x": 1022,
+      "y": 30,
+      "screenshotId": "38f6a5bb-e3e6-473a-bcbd-19ba8d1b9fac",
+      "sequence": 5
+    },
+    "approval": "test-only public documentation action",
+    "screenshotId": "38f6a5bb-e3e6-473a-bcbd-19ba8d1b9fac"
+  },
+  {
+    "label": "step-1",
+    "screenshotId": "0966564c-3545-4faa-aa93-165bc901dccf",
+    "sequence": 6,
+    "url": "https://docs.python.org/3/",
+    "status": "waiting_for_approval"
+  },
+  {
+    "toolCall": {
+      "id": "call_16319988584265720864",
+      "name": "type",
+      "input": {
+        "text": "dataclasses"
+      }
+    },
+    "action": {
+      "tool": "type_text",
+      "value": "dataclasses",
+      "screenshotId": "0966564c-3545-4faa-aa93-165bc901dccf",
+      "sequence": 6
+    },
+    "approval": "test-only public documentation action",
+    "screenshotId": "0966564c-3545-4faa-aa93-165bc901dccf"
+  },
+  {
+    "label": "step-2",
+    "screenshotId": "bf1e67c0-8f03-41c0-964e-9bfd56efb34e",
+    "sequence": 7,
+    "url": "https://docs.python.org/3/",
+    "status": "waiting_for_approval"
+  },
+  {
+    "toolCall": {
+      "id": "call_13197707498493640452",
+      "name": "keypress",
+      "input": {
+        "key": "Enter"
+      }
+    },
+    "action": {
+      "tool": "press_key",
+      "value": "Enter",
+      "screenshotId": "bf1e67c0-8f03-41c0-964e-9bfd56efb34e",
+      "sequence": 7
+    },
+    "approval": "test-only public documentation action",
+    "screenshotId": "bf1e67c0-8f03-41c0-964e-9bfd56efb34e"
+  },
+  {
+    "label": "step-3",
+    "screenshotId": "5d140317-df4c-4a9a-8310-77c901eb9ae4",
+    "sequence": 8,
+    "url": "https://docs.python.org/3/search.html",
+    "status": "waiting_for_approval"
+  },
+  {
+    "toolCall": {
+      "id": "call_2202908925056555022",
+      "name": "left_click",
+      "input": {
+        "coordinate": [
+          495,
+          322
+        ]
+      }
+    },
+    "action": {
+      "tool": "click",
+      "x": 495,
+      "y": 322,
+      "screenshotId": "5d140317-df4c-4a9a-8310-77c901eb9ae4",
+      "sequence": 8
+    },
+    "approval": "test-only public documentation action",
+    "screenshotId": "5d140317-df4c-4a9a-8310-77c901eb9ae4"
+  },
+  {
+    "label": "step-4",
+    "screenshotId": "abc4ae37-6585-42dc-aef1-39177a9a9b07",
+    "sequence": 9,
+    "url": "https://docs.python.org/3/search.html",
+    "status": "waiting_for_approval"
+  },
+  {
+    "toolCall": {
+      "id": "call_5665690179486868290",
+      "name": "left_click",
+      "input": {
+        "coordinate": [
+          437,
+          328
+        ]
+      }
+    },
+    "action": {
+      "tool": "click",
+      "x": 437,
+      "y": 328,
+      "screenshotId": "abc4ae37-6585-42dc-aef1-39177a9a9b07",
+      "sequence": 9
+    },
+    "approval": "test-only public documentation action",
+    "screenshotId": "abc4ae37-6585-42dc-aef1-39177a9a9b07"
+  },
+  {
+    "label": "step-5",
+    "screenshotId": "e0c28130-7f34-430d-84f8-8c1341f7d0e1",
+    "sequence": 11,
+    "url": "https://docs.python.org/3/library/dataclasses.html",
+    "status": "finished"
+  },
+  {
+    "status": "finished",
+    "result": "Searched for 'dataclasses' in the Python documentation search box, clicked on the dataclasses module search result, and verified that the destination page is the 'dataclasses — Data Classes' documentation.",
+    "toolHistory": [
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_7220916594738077844",
+            "type": "function",
+            "function": {
+              "name": "scroll",
+              "arguments": "{\"coordinate\":[600,400],\"delta_x\":0,\"delta_y\":-600}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "call_7220916594738077844",
+        "content": "{\"status\":\"succeeded\",\"result\":\"{\\\"dispatch\\\":\\\"completed\\\",\\\"hit\\\":{\\\"role\\\":\\\"li\\\",\\\"label\\\":\\\"\\\",\\\"interactive\\\":false},\\\"focus\\\":{\\\"role\\\":\\\"body\\\",\\\"label\\\":\\\"\\\"},\\\"verification\\\":\\\"Inspect the updated screenshot and verify the intended result\\\"}\",\"screenshot_id\":\"38f6a5bb-e3e6-473a-bcbd-19ba8d1b9fac\",\"sequence\":5}"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_10870080883236625650",
+            "type": "function",
+            "function": {
+              "name": "left_click",
+              "arguments": "{\"coordinate\":[1022,30]}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "call_10870080883236625650",
+        "content": "{\"status\":\"succeeded\",\"result\":\"{\\\"dispatch\\\":\\\"completed\\\",\\\"hit\\\":{\\\"role\\\":\\\"input\\\",\\\"label\\\":\\\"Quick search\\\",\\\"interactive\\\":true},\\\"focus\\\":{\\\"role\\\":\\\"input\\\",\\\"label\\\":\\\"Quick search\\\"},\\\"verification\\\":\\\"Inspect the updated screenshot and verify the intended result\\\"}\",\"screenshot_id\":\"0966564c-3545-4faa-aa93-165bc901dccf\",\"sequence\":6}"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_16319988584265720864",
+            "type": "function",
+            "function": {
+              "name": "type",
+              "arguments": "{\"text\":\"dataclasses\"}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "call_16319988584265720864",
+        "content": "{\"status\":\"succeeded\",\"result\":\"{\\\"dispatch\\\":\\\"completed\\\",\\\"focus\\\":{\\\"role\\\":\\\"input\\\",\\\"label\\\":\\\"Quick search\\\"},\\\"verification\\\":\\\"Inspect the updated screenshot and verify the intended result\\\"}\",\"screenshot_id\":\"bf1e67c0-8f03-41c0-964e-9bfd56efb34e\",\"sequence\":7}"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_13197707498493640452",
+            "type": "function",
+            "function": {
+              "name": "keypress",
+              "arguments": "{\"key\":\"Enter\"}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "call_13197707498493640452",
+        "content": "{\"status\":\"succeeded\",\"result\":\"{\\\"dispatch\\\":\\\"completed\\\",\\\"focus\\\":null,\\\"verification\\\":\\\"Inspect the updated screenshot and verify the intended result\\\"}\",\"screenshot_id\":\"5d140317-df4c-4a9a-8310-77c901eb9ae4\",\"sequence\":8}"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_2202908925056555022",
+            "type": "function",
+            "function": {
+              "name": "left_click",
+              "arguments": "{\"coordinate\":[495,322]}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "call_2202908925056555022",
+        "content": "{\"status\":\"succeeded\",\"result\":\"{\\\"dispatch\\\":\\\"completed\\\",\\\"hit\\\":{\\\"role\\\":\\\"span\\\",\\\"label\\\":\\\"\\\",\\\"interactive\\\":false},\\\"focus\\\":{\\\"role\\\":\\\"body\\\",\\\"label\\\":\\\"\\\"},\\\"verification\\\":\\\"Inspect the updated screenshot and verify the intended result\\\"}\",\"screenshot_id\":\"abc4ae37-6585-42dc-aef1-39177a9a9b07\",\"sequence\":9}"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_5665690179486868290",
+            "type": "function",
+            "function": {
+              "name": "left_click",
+              "arguments": "{\"coordinate\":[437,328]}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "call_5665690179486868290",
+        "content": "{\"status\":\"succeeded\",\"result\":\"{\\\"dispatch\\\":\\\"completed\\\",\\\"hit\\\":{\\\"role\\\":\\\"a\\\",\\\"label\\\":\\\"dataclasses\\\",\\\"interactive\\\":true},\\\"focus\\\":null,\\\"verification\\\":\\\"Inspect the updated screenshot and verify the intended result\\\"}\",\"screenshot_id\":\"9a5960c1-4d46-4cb8-a8b3-975702b6267d\",\"sequence\":10}"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_2259856546783076135",
+            "type": "function",
+            "function": {
+              "name": "verify",
+              "arguments": "{\"expected_text\":\"dataclasses — Data Classes\"}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "call_2259856546783076135",
+        "content": "{\"status\":\"succeeded\",\"result\":\"Verified the expected visible result\",\"screenshot_id\":\"e0c28130-7f34-430d-84f8-8c1341f7d0e1\",\"sequence\":11}"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_11215840907987359243",
+            "type": "function",
+            "function": {
+              "name": "finish",
+              "arguments": "{\"summary\":\"Searched for 'dataclasses' in the Python documentation search box, clicked on the dataclasses module search result, and verified that the destination page is the 'dataclasses — Data Classes' documentation.\"}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "call_11215840907987359243",
+        "content": "{\"status\":\"succeeded\",\"result\":\"Task completed after verification\",\"screenshot_id\":\"e0c28130-7f34-430d-84f8-8c1341f7d0e1\",\"sequence\":11}"
+      }
+    ],
+    "usage": {
+      "input": 43942,
+      "output": 194,
+      "calls": 8
+    },
+    "events": [
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "page_task",
+          "status": "user_intervention",
+          "actor": "user",
+          "sequence": 1,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "page_task",
+          "status": "resumed",
+          "actor": "system",
+          "sequence": 2,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "inspect_page",
+          "status": "inspecting",
+          "actor": "agent",
+          "sequence": 3,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "scroll",
+          "status": "inspecting",
+          "actor": "agent",
+          "sequence": 4,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "inspect_page",
+          "status": "inspecting",
+          "actor": "agent",
+          "sequence": 5,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "click",
+          "status": "approval_requested",
+          "actor": "agent",
+          "sequence": 6,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "click",
+          "status": "action_executed",
+          "actor": "agent",
+          "sequence": 7,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "inspect_page",
+          "status": "inspecting",
+          "actor": "agent",
+          "sequence": 8,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "type_text",
+          "status": "approval_requested",
+          "actor": "agent",
+          "sequence": 9,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "type_text",
+          "status": "action_executed",
+          "actor": "agent",
+          "sequence": 10,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "inspect_page",
+          "status": "inspecting",
+          "actor": "agent",
+          "sequence": 11,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "press_key",
+          "status": "approval_requested",
+          "actor": "agent",
+          "sequence": 12,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "press_key",
+          "status": "action_executed",
+          "actor": "agent",
+          "sequence": 13,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "inspect_page",
+          "status": "inspecting",
+          "actor": "agent",
+          "sequence": 14,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "click",
+          "status": "approval_requested",
+          "actor": "agent",
+          "sequence": 15,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "click",
+          "status": "action_executed",
+          "actor": "agent",
+          "sequence": 16,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "inspect_page",
+          "status": "inspecting",
+          "actor": "agent",
+          "sequence": 17,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "click",
+          "status": "approval_requested",
+          "actor": "agent",
+          "sequence": 18,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "click",
+          "status": "action_executed",
+          "actor": "agent",
+          "sequence": 19,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "inspect_page",
+          "status": "inspecting",
+          "actor": "agent",
+          "sequence": 20,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "verify_action",
+          "status": "verified",
+          "actor": "agent",
+          "sequence": 21,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "inspect_page",
+          "status": "inspecting",
+          "actor": "agent",
+          "sequence": 22,
+          "durationMs": 0
+        }
+      },
+      {
+        "params": {
+          "executionId": "live-computer-use-proof",
+          "tool": "page_task",
+          "status": "finished",
+          "actor": "agent",
+          "sequence": 23,
+          "durationMs": 0
+        }
+      }
+    ]
+  }
+]

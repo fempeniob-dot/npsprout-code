@@ -1,0 +1,22 @@
+{
+  "passed": true,
+  "checks": [
+    "Actual Chromium inspection records the page excerpt, not an unopened link",
+    "Query omitted and disclosed",
+    "Real source screenshot belongs to the exact research session",
+    "Actual execution completion persists source evidence in the canonical conversation",
+    "Conversation reload returns findings and finished browser state",
+    "Owner-bound feed returns exact source evidence",
+    "Cross-owner source read denied",
+    "Cross-owner conversation does not disclose findings",
+    "Wrong-agent source read denied",
+    "Revoked workspace access denied",
+    "Wrong-execution evidence is not returned",
+    "Real sign-in barrier stops inspection and records no protected content",
+    "Waiting findings persist without a success claim",
+    "Saved sources survive loss of the browser process"
+  ],
+  "realModelCalls": 0,
+  "memberDataWrites": 0,
+  "scope": "Actual Chromium inspect/capture, execution, feed and conversation handlers; memory-only persistence and scripted completion"
+}

@@ -1,0 +1,59 @@
+{
+  "mode": "after",
+  "result": {
+    "success": true,
+    "summary": "Referral draft saved and checked. Verified 1 outcome check(s).",
+    "steps": [
+      {
+        "tool": "click_element_by_index",
+        "input": "",
+        "output": "",
+        "ok": true
+      },
+      {
+        "tool": "check_task_result",
+        "input": "",
+        "output": "",
+        "ok": false
+      },
+      {
+        "tool": "verify_action",
+        "input": "",
+        "output": "",
+        "ok": true
+      },
+      {
+        "tool": "done",
+        "input": "",
+        "output": "",
+        "ok": true
+      }
+    ],
+    "stopped": false,
+    "status": "completed",
+    "verification": {
+      "checked": 1,
+      "matched": 1,
+      "unmatched": 0,
+      "lastIssue": ""
+    }
+  },
+  "calls": 4,
+  "actions": [
+    "click_element_by_index",
+    "done",
+    "verify_action",
+    "done"
+  ],
+  "events": [
+    "identified",
+    "clicking",
+    "verifying",
+    "failed",
+    "verifying",
+    "verified",
+    "finished"
+  ],
+  "saves": 1,
+  "unexpectedWrites": []
+}

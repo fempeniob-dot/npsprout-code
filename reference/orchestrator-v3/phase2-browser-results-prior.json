@@ -1,0 +1,38 @@
+[
+  {
+    "check": "Real model edited and saved only its own work document; parent URL, panels and unsent drafts unchanged",
+    "revision": 2,
+    "modelCalls": 3,
+    "parent": {
+      "path": "/workspace",
+      "open": "open",
+      "dock": null,
+      "panels": [
+        {
+          "id": "sage",
+          "x": 21,
+          "y": 89,
+          "width": 1006,
+          "height": 1330
+        },
+        {
+          "id": "webster",
+          "x": 1039,
+          "y": 89,
+          "width": 1006,
+          "height": 1330
+        }
+      ],
+      "drafts": [
+        {
+          "placeholder": "Message Sprout\u2026",
+          "value": "Keep Sprout\u2019s unsent draft"
+        },
+        {
+          "placeholder": "Message Webster\u2026",
+          "value": "Keep Webster\u2019s next unsent prompt"
+        }
+      ]
+    }
+  }
+]

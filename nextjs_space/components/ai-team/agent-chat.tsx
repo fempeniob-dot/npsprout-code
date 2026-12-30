@@ -121,6 +121,26 @@ const TOOL_LABEL: Record<string, string> = {
   wait: 'Waiting',
   ask_user: 'Asking you',
   done: 'Finishing',
+  read_builder: 'Reading the page',
+  list_photos: 'Looking through your photos',
+  list_designs: 'Choosing a design',
+  design_guide: 'Reading the design guide',
+  build_page: 'Building the page',
+  review_page: 'Looking at the page like a visitor',
+  check_site: 'Checking for loose ends',
+  set_text: 'Changing words',
+  set_link: 'Changing a link',
+  set_photo: 'Changing a photo',
+  set_style: 'Changing one item',
+  set_style_direction: 'Changing the look',
+  set_design: 'Changing colors and fonts',
+  set_page_seo: 'Writing the search title',
+  move_section: 'Moving a section',
+  insert_section: 'Adding a section',
+  remove_item: 'Removing an item',
+  add_page: 'Adding a page',
+  open_page: 'Opening a page',
+  undo_last: 'Undoing the last change',
 };
 
 function activityLine(tool: string, input: string, past = false) {
@@ -942,7 +962,7 @@ function ActiveAgentChat({
                             : pendingAsk
                             ? 'Waiting for your answer below'
                             : activeJob?.control === 'paused'
-                            ? 'Paused by you'
+                            ? activeJob.line || 'Paused by you'
                             : activeJob?.control === 'user_control'
                             ? 'Yielded — you are editing'
                             : workingLine(agent.copilotAgentId, m.activity?.length || 0)}

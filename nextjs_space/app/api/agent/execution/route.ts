@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   try {
     const p = await principal(req); throttle(p,'start',8); const b = await readJson(req,12000);
     if (b.approved !== true || typeof b.task !== 'string' || !b.task.trim() || b.task.length > 3000 || typeof b.page !== 'string') fail(400,'Approve a specific task first');
-    if (hasSensitiveRequest(b.task)) fail(403,'Do not include personal, patient or credential information');
+    if (hasSensitiveRequest(b.task,b.page)) fail(403,'Do not include personal, patient or credential information');
     assertRequestPage(req,b.page); await checkPage(p,b.page); const a = permittedAgent(p,b.agentId);
     let conversationId: string;
     let refs: ReturnType<typeof executionRefs> = {};
@@ -43,10 +43,11 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   try {
     const p = await principal(req); const b = await readJson(req,6000); assertRequestPage(req,b.page); const e = await execution(p,b.executionId,b.page);
+    if (e.agentId !== b.agentId) fail(403, 'Agent does not own this task');
     if (b.event === 'redirected') {
       if (e.agentId !== b.agentId || e.meta.adapter === 'headless') fail(403, 'Wrong task or adapter');
       let text: string;
-      try { text = interventionText(b.text); } catch (error) { fail(400, error instanceof Error ? error.message : 'Invalid correction'); }
+      try { text = interventionText(b.text, b.page); } catch (error) { fail(400, error instanceof Error ? error.message : 'Invalid correction'); }
       if (!e.meta.feedPaused) fail(409, 'Pause this task before correcting it');
       await saveTeamMessage({ data: { conversationId: e.conversationId, role: 'user', content: text!, meta: { ...executionRefs(e.meta), kind: 'task_correction', executionId: e.id } } });
       await activity(p, e, 'reassessing', 'page_task');

@@ -37,14 +37,21 @@ export async function checkDom(input:DomCheck, signal:AbortSignal, protectedSele
 /** The SDK's built-in done exits unconditionally. Replace it with a checked terminal tool.
  * Failed checks return to the SAME loop/history; a confirmed terminal outcome stops the SDK
  * cooperatively (never await stop inside a tool). The runtime owns the resulting status. */
-export function installCompletion(agent:PageAgentCore, options:{check:(input:DomCheck)=>Promise<CheckResult>;finish:(result:Completion)=>void;hasEdits:()=>boolean}) {
+export function installCompletion(agent:PageAgentCore, options:{check:(input:DomCheck)=>Promise<CheckResult>;finish:(result:Completion)=>void;hasEdits:()=>boolean;/** Work the agent still has to do before finishing, or an empty string. */pending?:()=>string}) {
   agent.tools.delete('done');
-  let rejected=0;
+  let rejected=0,reminded=0;
   agent.tools.set('finish_task',tool({
     description:'Finish the ENTIRE approved task, not just opening its page or inspecting a form. For completed provide checks for every requested result; changed forms also need a saved status or resulting record in the list. Checks are re-read now. Failed checks keep you working in this same run. Use blocked for a missing permission, required member action or unavailable feature; failed for an execution error. Describe precisely what remains. Never claim completion from a click or typed field alone.',
     inputSchema:z.object({status:z.enum(['completed','blocked','failed']),text:z.string().min(1).max(3000),checks:z.array(DOM_CHECK_SCHEMA).max(12).default([])}),
     execute:async function(input) {
       if(input.status!=='completed') {options.finish({status:input.status,summary:input.text});void this.stop();return 'Task ended: '+input.status;}
+      const waiting=options.pending?.()||'';
+      // Bounded retries may end unverified, but must never turn missing evidence into success.
+      if(waiting){
+        reminded++;
+        if(reminded>=3){options.finish({status:'unverified',summary:'Required review is still incomplete. '+waiting});void this.stop();}
+        return 'Completion deferred: '+waiting;
+      }
       let reason='';
       if(!input.checks.length)reason='Provide observable checks for the requested outcome before completing.';
       else if(options.hasEdits()&&!input.checks.some(c=>c.expect!=='value'))reason='A typed value is not a saved result. Also check a saved status or the resulting record.';

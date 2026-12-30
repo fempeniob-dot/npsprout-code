@@ -17,9 +17,16 @@
  */
 
 const BUILTIN_INTERNAL_EMAILS = [
-  '<REDACTED_CREDENTIAL>',
-  '<REDACTED_CREDENTIAL>',
+  'faneberdinempenio@gmail.com',
+  'john@doe.com',
+  'joeffrey.madid@gmail.com',
+  'jociel@npcollaborator.com',
+  'security@npcollaborator.com',
+  'kevin.b@npcollaborator.com',
   'admin@npsprout.com',
+  'gretchen@npcollaborator.com',
+  'test@test.com',
+  'kk@gg.cc',
 ] as const;
 
 function envEmails(): string[] {

@@ -1,0 +1,90 @@
+{
+  "version": "viewport-centers-v1",
+  "model": "gemini-3.8-flash",
+  "transforms": 54,
+  "maxTransformError": 2.1316282072803006e-14,
+  "targets": [
+    {
+      "target": "Cedar",
+      "expected": {
+        "x": 92,
+        "y": 113
+      },
+      "actual": {
+        "x": 92,
+        "y": 113
+      },
+      "centerErrorCssPixels": 0,
+      "hit": true,
+      "toolResult": {
+        "dispatch": "completed",
+        "hit": {
+          "role": "button",
+          "label": "Cedar",
+          "interactive": true
+        },
+        "focus": {
+          "role": "button",
+          "label": ""
+        },
+        "verification": "Inspect the updated screenshot and verify the intended result"
+      }
+    },
+    {
+      "target": "Maple",
+      "expected": {
+        "x": 684,
+        "y": 385
+      },
+      "actual": {
+        "x": 684,
+        "y": 385
+      },
+      "centerErrorCssPixels": 0,
+      "hit": true,
+      "toolResult": {
+        "dispatch": "completed",
+        "hit": {
+          "role": "button",
+          "label": "Maple",
+          "interactive": true
+        },
+        "focus": {
+          "role": "button",
+          "label": ""
+        },
+        "verification": "Inspect the updated screenshot and verify the intended result"
+      }
+    },
+    {
+      "target": "Willow",
+      "expected": {
+        "x": 1160,
+        "y": 711
+      },
+      "actual": {
+        "x": 1160,
+        "y": 711
+      },
+      "centerErrorCssPixels": 0,
+      "hit": true,
+      "toolResult": {
+        "dispatch": "completed",
+        "hit": {
+          "role": "button",
+          "label": "Willow",
+          "interactive": true
+        },
+        "focus": {
+          "role": "button",
+          "label": ""
+        },
+        "verification": "Inspect the updated screenshot and verify the intended result"
+      }
+    }
+  ],
+  "hitCount": 3,
+  "total": 3,
+  "meanCenterError": 0,
+  "scope": "Actual configured model and real Chromium synthetic targets; not a production success-rate estimate or model fine-tuning"
+}

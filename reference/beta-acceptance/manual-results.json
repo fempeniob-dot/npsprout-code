@@ -1,0 +1,58 @@
+[
+  {
+    "check": "Hero, About and Contact inserted; both Hero anchors scroll",
+    "passed": true,
+    "evidence": [
+      {
+        "target": "Contact",
+        "link": "#i9x2g9",
+        "scrollY": 4.5
+      },
+      {
+        "target": "About",
+        "link": "#i5unwt",
+        "scrollY": 36
+      }
+    ]
+  },
+  {
+    "check": "Words beside photo: Hide then Show restores layout",
+    "passed": true,
+    "evidence": {
+      "display": "block",
+      "width": 547.9921875,
+      "height": 113.25,
+      "parent": "block"
+    }
+  },
+  {
+    "check": "Our Services saves as our-services",
+    "passed": true,
+    "evidence": "our-services"
+  },
+  {
+    "check": "Sticky header stays at top in visitor preview",
+    "passed": false,
+    "error": "Frame.wait_for_function: Timeout 15000ms exceeded."
+  },
+  {
+    "check": "Button web address normalization",
+    "passed": true,
+    "evidence": "https://www.google.com"
+  },
+  {
+    "check": "Duplicate page retains phone font size",
+    "passed": true,
+    "evidence": {
+      "copiedPhoneFontSize": "27px"
+    }
+  },
+  {
+    "check": "Locked settings disabled and gray until unlock",
+    "passed": true,
+    "evidence": {
+      "disabledInputOpacity": "0.55",
+      "enabledAfterUnlock": true
+    }
+  }
+]

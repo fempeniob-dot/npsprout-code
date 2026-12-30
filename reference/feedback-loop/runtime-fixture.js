@@ -18244,7 +18244,7 @@ ${pi.pixels_above > 4 && viewportExpansion !== -1 ? `... ${pi.pixels_above} pixe
         agent = new PageAgentCore2({
           baseURL: "/api/agent/llm",
           model: args.model || "default",
-          apiKey: "<REDACTED_CREDENTIAL>",
+          apiKey: "session",
           pageController: controller,
           maxSteps: args.maxSteps ?? 25,
           stepDelay: 0.4,

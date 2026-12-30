@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {WebsiteDocument} from '@/lib/visual-builder/types';
 import type {RequestBuilderDialog} from './useBuilderDialog';
+import {setWebsiteConflict,recoveryScope,recoveryBelongsTo} from '@/lib/visual-builder/work-conflict';
 export class BuilderRequestError extends Error{constructor(message:string,public status:number){super(message);}}
 export async function builderRequest(url:string,body?:unknown){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
@@ -26,7 +27,7 @@ export function useWebsitePersistence(websiteId:string,capture:()=>WebsiteDocume
    if(at===changes.current){dirty.current=false;setSaveState('Saved');try{localStorage.removeItem(localKey.current);}catch(e){console.error('[VisualBuilder] Recovery cleanup',e);}}
    else{backup();setSaveState('Unsaved Changes');}return true;
   }catch(e){console.error('[VisualBuilder] Autosave',e);setSaveError((e as Error).message);setSaveState('Save Failed');backup();
-   if(e instanceof BuilderRequestError&&e.status===409){conflicted.current=true;setConflict(true);}
+   if(e instanceof BuilderRequestError&&e.status===409){conflicted.current=true;setConflict(true);setWebsiteConflict(websiteId,true);}
    else if(!(e instanceof BuilderRequestError&&[400,403,404,413,422].includes(e.status))){const delay=Math.min(30000,1500*2**Math.min(failures.current++,5));timers.current.retry=setTimeout(()=>void runRef.current(),delay);}
    return false;
   }finally{pending.current=null;if(succeeded&&dirty.current&&!conflicted.current&&!timers.current.retry)timers.current.save=setTimeout(()=>void runRef.current(),1800);}})();pending.current=job;return job;
@@ -38,20 +39,20 @@ export function useWebsitePersistence(websiteId:string,capture:()=>WebsiteDocume
   clearTimeout(timers.current.save);if(!locked.current&&!conflicted.current){timers.current.save=setTimeout(()=>void runRef.current(),1500);if(!timers.current.max)timers.current.max=setTimeout(()=>void runRef.current(),10000);}
  },[backup]);
  const initialize=useCallback(async(data:any)=>{
-  revision.current=data.revision;localKey.current=`visual-recovery:${websiteId}:${crypto.randomUUID()}`;
+  revision.current=data.revision;const scope=recoveryScope(websiteId);localKey.current=scope+crypto.randomUUID();setWebsiteConflict(websiteId,false);
   let candidates:{key:string;document:WebsiteDocument;revision:number;updatedAt:number}[]=[];
-  try{for(const key of Object.keys(localStorage)){if(key.startsWith(`visual-recovery:${websiteId}:`)||key===`visual-draft:${websiteId}`){try{const r=JSON.parse(localStorage.getItem(key)||'null');if(r?.document?.version===1&&Array.isArray(r.document.project?.pages))candidates.push({...r,key,updatedAt:r.updatedAt||0});}catch(e){console.error('[VisualBuilder] Read recovery record',e);}}}}catch(e){console.error('[VisualBuilder] Recovery unavailable',e);setStorageError('Browser recovery is unavailable. Keep this tab open until saving completes.');}
+  try{for(const key of Object.keys(localStorage)){if(recoveryBelongsTo(key,websiteId,scope)){try{const r=JSON.parse(localStorage.getItem(key)||'null');if(r?.document?.version===1&&Array.isArray(r.document.project?.pages))candidates.push({...r,key,updatedAt:r.updatedAt||0});}catch(e){console.error('[VisualBuilder] Read recovery record',e);}}}}catch(e){console.error('[VisualBuilder] Recovery unavailable',e);setStorageError('Browser recovery is unavailable. Keep this tab open until saving completes.');}
   candidates=candidates.filter(c=>JSON.stringify(c.document)!==JSON.stringify(data.document)).sort((a,b)=>b.updatedAt-a.updatedAt);
   const candidate=candidates[0];let document=data.document as WebsiteDocument;
   if(candidate){const use=await requestDialog({title:'Recover unsaved changes?',description:'This browser has unfinished work. Recover it into the editor, or continue with the saved draft. A stale recovery never overwrites a newer server draft automatically.',confirmLabel:'Recover draft',cancelLabel:'Use saved draft'});
    // Preserve every outstanding browser copy on the server, not just the most recent one.
    if(data.revision>0){for(const c of candidates){try{await builderRequest(`/api/visual-builder/${websiteId}`,{action:'recovery',document:c.document,requestId:`recovery-${c.key.split(':').pop()}-${c.updatedAt}`.slice(0,100)});localStorage.removeItem(c.key);}catch(e){console.error('[VisualBuilder] Preserve browser recovery',e);}}}
-   if(use){document=candidate.document;dirty.current=true;if(candidate.revision!==data.revision){conflicted.current=true;setConflict(true);setSaveError('Recovered work is older than the saved draft. Preserve it and load the latest draft, then use Version History to restore it if desired.');}}
+   if(use){document=candidate.document;dirty.current=true;if(candidate.revision!==data.revision){conflicted.current=true;setConflict(true);setWebsiteConflict(websiteId,true);setSaveError('Recovered work is older than the saved draft. Preserve it and load the latest draft, then use Version History to restore it if desired.');}}
   }
   return document;
  },[websiteId,requestDialog]);
  const start=useCallback(()=>{loaded.current=true;if(dirty.current||revision.current===0)mark();else setSaveState('Saved');},[mark]);
- const accept=useCallback((result:any)=>{revision.current=result.revision;dirty.current=false;conflicted.current=false;setConflict(false);changes.current++;setSaveError('');setSaveState('Saved');try{localStorage.removeItem(localKey.current);}catch(e){console.error(e);}},[]);
+ const accept=useCallback((result:any)=>{revision.current=result.revision;dirty.current=false;conflicted.current=false;setConflict(false);changes.current++;setSaveError('');setSaveState('Saved');setWebsiteConflict(websiteId,false);try{localStorage.removeItem(localKey.current);}catch(e){console.error(e);}},[websiteId]);
  const perform=useCallback(async(body:any,apply?:(result:any)=>void)=>{
   const background=body.action==='snapshot'&&body.kind==='periodic';if(background&&!snapshotPending.current)return {ok:true};
   if(locked.current)throw new Error('Another website operation is in progress.');locked.current=true;const operationChange=changes.current;if(!background)setBusy(true);clearTimeout(timers.current.save);clearTimeout(timers.current.max);timers.current.max=undefined;
@@ -69,7 +70,7 @@ export function useWebsitePersistence(websiteId:string,capture:()=>WebsiteDocume
    }
    const result=await builderRequest(`/api/visual-builder/${websiteId}`,{...body,revision:revision.current,requestId:body.requestId||operationRequest.current!.id,...(body.action==='restore'?{document:capture()}:{})});
    if(body.action==='restore'||body.action==='import'){apply?.(result);accept(result);}operationRequest.current=null;if(background&&operationChange===changes.current)snapshotPending.current=false;return result;
-  }catch(e){console.error('[VisualBuilder] Version operation',e);if((e instanceof BuilderRequestError&&e.status===409)||(['restore','import'].includes(body.action)&&(!(e instanceof BuilderRequestError)||e.status>=500))){conflicted.current=true;setConflict(true);dirty.current=true;backup();setSaveState('Save Failed');setSaveError(body.action==='restore'?'The restoration result could not be confirmed. Your local work is retained. Preserve it and load the latest draft before continuing.':(e as Error).message);}throw e;}
+  }catch(e){console.error('[VisualBuilder] Version operation',e);if((e instanceof BuilderRequestError&&e.status===409)||(['restore','import'].includes(body.action)&&(!(e instanceof BuilderRequestError)||e.status>=500))){conflicted.current=true;setConflict(true);setWebsiteConflict(websiteId,true);dirty.current=true;backup();setSaveState('Save Failed');setSaveError(body.action==='restore'?'The restoration result could not be confirmed. Your local work is retained. Preserve it and load the latest draft before continuing.':(e as Error).message);}throw e;}
   finally{locked.current=false;if(!background)setBusy(false);if(dirty.current&&!conflicted.current)timers.current.save=setTimeout(()=>void runRef.current(),1500);}
  },[websiteId,save,capture,backup,accept]);
  useEffect(()=>{

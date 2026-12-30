@@ -1,0 +1,166 @@
+{
+  "checks": [
+    "real navigation/click/type/scroll: start and completion IDs match after-action images and intercepted ledger references",
+    "wrong session/agent/document and delayed sequence frames rejected",
+    "replay retains its own URL/time/action and hides live pointer",
+    "protected-page capture clears images/replay and reports blocked",
+    "closed work document reports disconnected without claiming fresh activity"
+  ],
+  "realModelCalls": 0,
+  "memberWrites": 0,
+  "passed": true,
+  "events": [
+    {
+      "executionId": "phase5-task",
+      "page": "/dashboard",
+      "maxScreenshots": 0,
+      "event": "captured",
+      "tool": "page_task",
+      "durationMs": 0,
+      "screenshotId": "b5b7717b-5d90-43fe-8569-0f377b8e3e24"
+    },
+    {
+      "executionId": "phase5-task",
+      "page": "/dashboard",
+      "maxScreenshots": 0,
+      "event": "navigate",
+      "destination": "/referrals/outreach"
+    },
+    {
+      "executionId": "phase5-task",
+      "page": "/referrals/outreach",
+      "maxScreenshots": 0,
+      "event": "inspecting",
+      "tool": "navigate",
+      "durationMs": 0
+    },
+    {
+      "executionId": "phase5-task",
+      "page": "/referrals/outreach",
+      "maxScreenshots": 0,
+      "event": "captured",
+      "tool": "page_task",
+      "durationMs": 0,
+      "actionId": "b8aa3007-a14c-4db7-b8a3-d51b55c96607",
+      "screenshotId": "c8627c9d-0c98-4992-a685-93c2e09e7d1d"
+    },
+    {
+      "executionId": "phase5-task",
+      "page": "/referrals/outreach",
+      "maxScreenshots": 0,
+      "event": "identified",
+      "tool": "click_element_by_index",
+      "durationMs": 0
+    },
+    {
+      "executionId": "phase5-task",
+      "page": "/referrals/outreach",
+      "maxScreenshots": 0,
+      "event": "clicking",
+      "tool": "click_element_by_index",
+      "durationMs": 0
+    },
+    {
+      "executionId": "phase5-task",
+      "page": "/referrals/outreach",
+      "maxScreenshots": 0,
+      "event": "captured",
+      "tool": "page_task",
+      "durationMs": 0,
+      "actionId": "4bfcd538-aa10-46c1-a87e-4d24d3f1947c",
+      "screenshotId": "a72eb2d0-d219-41b3-9a34-c169c15622e2"
+    },
+    {
+      "executionId": "phase5-task",
+      "page": "/referrals/outreach",
+      "maxScreenshots": 0,
+      "event": "verifying",
+      "tool": "input_text",
+      "durationMs": 0
+    },
+    {
+      "executionId": "phase5-task",
+      "page": "/referrals/outreach",
+      "maxScreenshots": 0,
+      "event": "typed",
+      "tool": "input_text",
+      "durationMs": 704
+    },
+    {
+      "executionId": "phase5-task",
+      "page": "/referrals/outreach",
+      "maxScreenshots": 0,
+      "event": "verified",
+      "tool": "verify_action",
+      "durationMs": 0
+    },
+    {
+      "executionId": "phase5-task",
+      "page": "/referrals/outreach",
+      "maxScreenshots": 0,
+      "event": "captured",
+      "tool": "page_task",
+      "durationMs": 0,
+      "actionId": "e8e040c9-9f50-4be9-9135-9de4e5d26804",
+      "screenshotId": "88020332-cfbd-4a0b-a58e-f4cbc717f337"
+    },
+    {
+      "executionId": "phase5-task",
+      "page": "/referrals/outreach",
+      "maxScreenshots": 0,
+      "event": "scrolled",
+      "tool": "scroll",
+      "durationMs": 0
+    },
+    {
+      "executionId": "phase5-task",
+      "page": "/referrals/outreach",
+      "maxScreenshots": 0,
+      "event": "captured",
+      "tool": "page_task",
+      "durationMs": 0,
+      "actionId": "16fee51e-9e05-4b8e-ab1a-1412135ba4a5",
+      "screenshotId": "937761d5-a726-4a27-9c64-6b61ebd6ea44"
+    },
+    {
+      "executionId": "phase5-task",
+      "page": "/referrals/outreach",
+      "maxScreenshots": 0,
+      "event": "paused",
+      "tool": "page_task",
+      "durationMs": 0
+    },
+    {
+      "executionId": "phase5-task",
+      "page": "/referrals/outreach",
+      "maxScreenshots": 0,
+      "event": "captured",
+      "tool": "page_task",
+      "durationMs": 0,
+      "actionId": "16fee51e-9e05-4b8e-ab1a-1412135ba4a5",
+      "screenshotId": "d9374fb5-44fa-4bdf-aa13-0e45988617ff"
+    },
+    {
+      "executionId": "phase5-task",
+      "page": "/referrals/outreach",
+      "maxScreenshots": 0,
+      "event": "captured",
+      "tool": "page_task",
+      "durationMs": 0,
+      "actionId": "16fee51e-9e05-4b8e-ab1a-1412135ba4a5",
+      "screenshotId": "7f309cee-a531-40ea-bced-75ccb797803c"
+    }
+  ],
+  "errors": [],
+  "unexpectedWrites": [],
+  "targetDiagnostics": [
+    {
+      "tool": "click",
+      "matched": "[0]<button id=review>Review fixture"
+    },
+    {
+      "tool": "type",
+      "matched": "[2]<input aria-label=Draft title"
+    }
+  ]
+}

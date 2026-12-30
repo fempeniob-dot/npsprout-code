@@ -1,0 +1,56 @@
+[
+  {
+    "check": "main-area chat occupies available canvas",
+    "result": {
+      "x": 67.9921875,
+      "y": 67.9921875,
+      "width": 1358.015625,
+      "height": 847.5234375
+    }
+  },
+  {
+    "check": "individual drag opens two side-by-side panels; team dock stays fixed",
+    "result": [
+      {
+        "x": 753,
+        "y": 196.4765625,
+        "width": 659.5078125,
+        "height": 645.984375
+      },
+      {
+        "x": 81.4921875,
+        "y": 196.4765625,
+        "width": 659.5078125,
+        "height": 645.984375
+      }
+    ]
+  },
+  {
+    "check": "drag back hides only Webster; reopening preserves exact draft",
+    "result": true
+  },
+  {
+    "check": "Escape cancels without adding teammate",
+    "result": true
+  },
+  {
+    "check": "invalid drop leaves arrangement unchanged",
+    "result": true
+  },
+  {
+    "check": "hover navigation opens/closes without shifting chats",
+    "result": true
+  },
+  {
+    "check": "click and pin alternatives keep navigation accessible",
+    "result": true
+  },
+  {
+    "check": "Add teammate supports Ava Standby only, no composer",
+    "result": true
+  },
+  {
+    "check": "explicit sharing appends selected text to existing draft without sending",
+    "result": true
+  }
+]

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>NP Sprout Copilot</title>
+<link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icons/icon48.png" alt="" width="22" height="22" /><span>NP Sprout Copilot</span></div>
+  <div class="top-actions">
+    <button id="newChat" class="icon-btn" title="New chat">＋</button>
+    <button id="historyBtn" class="icon-btn" title="History">⌚</button>
+    <button id="settingsBtn" class="icon-btn" title="Settings">⚙</button>
+  </div>
+</header>
+
+<section id="setup" class="panel hidden">
+  <h2>Connect to NP Sprout</h2>
+  <p class="muted">Sign in to NP Sprout and open <b>Copilot → Connect this browser</b>. The key is filled in automatically; or paste it below.</p>
+  <label>Server<input id="serverInput" type="url" placeholder="https://npsprout.com" /></label>
+  <label>Connection key<input id="tokenInput" type="password" placeholder="cpt_…" /></label>
+  <div class="row">
+    <button id="saveSettings" class="btn primary">Save &amp; connect</button>
+    <button id="openConnect" class="btn">Open connect page</button>
+    <button id="disconnect" class="btn danger hidden">Disconnect</button>
+  </div>
+  <p id="setupStatus" class="muted small"></p>
+</section>
+
+<section id="history" class="panel hidden">
+  <div class="row between"><h2>History</h2><button id="closeHistory" class="link">Close</button></div>
+  <ul id="historyList" class="list"></ul>
+</section>
+
+<section id="main" class="main">
+  <div class="controls">
+    <select id="agentSelect" title="Agent"></select>
+    <select id="modelSelect" title="AI model"></select>
+  </div>
+  <div class="controls">
+    <div class="seg" id="modeSeg">
+      <button data-mode="chat" class="active">Chat</button>
+      <button data-mode="agent">Do it for me</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="useScreenshot" checked /> Send screenshot</label>
+  </div>
+  <div id="context" class="context muted small">Looking at: —</div>
+
+  <div id="thread" class="thread"></div>
+
+  <div id="approval" class="approval hidden">
+    <div class="approval-title">Approve this step?</div>
+    <div id="approvalText" class="approval-text"></div>
+    <pre id="approvalParams" class="approval-params"></pre>
+    <div class="row">
+      <button id="approveBtn" class="btn primary">Approve</button>
+      <button id="skipBtn" class="btn">Skip</button>
+      <button id="approveStopBtn" class="btn danger">Stop</button>
+    </div>
+  </div>
+
+  <div id="handoff" class="approval hidden">
+    <div class="approval-title">Your turn</div>
+    <div id="handoffText" class="approval-text"></div>
+    <div class="row"><button id="continueBtn" class="btn primary">I’m done — continue</button><button id="handoffStopBtn" class="btn">Stop here</button></div>
+  </div>
+
+  <div id="status" class="status hidden"><span class="spinner"></span><span id="statusText">Thinking…</span><button id="stopBtn" class="btn danger small">Stop</button></div>
+
+  <form id="composer" class="composer">
+    <textarea id="input" rows="2" placeholder="Ask about this page or tell me what to do…"></textarea>
+    <button id="sendBtn" class="btn primary" type="submit">Send</button>
+  </form>
+</section>
+<script src="sidepanel.js"></script>
+</body>
+</html>

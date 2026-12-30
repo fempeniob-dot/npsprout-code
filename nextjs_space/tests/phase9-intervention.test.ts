@@ -40,6 +40,13 @@ async function main(){
  assert.equal(messages.length,1);assert.equal(messages[0].conversationId,conversation.id);assert.equal(messages[0].meta.executionId,execution.id);
  assert(events.some(e=>e.params.ledger.actor==='user'&&e.params.ledger.sessionId===execution.id&&e.params.ledger.taskId==='task-one'));
  assert.equal((await route.PATCH(request({agentId:'team-maildred'}))).status,403);
+ for(const event of ['paused','resumed','stopped','navigate','verified']){
+  const before=JSON.stringify(execution.meta),count=events.length;
+  assert.equal((await route.PATCH(request({agentId:'team-maildred',event,destination:'/workspace'}))).status,403);
+  assert.equal(JSON.stringify(execution.meta),before);assert.equal(events.length,count);
+ }
+ assert.equal((await route.PATCH(request({agentId:undefined,event:'stopped'}))).status,403);
+ console.log('PASS Phase 10: wrong-agent or missing-agent control/event/navigation cannot mutate the task or its canonical ledger.');
  user='other-owner';assert.equal((await route.PATCH(request())).status,404);
  user=null;assert.equal((await route.PATCH(request())).status,401);user='fixture-owner';
  execution.meta.feedPaused=false;assert.equal((await route.PATCH(request())).status,409);execution.meta.feedPaused=true;

@@ -1,0 +1,10 @@
+{
+  "status": "partial_unverified",
+  "full_app_check": "Two test_nextjs_project calls timed out during tsc without compiler diagnostics. No checkpoint or deployment attempted this turn.",
+  "focused_tests": "agent-chat-tabs (9 groups), skill-cards and mascot-drop passed before final CSS threshold adjustment.",
+  "browser_attempt_1": "Invalid viewport assumptions: shared Chrome used non-default zoom. Do not treat nominal dimensions as verified. Monitor toggle and teaching control opened, unsent draft preserved, Ava stayed standby.",
+  "browser_attempt_2": "Isolated headless browser confirmed CSS viewport 1354x590. Panel height 422, grid height 446. Sprout panel bottom 510, skill cards bottom 514.5: containment assertion failed.",
+  "last_change": "Reduced short-panel scrolling fallback threshold from 420px to 360px so the 422px screenshot panel uses normal message flex sizing. Written but not reverified; browser retry budget exhausted.",
+  "next_required": "Obtain permission to resume full app validation and browser check after blocked checks; then save checkpoint. Do not deploy without explicit authorization.",
+  "member_data": "Browser checks blocked mutating API requests. No task sends, teaching requests or practice record writes."
+}

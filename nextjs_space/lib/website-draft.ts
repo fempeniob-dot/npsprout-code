@@ -16,7 +16,8 @@ export interface InstantDraft {
   enabledSections: string[];
 }
 
-const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+/** Lowercase for mid-sentence use, but keep short forms such as ADHD, PTSD and OCD as they are. */
+const lower = (s: string) => (/^[A-Z0-9]{2,}/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 
 const CONCERN_LINES: Record<string, string> = {
   Depression: 'Depression: evaluation and medication management, with room to talk about what is really going on',

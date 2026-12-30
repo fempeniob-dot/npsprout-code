@@ -11,6 +11,9 @@ const db={user:{findUnique:async()=>exists?{id:user,role,email:'test@example.tes
  updateMany:async({where,data}:any)=>{const m=records.find(x=>x.id===where.id);if(collision||!m||JSON.stringify(m.meta)!==JSON.stringify(where.meta.equals))return {count:0};Object.assign(m,structuredClone(data));return {count:1}},
  update:async({where,data}:any)=>{const m=records.find(x=>x.id===where.id);Object.assign(m,structuredClone(data));return m},
 },copilotActionLog:{create:async({data}:any)=>{events.push(data);return {id:'e'+events.length,...data}}}};
+Object.assign(db,{$transaction:async(work:any)=>work(db),$queryRaw:async()=>[{runSequence:events.length+1,agentSequence:events.length+1}]});
+Object.assign(db.copilotConversation,{findUniqueOrThrow:async({where}:any)=>records.find(x=>x.id===where.id)});
+Object.assign(db.copilotActionLog,{findUnique:async({where}:any)=>events.find(x=>x.id===where.id)||null});
 const stubs:any={
  '@/auth':{auth:async()=>user?{user:{id:user}}:null},'@/lib/db':{prisma:db},'@/lib/internal-access':{isInternalEmail:()=>false},
  '@/lib/feature-access':{routeToFeature:()=> 'dashboard',getFeatureAccess:async()=>({unlocked:locked?[]:['dashboard'],journey:{lockedFeatures:journeyLocked?['dashboard']:[]}})},
@@ -58,19 +61,19 @@ async function main(){
  await status('image bypass through llm rejected',llm.POST(req('/api/agent/llm',{messages:[{role:'user',content:[{type:'image_url',image_url:{url:png}}]}]},headers)),400);
  await status('unneeded streaming rejected',llm.POST(req('/api/agent/llm',{messages:[{role:'user',content:'Inspect'}],stream:true},headers)),400);
  throttled=true;await status('rate limit',vision.POST(req('/api/agent/vision',body)),429);throttled=false;
- await status('live event',execution.PATCH(req('/api/agent/execution',{executionId:e.executionId,page:'/workspace',event:'verified',tool:'verify_action',text:'SHOULD_NOT_BE_LOGGED'}, {},'PATCH')),200);
+ await status('live event',execution.PATCH(req('/api/agent/execution',{executionId:e.executionId,agentId:'general',page:'/workspace',event:'verified',tool:'verify_action',text:'SHOULD_NOT_BE_LOGGED'}, {},'PATCH')),200);
  const log=events.at(-1);assert.equal(log.userId,'member-a');assert.equal(log.agentId,'general');assert.equal(log.params.executionId,e.executionId);assert(!JSON.stringify(events).includes('base64'));assert(!JSON.stringify(events).includes('SHOULD_NOT_BE_LOGGED'));assert(events.some(x=>x.tool==='browser_failed'));passed++;
- await status('stop',execution.PATCH(req('/api/agent/execution',{executionId:e.executionId,page:'/workspace',event:'stopped'}, {},'PATCH')),200);
+ await status('stop',execution.PATCH(req('/api/agent/execution',{executionId:e.executionId,agentId:'general',page:'/workspace',event:'stopped'}, {},'PATCH')),200);
  await status('stopped execution rejected',vision.POST(req('/api/agent/vision',body)),409);
  const moving=await start('team-webster');
- const move={executionId:moving.executionId,page:'/workspace',event:'navigate',destination:'/website-builder'};
+ const move={executionId:moving.executionId,agentId:'team-webster',page:'/workspace',event:'navigate',destination:'/website-builder'};
  user='member-b';await status('navigation owner boundary',execution.PATCH(req('/api/agent/execution',move,{},'PATCH')),404);user='member-a';
  await status('protected navigation denied',execution.PATCH(req('/api/agent/execution',{...move,destination:'/admin'},{},'PATCH')),403);
  locked=true;await status('navigation feature permission',execution.PATCH(req('/api/agent/execution',move,{},'PATCH')),403);locked=false;
  await status('authorized website navigation',execution.PATCH(req('/api/agent/execution',move,{},'PATCH')),200);
  await status('old page no longer bound',llm.POST(req('/api/agent/llm',{messages:[{role:'user',content:'Inspect'}]}, {'x-browser-execution':moving.executionId,'x-browser-page':'/workspace'})),403);
  await status('destination model continuation',llm.POST(req('/api/agent/llm',{messages:[{role:'user',content:'Inspect'}]}, {referer:'https://np.test/website-builder','x-browser-execution':moving.executionId,'x-browser-page':'/website-builder'})),200);
- await status('stop at destination',execution.PATCH(req('/api/agent/execution',{executionId:moving.executionId,page:'/website-builder',event:'stopped'},{referer:'https://np.test/website-builder'},'PATCH')),200);
+ await status('stop at destination',execution.PATCH(req('/api/agent/execution',{executionId:moving.executionId,agentId:'team-webster',page:'/website-builder',event:'stopped'},{referer:'https://np.test/website-builder'},'PATCH')),200);
  await status('stopped task cannot navigate',execution.PATCH(req('/api/agent/execution',{...move,page:'/website-builder',destination:'/workspace'},{referer:'https://np.test/website-builder'},'PATCH')),409);
  console.log(JSON.stringify({passed,providerCalls:calls.length,activityEvents:events.length,realDatabaseWrites:0,realProviderCalls:0}));
 }

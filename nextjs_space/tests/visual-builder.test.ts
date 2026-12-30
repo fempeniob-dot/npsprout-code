@@ -10,4 +10,37 @@ assert(!bad.attributes?.href&&!bad.attributes?.onclick&&!bad.script);assert(!bad
 const copy=structuredClone(doc);copy.project.pages.push({...copy.project.pages[0],id:'about',slug:'about',name:'About'});assert.equal(validateDocument(copy).project.pages.length,2);copy.project.pages[1].slug='';assert.throws(()=>validateDocument(copy));
 doc.project.styles=[{selectors:['#hero'],style:{'font-size':'60px'}},{selectors:['#hero'],style:{'font-size':'30px'},mediaText:'(max-width: 767px)',atRuleType:'media'}];assert(documentCss(doc).includes('@media (max-width: 767px){#hero{font-size:30px}}'));
 const html=renderDocument(doc,'home','test',true);assert(html.includes('A thoughtful next step'));assert(html.includes('Preview only'));assert(html.includes('noindex,nofollow'));assert(html.includes('var(--primary)'));
+// Drawings, labels, tables and video must keep their tag when the editor leaves the default tag out of the saved item.
+const typed=structuredClone(doc);typed.project.pages[0].frames[0].component={type:'wrapper',components:[{type:'svg',attributes:{id:'t-icon',viewBox:'0 0 24 24'},components:[{type:'svg-in',tagName:'path',attributes:{d:'M4 7h16'}}]},{type:'label',attributes:{id:'t-label'}},{type:'video',attributes:{id:'t-video'}},{type:'table',attributes:{id:'t-table'},components:[{type:'tbody',components:[{type:'row',components:[{type:'cell',attributes:{id:'t-cell'}}]}]}]},{type:'image',attributes:{id:'t-img'}},{type:'link',attributes:{id:'t-link'}},{attributes:{id:'t-div'}}]} as any;
+const typedHtml=renderDocument(validateDocument(typed),'home','test',true);for(const [tag,id] of [['svg','t-icon'],['label','t-label'],['video','t-video'],['table','t-table'],['td','t-cell'],['img','t-img'],['a','t-link'],['div','t-div']])assert(new RegExp(`<${tag}[^>]*id="${id}"`).test(typedHtml),`${id} should stay <${tag}>`);
+assert(typedHtml.includes('[data-vb-toggle][data-vb-open-class]'),'the phone menu should close after a link is tapped');
 console.log(`PASS document validation, ${ELEMENTS.length} element definitions, ${CATEGORIES.length} section categories, unsafe HTML stripping, page uniqueness, responsive CSS and shared preview renderer.`);
+// Webster repairs: imported words become editable text, short forms keep capitals, and the editor accepts public website details only.
+import {prepareProject} from '../lib/visual-builder/item-text';
+import {buildInstantDraft} from '../lib/website-draft';
+import {hasSensitiveRequest,redact} from '../lib/browser-vision/policy';
+const words=(content:string)=>({type:'textnode',content});
+const prepared=prepareProject({pages:[{frames:[{component:{type:'wrapper',components:[{tagName:'h1',components:[words('Care &amp; time')]},{tagName:'p',components:[words('Call '),{tagName:'strong',components:[words('today')]}]},{tagName:'div',components:[words('Loose'),{tagName:'section',components:[]}]},{tagName:'div',components:[words('  \n ')]}]}}]}]} as any).pages[0].frames[0].component.components as any[];
+assert.deepEqual(prepared.map(n=>n.type),['text','text',undefined,undefined]);assert.equal(prepared[0].components[0].content,'Care & time');assert.equal(prepared[0].tagName,'h1');
+assert(!/aDHD|pTSD|oCD/.test(JSON.stringify(buildInstantDraft({providerName:'A',practiceName:'B',credentials:'',concerns:['ADHD','PTSD','OCD','Anxiety'],audience:'adults',states:[],city:'',insurances:[]} as any))));
+const stage='/website-builder/abc/stage';
+for(const ok of ['Change my phone number to (512) 555-0142','Email me at hello@example.com','Add a New Patient Forms section','Our Patient Portal is open','How Autism is diagnosed'])assert(!hasSensitiveRequest(ok,stage),ok);
+for(const no of ['Patient John Smith came in on Monday','a patient named Sue','Maria Lopez was diagnosed with PTSD','date of birth 4/2/1990','my password is x','SSN 123-45-6789','card 4111 1111 1111 1111'])assert(hasSensitiveRequest(no,stage),no);
+for(const page of [undefined,'/inbox','/website-builder','/website-builder/abc','/website-builder/abc/stage/x'])assert(hasSensitiveRequest('Call (512) 555-0142',page)&&redact('Call (512) 555-0142',page).includes('[phone]'),String(page));
+console.log('PASS imported text, capitals and the website editor privacy filter.');
+// Links, copies and page addresses.
+import {freshIds,pageSlug,toSlug,findAnchor} from '../lib/visual-builder/types';
+assert.equal(toSlug('  Our Services! '),'our-services');assert.equal(toSlug('Niños & Café'),'ninos-cafe');assert.equal(pageSlug('About',['','about','about-2']),'about-3');assert.equal(pageSlug('!!',['']),'');
+const pasted=freshIds({...section('Contact'),attributes:{...section('Contact').attributes,id:'contact'}});assert(!pasted.attributes?.id&&pasted.attributes?.['data-vb-anchor']==='contact');assert.equal(freshIds({...pasted,attributes:{...pasted.attributes,id:'ix1'}}).attributes?.['data-vb-anchor'],'contact');
+assert.equal(findAnchor([{id:'a','data-vb-section':'Contact'},{id:'b','data-vb-anchor':'contact'}],x=>x,'contact')?.id,'b');
+const linked=validateDocument(newDocument('Links'));const sec=(attributes:Record<string,string>)=>({tagName:'section',attributes,components:[]}),to=(href:string)=>({type:'link',tagName:'a',attributes:{href},content:href}),onPage=(id:string,slug:string,components:any[])=>({id,name:id,slug,visible:true,frames:[{component:{type:'wrapper',components}}]});
+linked.homePage='h';linked.project.pages=[onPage('h','',[sec({id:'about'}),sec({id:'i9','data-vb-section':'Contact'})]),onPage('s','care',[sec({id:'about-2','data-vb-anchor':'about'}),to('#about'),to('#contact'),to('/#about'),to('/care#about'),to('page:s'),to('/'),to('#none'),to('https://a.com/x#y')])];
+const hrefs=(preview:boolean)=>Array.from(renderDocument(validateDocument(linked),'s','x',preview).matchAll(/<a [^>]*href="([^"]+)"/g)).map(m=>m[1]);
+assert.deepEqual(hrefs(false),['#about-2','/site/visual/x#i9','/site/visual/x#about','#about-2','/site/visual/x/care','/site/visual/x','#none','https://a.com/x#y']);assert.equal(hrefs(true)[1],'#vb-page:h#i9');
+const live=renderDocument(validateDocument(linked),'h','x');assert(live.includes('f.dataset.sending')&&live.includes('overflow-x:clip'));
+console.log('PASS links between sections and pages, copied sections, page addresses, single form sends and sticky items.');
+import {fixLink,linkWorks} from '../lib/visual-builder/types';
+for(const [typed,want] of [['www.site.com','https://www.site.com'],['site.com/a?b=1','https://site.com/a?b=1'],['me@site.com','mailto:me@site.com'],['(512) 555-0142','tel:5125550142'],['tel:+1 (512) 555-0142','tel:+15125550142'],['https://a.com/x','https://a.com/x'],['/care#faq','/care#faq'],['#contact','#contact'],['contact','contact']])assert.equal(fixLink(typed),want);
+assert(linkWorks('tel:5125550142')&&linkWorks('#a')&&!linkWorks('contact')&&!linkWorks('javascript:alert(1)'));
+assert.deepEqual(cleanNode({tagName:'p',vbStyles:[{style:{color:'red',background:'expression(1)'},mediaText:'(max-width: 767px)'},{style:{color:'blue'},state:'hover',mediaText:'}bad{'}]}).vbStyles,[{style:{color:'red'},mediaText:'(max-width: 767px)'},{style:{color:'blue'},state:'hover'}]);
+console.log('PASS links completed as people type them, and copied phone and hover styles.');

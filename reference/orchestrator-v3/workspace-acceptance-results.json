@@ -1,0 +1,38 @@
+{
+  "checks": [
+    {
+      "check": "Agent click opens focused panel",
+      "result": true
+    },
+    {
+      "check": "Focus, explicit split, and preserved unsent draft",
+      "result": true
+    },
+    {
+      "check": "Menu slides horizontally and closed drawer is inert",
+      "result": {
+        "open": {
+          "x": 0,
+          "y": 0,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)"
+        },
+        "closed": {
+          "x": -279.984375,
+          "y": 0,
+          "inert": true
+        }
+      }
+    },
+    {
+      "check": "Real browser empty state; no fabricated activity",
+      "result": true
+    },
+    {
+      "failure": "Locator.wait_for: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator(\"[data-agent-window=\\\"webster\\\"]\").locator(\"iframe[title=\\\"Your saved website draft\\\"]\").content_frame.locator(\"body\") to be visible\n"
+    }
+  ],
+  "blockedWrites": [
+    "http://localhost:3000/api/events"
+  ],
+  "scope": "Real signed-in UI, read-only. No model/browser task executions. Resized layout, not physical-phone testing."
+}

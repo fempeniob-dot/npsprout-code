@@ -1,0 +1,12 @@
+{
+  "passed": false,
+  "checks": [
+    "Pause is confined to Webster while Maildred keeps running and both drafts remain intact",
+    "Takeover edits the SAME assigned document; quiet-period return re-inspects without replacing the human edit or moving the parent chat",
+    "Keep paused inhibits resumption for a full quiet interval"
+  ],
+  "pageErrors": [],
+  "unexpectedWrites": [],
+  "realModelCalls": 0,
+  "scope": "Actual in-app runtime/frames/composers with scripted model and intercepted persistence; synthetic input; phone viewport not physical device"
+}

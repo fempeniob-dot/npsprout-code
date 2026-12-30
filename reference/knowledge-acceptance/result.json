@@ -1,0 +1,15 @@
+{
+  "passed": [
+    "Text -> cloud original -> extraction -> review -> approval -> cited search",
+    "Reload preserves approved source through API fixture",
+    "Agent isolation and disable excludes retrieval",
+    "Actual browser file upload -> real private cloud -> parsed content -> review/approval",
+    "Desktop and 390px layout/dialog without horizontal overflow"
+  ],
+  "pageErrors": [],
+  "blockedUnrelatedWrites": [
+    "http://localhost:3000/api/events",
+    "http://localhost:3000/api/events"
+  ],
+  "scope": "Real UI/API/cloud text+file extraction; isolated database/auth; no member records; PDF/image model and public URL reader not exercised."
+}

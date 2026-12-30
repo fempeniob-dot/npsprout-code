@@ -141,6 +141,7 @@ export default function EmbeddedLiveFeed({ userId, agentId, onAgent, onClose, se
   const channel = useRef<BroadcastChannel | null>(null);
   const viewerIdentity = useRef('');
   const commandTimer = useRef<ReturnType<typeof setTimeout>>();
+  const commandId = useRef<string | null>(null);
   const reportedResearch = useRef('');
   useEffect(() => {
     if (!connection?.researchMessageId || connection.session.executionId !== session?.executionId || reportedResearch.current === connection.researchMessageId) return;
@@ -149,15 +150,15 @@ export default function EmbeddedLiveFeed({ userId, agentId, onAgent, onClose, se
   }, [connection?.researchMessageId, connection?.session.executionId, session?.executionId, team?.id, agentId]);
 
   useEffect(() => {
-    actionRef.current=null; packetAt.current=Date.now(); setTransport('connecting');
+    actionRef.current=null; commandId.current=null; packetAt.current=Date.now(); setTransport('connecting');
     currentFrame.current=null; setCursor(null); setConnection(null); setFrame(null); setNotice(''); setState('connecting'); setPending(null); setStopConfirm(false); signal({ type: 'reset' }); setActions([]); setCurrentAction(null);
     const executionId = session?.executionId;
     if (!executionId) return;
     let disposed = false, busy = false, authorizedUntil = 0;
     const viewerId = crypto.randomUUID(); viewerIdentity.current = viewerId;
     const abort = new AbortController();
-    const unwatch = () => { channel.current?.postMessage({ type: 'unwatch', viewerId }); currentFrame.current=null; signal({type:'reset'}); setFrame(null); setFrames([]); setShown(null); };
-    const watch = () => channel.current?.postMessage({ type: 'watch', viewerId, width: Math.round(region.current?.clientWidth || 800) });
+    const unwatch = () => { channel.current?.postMessage({ type: 'unwatch', viewerId, executionId, agentId: copilotId }); currentFrame.current=null; signal({type:'reset'}); setFrame(null); setFrames([]); setShown(null); };
+    const watch = () => channel.current?.postMessage({ type: 'watch', viewerId, executionId, agentId: copilotId, width: Math.round(region.current?.clientWidth || 800) });
     async function refresh() {
       if (busy || disposed) return;
       if (document.hidden) { unwatch(); return; }
@@ -196,7 +197,7 @@ export default function EmbeddedLiveFeed({ userId, agentId, onAgent, onClose, se
               if (packet.state === 'ended') setTransport('disconnected');
               if (packet.state !== 'capturing' && packet.state !== 'capture_failed' && packet.state !== 'history_unavailable') setState(packet.state);
             }
-            if (packet.type === 'ack') { clearTimeout(commandTimer.current); setPending(null); if (!packet.ok) setNotice('The session did not accept that control. No retry was sent.'); }
+            if (packet.type === 'ack' && packet.requestId === commandId.current) { commandId.current=null; clearTimeout(commandTimer.current); setPending(null); if (!packet.ok) setNotice('The session did not accept that control. No retry was sent.'); }
           };
         }
         watch();
@@ -207,7 +208,7 @@ export default function EmbeddedLiveFeed({ userId, agentId, onAgent, onClose, se
     }
     void refresh(); const timer = setInterval(refresh, 3500);
     document.addEventListener('visibilitychange', refresh);
-    return () => { disposed = true; abort.abort(); clearInterval(timer); clearTimeout(commandTimer.current); document.removeEventListener('visibilitychange', refresh); channel.current?.postMessage({ type: 'unwatch', viewerId }); channel.current?.close(); channel.current = null; };
+    return () => { disposed = true; abort.abort(); clearInterval(timer); clearTimeout(commandTimer.current); document.removeEventListener('visibilitychange', refresh); channel.current?.postMessage({ type: 'unwatch', viewerId, executionId, agentId: copilotId }); channel.current?.close(); channel.current = null; };
   }, [session?.executionId, copilotId, userId]);
   // Masked SSE capture stream; periodic polling stays as fallback.
   useSnapshotUpdates(
@@ -244,12 +245,14 @@ export default function EmbeddedLiveFeed({ userId, agentId, onAgent, onClose, se
     setPending(command); setNotice('');
     try {
       const d: FeedConnection = await postJson('/api/agent/live-feed', { executionId: session.executionId, agentId: copilotId, viewerPage: location.pathname });
-      if(d.userId!==userId)throw new Error('Unavailable');
+      if(selectedExecution.current!==session.executionId)return;
+      if(d.userId!==userId||d.session.executionId!==session.executionId||d.session.agentId!==copilotId)throw new Error('Unavailable');
       if(d.session.adapter==='headless'){await postJson('/api/agent/browser',{action:command,executionId:session.executionId,agentId:copilotId,viewerPage:location.pathname});setPending(null);window.dispatchEvent(new CustomEvent('np:browser-activity'));if(command==='stop')window.dispatchEvent(new CustomEvent('np:team-conversation-updated',{detail:{agentId:team?.id||agentId}}));return;}
       if(!d.channel||!channel.current)throw new Error('Unavailable');
-      channel.current.postMessage({ type: 'command', command, requestId: crypto.randomUUID() });
-      commandTimer.current = setTimeout(() => { setPending(null); setNotice('No acknowledgement from the execution tab. It may be asleep or closed; the command was not retried.'); }, 8000);
-    } catch { setPending(null); setNotice('This session cannot accept controls right now.'); }
+      commandId.current = crypto.randomUUID();
+      channel.current.postMessage({ type: 'command', command, requestId: commandId.current, executionId: session.executionId, agentId: copilotId });
+      commandTimer.current = setTimeout(() => { commandId.current=null; setPending(null); setNotice('No acknowledgement from the execution tab. It may be asleep or closed; the command was not retried.'); }, 8000);
+    } catch { if(selectedExecution.current===session.executionId) { commandId.current=null; setPending(null); setNotice('This session cannot accept controls right now.'); } }
   }
   async function approve(action:'approve'|'reject'){
     if(!session||!connection?.approval||pending)return;
@@ -260,7 +263,7 @@ export default function EmbeddedLiveFeed({ userId, agentId, onAgent, onClose, se
   }
   async function refreshScreenshot() {
     if(!session)return;
-    if(session.adapter!=='headless') { channel.current?.postMessage({type:'snapshot_request',viewerId:viewerIdentity.current}); setNotice('Screenshot requested from the agent work area.'); return; }
+    if(session.adapter!=='headless') { channel.current?.postMessage({type:'snapshot_request',viewerId:viewerIdentity.current,executionId:session.executionId,agentId:copilotId}); setNotice('Screenshot requested from the agent work area.'); return; }
     signal({type:'stage',stage:'capture_queued'});
     try { const f=await postJson('/api/agent/browser',{action:'frame',refresh:true,executionId:session.executionId,agentId:copilotId,viewerPage:location.pathname}); if(f.image){if(!acceptFrame(f))signal({type:'stage',stage:'available'});setNotice('');} else signal({type:'stage',stage:'capture_failed',message:'No new screenshot was returned.'}); }
     catch {signal({type:'stage',stage:'capture_failed'});setNotice('Screenshot could not refresh. No browser action was repeated.');}

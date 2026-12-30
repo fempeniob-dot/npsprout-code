@@ -204,7 +204,7 @@ export function InterfaceControlProvider({
         takingControl: false,
         autoResumeTakeover: runtime.autoResumeTakeover,
         control: a.by === 'member_control' ? 'user_control' : 'paused',
-        line: a.by === 'member_control' ? 'Yielded — you are in control' : 'Paused by you',
+        line: a.reason || (a.by === 'member_control' ? 'Yielded — you are in control' : 'Paused by you'),
       });
     }
     if (a.type === 'resumed') {

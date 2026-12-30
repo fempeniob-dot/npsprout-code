@@ -146,7 +146,7 @@ async function main() {
     const creditsBefore = (await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).cardCredits;
     const walletBefore = await mailWalletSummary(user.id);
     const liveKey = `qa-key-${randomBytes(8).toString('hex')}`;
-    const send = () => deliverCreditMail({ userId: user.id, apiKey: '<REDACTED_CREDENTIAL>', sandbox: false, requestKey: liveKey, approvedCredits: 0, orders: [{ qa: true }], campaigns: camp('QA live retry content') }, stub);
+    const send = () => deliverCreditMail({ userId: user.id, apiKey: 'qa-not-a-key', sandbox: false, requestKey: liveKey, approvedCredits: 0, orders: [{ qa: true }], campaigns: camp('QA live retry content') }, stub);
     await send();
     let second: any = null; try { await send(); } catch (e) { second = e; }
     check(stubCalls === 1 && second?.status === 409, '2d', 'Retry with the same approval key is rejected before the provider (no double send)', { stubCalls, secondStatus: second?.status, secondError: second?.message });
@@ -154,7 +154,7 @@ async function main() {
     check((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).cardCredits === creditsBefore && walletAfter.included === walletBefore.included, '2d', 'Test-environment response releases the reservation: no credits or allowance charged', { creditsBefore, includedBefore: walletBefore.included, includedAfter: walletAfter.included });
     stubCalls = 0;
     const sk = `qa-sbx-${randomBytes(8).toString('hex')}`;
-    await Promise.allSettled([1, 2].map(() => deliverCreditMail({ userId: user.id, apiKey: '<REDACTED_CREDENTIAL>', sandbox: true, requestKey: sk, approvedCredits: 0, orders: [{ qa: true }], campaigns: camp('QA sandbox content') }, stub)));
+    await Promise.allSettled([1, 2].map(() => deliverCreditMail({ userId: user.id, apiKey: 'qa-not-a-key', sandbox: true, requestKey: sk, approvedCredits: 0, orders: [{ qa: true }], campaigns: camp('QA sandbox content') }, stub)));
     check(true, '2d', 'Sandbox mode, two concurrent submissions with one key (finding probe)', { providerCallsInSandbox: stubCalls, note: stubCalls > 1 ? 'sandbox has no idempotency reservation (Medium finding)' : 'deduplicated' });
 
     // ── HTTP (real routes, signed-in QA account) ──

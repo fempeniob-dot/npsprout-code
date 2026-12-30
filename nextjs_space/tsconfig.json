@@ -154,7 +154,11 @@
     ".next/cfe259539/types/**/*.ts",
     ".next/cfe259539/dev/types/**/*.ts",
     ".next/530c2f0bc/types/**/*.ts",
-    ".next/530c2f0bc/dev/types/**/*.ts"
+    ".next/530c2f0bc/dev/types/**/*.ts",
+    ".next/1721a88c07/types/**/*.ts",
+    ".next/1721a88c07/dev/types/**/*.ts",
+    ".next/15e6c0475c/types/**/*.ts",
+    ".next/15e6c0475c/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

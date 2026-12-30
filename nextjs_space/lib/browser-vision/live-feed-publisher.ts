@@ -84,7 +84,7 @@ export function publishLiveFeed(args: { context: BrowserContext; agentId: string
   };
   const commands = new Set<string>();
   channel.onmessage = async ({ data: d }: MessageEvent<FeedPacket>) => {
-    if (!d || disposed) return;
+    if (!d || disposed || d.executionId !== args.context.executionId || d.agentId !== args.agentId) return;
     if (d.type === 'watch' && typeof d.viewerId === 'string' && Number.isFinite(d.width)) {
       for (const [id,v] of viewers) if(Date.now()-v.seen>10000)viewers.delete(id);
       const viewer = viewers.get(d.viewerId) || {seen:0,revision:0}; viewer.seen=Date.now(); viewers.set(d.viewerId,viewer);

@@ -69,9 +69,9 @@ async function main() {
       role: 'admin', plan: 'pro', onboardingStage: 'completed', supportAgent: true,
     };
     const account = await prisma.user.upsert({
-      where: { email: '<REDACTED_CREDENTIAL>' },
+      where: { email: 'security@npcollaborator.com' },
       update: access,
-      create: { email: '<REDACTED_CREDENTIAL>', name: 'Security Admin', signupSource: 'admin', ...access },
+      create: { email: 'security@npcollaborator.com', name: 'Security Admin', signupSource: 'admin', ...access },
       select: { email: true, role: true, plan: true, onboardingStage: true, supportAgent: true },
     });
     console.log('Requested administrator provisioned:', JSON.stringify(account));
@@ -82,10 +82,10 @@ async function main() {
   // Seed test user
   const hashedPassword = await bcrypt.hash('johndoe123', 12);
   await prisma.user.upsert({
-    where: { email: 'removed@example.invalid' },
+    where: { email: 'john@doe.com' },
     update: { role: 'admin' },
     create: {
-      email: 'removed@example.invalid',
+      email: 'john@doe.com',
       name: 'Dr. John Doe',
       firstName: 'John',
       lastName: 'Doe',
@@ -595,11 +595,11 @@ async function main() {
 
   // ── Admin accounts ──────────────────────────────────────────────────
   await prisma.user.upsert({
-    where: { email: '<REDACTED_CREDENTIAL>' },
+    where: { email: 'security@npcollaborator.com' },
     update: { role: 'admin' },
-    create: { email: '<REDACTED_CREDENTIAL>', name: 'Security Admin', role: 'admin', plan: 'free' },
+    create: { email: 'security@npcollaborator.com', name: 'Security Admin', role: 'admin', plan: 'free' },
   });
-  console.log('  Ensured admin: <REDACTED_CREDENTIAL>');
+  console.log('  Ensured admin: security@npcollaborator.com');
 
   console.log('Seeding complete!');
 }

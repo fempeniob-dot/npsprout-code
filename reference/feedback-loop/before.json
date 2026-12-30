@@ -1,0 +1,34 @@
+{
+  "mode": "before",
+  "result": {
+    "success": false,
+    "summary": "The action ran, but its intended result was not verified.",
+    "steps": [
+      {
+        "tool": "click_element_by_index",
+        "input": "",
+        "output": "",
+        "ok": true
+      },
+      {
+        "tool": "done",
+        "input": "",
+        "output": "",
+        "ok": true
+      }
+    ],
+    "stopped": false
+  },
+  "calls": 2,
+  "actions": [
+    "click_element_by_index",
+    "done"
+  ],
+  "events": [
+    "identified",
+    "clicking",
+    "errored"
+  ],
+  "saves": 1,
+  "unexpectedWrites": []
+}

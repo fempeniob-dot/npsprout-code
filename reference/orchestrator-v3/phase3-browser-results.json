@@ -1,0 +1,34 @@
+{
+  "checks": [
+    {
+      "agent": "sage",
+      "parentUnchanged": true,
+      "topNavigationBlocked": true,
+      "forgedParentAndSiblingMessagesIgnored": true,
+      "stopped": true
+    },
+    {
+      "agent": "webster",
+      "parentUnchanged": true,
+      "topNavigationBlocked": true,
+      "forgedParentAndSiblingMessagesIgnored": true,
+      "stopped": true
+    },
+    {
+      "agent": "maildred",
+      "parentUnchanged": true,
+      "topNavigationBlocked": true,
+      "forgedParentAndSiblingMessagesIgnored": true,
+      "stopped": true
+    },
+    {
+      "agent": "revi",
+      "parentUnchanged": true,
+      "topNavigationBlocked": true,
+      "forgedParentAndSiblingMessagesIgnored": true,
+      "stopped": true
+    }
+  ],
+  "unexpectedWrites": [],
+  "realModelCalls": 0
+}

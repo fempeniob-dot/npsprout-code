@@ -1,0 +1,8 @@
+[
+  "Six mouse double-click trials huddle without opening any panel (including Ava and Desi)",
+  "Single click shows pending indicator, then opens Webster exactly once",
+  "Panel-header double-click huddles without changing open panels",
+  "Two browser-emulated touch double-taps huddle with no extra panel",
+  "All six agents fit inside expanded frosted dock without scrolling",
+  "Scrolling enabled only when shortened viewport cannot fit the team"
+]

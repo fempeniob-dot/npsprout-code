@@ -1,0 +1,30 @@
+[
+  {
+    "agent": "sage",
+    "double_click_huddles": true
+  },
+  {
+    "agent": "webster",
+    "double_click_huddles": true
+  },
+  {
+    "agent": "maildred",
+    "double_click_huddles": true
+  },
+  {
+    "agent": "revi",
+    "double_click_huddles": true
+  },
+  {
+    "agent": "desi",
+    "double_click_huddles": true
+  },
+  {
+    "agent": "ava",
+    "double_click_huddles": true
+  },
+  {
+    "header_huddle_preserves_panels_and_draft": true,
+    "ava_has_no_composer": true
+  }
+]

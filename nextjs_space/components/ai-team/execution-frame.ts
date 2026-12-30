@@ -34,7 +34,7 @@ export function attachExecutionFrame(navigate: (path: string) => void) {
     if (type !== 'start' || started || typeof data?.task !== 'string' || typeof data?.agentId !== 'string') return;
     started = true;
     const task = data as FrameTask;
-    handle = runBrowserTask({ ...task,
+    handle = runBrowserTask({ ...task, spotlight: false,
       navigate: async (path, signal) => {
         signal.throwIfAborted(); navigate(executionFramePath(path, id));
         const deadline = Date.now() + 15000;

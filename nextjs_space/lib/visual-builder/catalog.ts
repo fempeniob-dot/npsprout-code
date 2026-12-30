@@ -1,7 +1,7 @@
 import { DEFAULT_TOKENS, type Node, type WebsiteDocument } from './types';
 export const text = (content:string, tag='p', style:Record<string,string>={}):Node => ({type:'text',tagName:tag,content,style});
 export const box = (components:Node[]=[], style:Record<string,string>={}):Node => ({tagName:'div',components,style});
-export const button = (label='Get in touch', href='#contact'):Node => ({type:'link',tagName:'a',content:label,attributes:{href},style:{display:'inline-flex','align-items':'center',gap:'8px',background:'var(--primary)',color:'#ffffff',padding:'var(--button-padding)','border-radius':'var(--button-radius)','text-decoration':'none','font-weight':'600'}});
+export const button = (label='Get in touch', href='#contact'):Node => ({type:'link',tagName:'a',content:label,attributes:{href},style:{display:'inline-flex','align-items':'center',gap:'8px',background:'var(--primary)',color:'var(--on-primary, #ffffff)',padding:'var(--button-padding)','border-radius':'var(--button-radius)','text-decoration':'none','font-weight':'600'}});
 export const image = ():Node => ({type:'image',attributes:{alt:'Choose an image from your media library'},style:{width:'100%',height:'320px','object-fit':'cover','border-radius':'var(--radius)',background:'var(--surface)'}});
 const columns=(nodes:Node[], count=3)=>box(nodes,{display:'grid','grid-template-columns':`repeat(auto-fit, minmax(min(100%, ${count===2?'340':'220'}px), 1fr))`,gap:'24px'});
 const card=(title:string,body:string)=>box([text(title,'h3'),text(body)],{padding:'28px',background:'var(--surface)','border-radius':'var(--radius)'});

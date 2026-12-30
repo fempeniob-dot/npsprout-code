@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "checks": [
+    "Saved data-only result starts compact inside chat without a browser, screenshot or website preview",
+    "Repeated Show/Hide and result links preserve panel geometry and drafts with no repeated data calls or browser allocation",
+    "Actual composer/engine turn shows enrichment as prepared for approval, never completed or automatically approved",
+    "Three cache-free reloads restore both discovery records/links and pending enrichment without repeating operations",
+    "Phone-sized chat keeps its composer usable; no page errors, unexpected writes or browser/model requests"
+  ],
+  "pageErrors": [],
+  "unexpectedWrites": [],
+  "browserOrModelRequests": [],
+  "scope": "Real app chat with memory-only actual planner/engine/conversation routes; synthetic tool outputs, no provider calls; phone viewport not physical device"
+}

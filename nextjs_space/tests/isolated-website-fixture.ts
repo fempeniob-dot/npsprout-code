@@ -7,6 +7,8 @@ const SITE='cmu94c3im0027q88nfb7oi0po';
 let actor:string|null='fixture-owner';
 let site:any, versions:any[], saves:any[], approval:any;
 const ledger:any[]=[];
+// Simulate the existing transaction/row-lock serialization; no hosted DB is used.
+let transactionTail=Promise.resolve();
 function reset(){site={id:SITE,userId:'fixture-owner',draft:structuredClone(fixture),revision:1,published:null,publishedRevision:null,publishedVersionId:null,snapshotMinutes:5,snapshotStructure:false,snapshotAI:false};versions=[];saves=[];}
 reset();
 const db:any={
@@ -25,7 +27,7 @@ const db:any={
   create:async({data}:any)=>{const v={...structuredClone(data),id:'version-'+(versions.length+1),createdAt:new Date()};versions.push(v);return structuredClone(v);},
  },
  $queryRaw:async()=>[],
- $transaction:async(fn:any)=>{const before=structuredClone({site,versions,saves});try{return await fn(db);}catch(e){({site,versions,saves}=before);throw e;}},
+ $transaction:(fn:any)=>{const next=transactionTail.then(async()=>{const before=structuredClone({site,versions,saves});try{return await fn(db);}catch(e){({site,versions,saves}=before);throw e;}});transactionTail=next.then(()=>{},()=>{});return next;},
 };
 const loader=Module as any,original=loader._load;
 loader._load=function(id:string,...args:any[]){
@@ -107,6 +109,15 @@ async function checks(){
  console.log('PASS real agent read/edit guards and publish approval route: cancel, owner/auth, single-use, stale revision, legacy approval rejection, shared ledger.');
  console.log('PASS actual builder handlers: auth/owner/origin/invalid input denied; exact saved preview; conflict + deduplication; explicit revision-bound publishing; public reader uses publication across hosts; subsequent drafts remain private. Memory persistence only.');
  reset();
+ const competing=await Promise.all(['Webster concurrent edit','Maildred concurrent edit'].map(name=>call('POST',{action:'save',revision:1,document:{...fixture,name}})));
+ assert.deepEqual(competing.map(r=>r.status).sort(),[200,409]);assert.equal(site.revision,2);assert.equal(saves.length,1);
+ const winner=structuredClone(site.draft), loser={...fixture,name:site.draft.name==='Webster concurrent edit'?'Maildred concurrent edit':'Webster concurrent edit'};
+ assert.equal((await call('POST',{action:'recovery',document:loser,requestId:'conflict-recovery'})).status,200);
+ assert.deepEqual(site.draft,winner);assert(versions.some(v=>v.document.name===loser.name));
+ assert.equal((await call('POST',{action:'save',revision:2,document:{...winner,description:'Reassessed remaining change'}})).status,200);
+ assert.equal(site.draft.name,winner.name);assert.equal(site.revision,3);
+ console.log('PASS concurrent actual save handlers under simulated transaction serialization: one commit, one 409, loser preserved, fresh-revision edit retains winner. Not live row-lock acceptance.');
+ reset();
 }
 async function main(){
  await checks();
@@ -115,7 +126,7 @@ async function main(){
   try{
    if(req.url?.startsWith('/preview?')){const response=await preview(req.url.split('?')[1]);res.statusCode=response.status;res.setHeader('Content-Type',response.headers.get('Content-Type')||'application/json');res.end(await response.text());return;}
    if(req.url==='/public'){const response=await publishedResponse();res.statusCode=response.status;res.setHeader('Content-Type','text/html');res.end(await response.text());return;}
-   if(req.url==='/state'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({site,saves}));return;}
+   if(req.url==='/state'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({site,saves,versions}));return;}
    if(req.url==='/reset'&&req.method==='POST'){reset();res.end('{}');return;}
    if(req.url!=='/visual'){res.statusCode=404;res.end();return;}
    let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>8100000)throw new Error('Fixture request too large');}

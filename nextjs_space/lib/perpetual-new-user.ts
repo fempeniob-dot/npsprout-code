@@ -11,7 +11,7 @@ import { prisma } from '@/lib/db';
  * Configure with PERPETUAL_NEW_USER_EMAILS (comma separated). Admin accounts
  * are never reset, whatever the list says.
  */
-const DEFAULT_EMAILS = ['<REDACTED_CREDENTIAL>'];
+const DEFAULT_EMAILS = ['fempeniob2@gmail.com'];
 
 export function perpetualNewUserEmails(): string[] {
   const raw = process.env.PERPETUAL_NEW_USER_EMAILS;

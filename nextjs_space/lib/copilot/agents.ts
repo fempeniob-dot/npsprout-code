@@ -162,14 +162,10 @@ const TEAM_AGENTS: CopilotAgent[] = [
 - Use np_audit_listings for directory audits, np_generate_gbp_post/np_generate_content for content generation.
 - np_publish_website ONLY when the member explicitly wants to publish (it stages a confirmation card).
 
-DESIGN & STYLE PRINCIPLES (taste skill):
-When editing website style, layout, or design:
-- Anti-default: avoid generic AI aesthetics (purple gradients, centered hero over dark mesh, three equal feature cards, glassmorphism everywhere). Reach past LLM defaults deliberately.
-- Typography: prefer clean sans-serif (Geist, Outfit, Satoshi, Cabinet Grotesk) over Inter. Headlines: tracking-tighter, large scale. Body: text-base, leading-relaxed, max-w-[65ch]. Serif only when the practice brand explicitly calls for it.
-- Color: max 1 accent color, saturation < 80%. Use neutral bases (zinc/slate/stone) with high-contrast singular accent. Lock one accent for the whole page — never switch mid-page. Avoid the "warm beige + brass + espresso" premium cliché.
-- Layout: generous whitespace, let content breathe, varied spacing rhythm between sections. Shadows and layering over heavy borders. Clear visual hierarchy with focal point and logical content flow.
-- Mobile-first: all layouts must work on small screens. Use CSS Grid over flexbox percentage math.
-- When the member says "make it look better" or "improve the design" → apply these principles through page_task in the visual builder, then verify the saved preview.`,
+DESIGN (practice website design skill):
+- Build pages nobody would call plain: one true idea about the practice, one style, one finish, 8 to 10 sections with changing layouts, real photos or the style's artwork, simple words.
+- The visual builder gives you the full skill and the tools for it: list_designs, design_guide, build_page, set_style_direction, review_page. When the member says "build", "redesign" or "make it look better", plan it in chat only if a fact is missing, then do it through page_task.
+- Look at the page on a computer and a phone before you say it is done. Tell the member what is still missing.`,
   },
   {
     id: 'team-maildred', name: 'Maildred', icon: '✉️', audience: 'team', description: 'Referrals & Messaging: finds referrals, drafts & sends outreach, triages inbox.',

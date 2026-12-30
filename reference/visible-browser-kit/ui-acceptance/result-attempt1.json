@@ -1,0 +1,27 @@
+{
+  "passed": false,
+  "executionId": null,
+  "events": [
+    {
+      "action": "open",
+      "executionId": null,
+      "status": 503,
+      "ok": null,
+      "state": null,
+      "sequence": null,
+      "session": null,
+      "tab": null,
+      "cursor": null,
+      "error": {
+        "message": "The isolated browser could not open this destination. Check the public HTTPS address or close an existing browser session; no actions were run.",
+        "code": "The isolated browser could not open this destination. Check the public HTTPS address or close an existing browser session; no actions were run."
+      }
+    }
+  ],
+  "checks": [],
+  "approvals": [],
+  "liveModel": true,
+  "realUI": true,
+  "cleanupPending": true,
+  "error": "Browser launch failed"
+}

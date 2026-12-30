@@ -51530,7 +51530,7 @@ CURRENT SCREEN PLAYBOOK (${playbook.label}): ${playbook.instructions}` : "";
         agent = new PageAgentCore2({
           baseURL: "/api/agent/llm",
           model: args.model || "default",
-          apiKey: "<REDACTED_CREDENTIAL>",
+          apiKey: "session",
           pageController: controller,
           maxSteps: args.maxSteps ?? 35,
           stepDelay: 0.35,

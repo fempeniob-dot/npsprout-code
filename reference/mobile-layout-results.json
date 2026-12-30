@@ -1,0 +1,69 @@
+[
+  {
+    "check": "Switch, close, reopen and draft preservation",
+    "result": true
+  },
+  {
+    "check": "CSS viewport 320x740: composer fits, one chat, 44px send",
+    "result": {
+      "w": 319,
+      "h": 739.5
+    }
+  },
+  {
+    "check": "CSS viewport 390x844: composer fits, one chat, 44px send",
+    "result": {
+      "w": 390,
+      "h": 844.5
+    }
+  },
+  {
+    "check": "CSS viewport 430x932: composer fits, one chat, 44px send",
+    "result": {
+      "w": 430,
+      "h": 931.5
+    }
+  },
+  {
+    "check": "CSS viewport 740x390: composer fits, one chat, 44px send",
+    "result": {
+      "w": 739,
+      "h": 390
+    }
+  },
+  {
+    "check": "CSS viewport 390x460: composer fits, one chat, 44px send",
+    "result": {
+      "w": 390,
+      "h": 460.5
+    }
+  },
+  {
+    "check": "Chat options disclosure retains approval control",
+    "result": true
+  },
+  {
+    "check": "Navigation opens and closes with explicit buttons",
+    "result": true
+  },
+  {
+    "check": "Sharing appends to draft, selects recipient, never sends",
+    "result": true
+  },
+  {
+    "check": "Ava Standby has no composer",
+    "result": true
+  },
+  {
+    "check": "Desi remains unavailable",
+    "result": true
+  },
+  {
+    "check": "Keyboard navigation Escape",
+    "result": true
+  },
+  {
+    "check": "No uncaught page errors",
+    "result": true
+  }
+]

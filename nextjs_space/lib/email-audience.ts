@@ -12,7 +12,7 @@ export const MEMBER_ROLE = 'user';
 export const NON_MEMBER_ROLES = ['admin', 'fulfillment', 'fulfillment_disabled'] as const;
 
 /** Built-in accounts that exist for testing only. */
-export const INTERNAL_TEST_EMAILS = ['removed@example.invalid'] as const;
+export const INTERNAL_TEST_EMAILS = ['john@doe.com'] as const;
 
 /** Domains that can never receive mail (seed data, local/test accounts). */
 export const PLACEHOLDER_DOMAIN_SUFFIXES = ['.local', '.test', '.invalid', '.example', 'example.com', 'example.org', 'example.net'] as const;
