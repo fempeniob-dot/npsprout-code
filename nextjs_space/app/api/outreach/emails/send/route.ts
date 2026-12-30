@@ -132,15 +132,23 @@ export async function POST(req: NextRequest) {
           sent.push({ contactId: c.id, emailId: outcome.emailId, status: outcome.status, sandboxTarget: outcome.sandboxTarget });
           const second = steps[1];
           const nextAt = second ? nextSendWindow(new Date(now.getTime() + second.dayOffset * 86_400_000), timeZoneForZip(c.zipCode), user.outreachPreference?.sendWindowStart ?? 8, user.outreachPreference?.sendWindowEnd ?? 17) : null;
-          await prisma.followUpSequenceRun.update({ where: { id: run.id }, data: { currentStep: 1, lastSentAt: new Date(), lastEmailId: outcome.emailId, nextSendAt: nextAt, status: second ? 'active' : 'completed', completedAt: second ? null : new Date() } });
-          await prisma.referralContact.update({ where: { id: c.id }, data: { currentStepIndex: 1, nextFollowUpAt: nextAt } });
-          enrolled.push({ contactId: c.id, runId: run.id, nextSendAt: nextAt?.toISOString() ?? null });
+          const progress = { currentStep: 1, lastSentAt: new Date(), lastEmailId: outcome.emailId };
+          // The member can press Stop or Pause in another tab while the first email goes out. Their choice stays.
+          const moved = await prisma.followUpSequenceRun.updateMany({ where: { id: run.id, status: 'active' }, data: { ...progress, nextSendAt: nextAt, status: second ? 'active' : 'completed', completedAt: second ? null : new Date() } });
+          const paused = moved.count ? { count: 0 } : await prisma.followUpSequenceRun.updateMany({ where: { id: run.id, status: 'paused' }, data: { ...progress, nextSendAt: nextAt } });
+          if (moved.count || paused.count) {
+            await prisma.referralContact.update({ where: { id: c.id }, data: { currentStepIndex: 1, nextFollowUpAt: nextAt } });
+            enrolled.push({ contactId: c.id, runId: run.id, nextSendAt: nextAt?.toISOString() ?? null });
+          } else await prisma.followUpSequenceRun.updateMany({ where: { id: run.id }, data: progress });
         } else if (outcome.kind === 'skipped' && outcome.reason === 'daily_cap') {
           // Keep the run; the runner sends step 0 tomorrow.
           const tomorrow = nextSendWindow(new Date(now.getTime() + 86_400_000), timeZoneForZip(c.zipCode));
           await prisma.followUpSequenceRun.update({ where: { id: run.id }, data: { nextSendAt: tomorrow } });
           skipped.push({ contactId: c.id, reason: 'daily_cap', label: 'Daily limit reached — the introduction will go out tomorrow morning.' });
           enrolled.push({ contactId: c.id, runId: run.id, nextSendAt: tomorrow.toISOString() });
+        } else if (outcome.kind === 'skipped' && outcome.reason === 'stopped') {
+          // Stopped or paused before the first email left. The run already says so; do not overwrite it.
+          skipped.push({ contactId: c.id, reason: 'stopped', label: SKIP_LABELS.stopped });
         } else if (outcome.kind === 'skipped') {
           await prisma.followUpSequenceRun.update({ where: { id: run.id }, data: { status: 'stopped', stoppedReason: outcome.reason, nextSendAt: null } });
           await prisma.referralContact.update({ where: { id: c.id }, data: { enrolledSequenceId: null, nextFollowUpAt: null } });

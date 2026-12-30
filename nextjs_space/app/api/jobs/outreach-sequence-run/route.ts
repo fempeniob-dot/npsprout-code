@@ -5,7 +5,11 @@
  * compliance rules as the composer via deliverToContact.
  *
  * Auth: x-jobs-secret (lib/jobs/auth). `?dryRun=1` reports what would happen.
- * No scheduler calls this yet — it must be wired after deploy.
+ * Whether the production scheduler calls this cannot be confirmed from the code.
+ *
+ * The list of due work is read once, so a member can press Stop, Pause or Cancel while it is being
+ * worked through. deliverToContact checks again right before each send, and no write here may turn a
+ * stopped or paused sequence back on.
  */
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -21,6 +25,8 @@ import { autoAssignOpenRequests } from '@/lib/listings/auto-assign';
 
 const CONTACT_SELECT = { id: true, name: true, email: true, practiceName: true, practiceType: true, specialty: true, city: true, zipCode: true, stage: true, isSample: true, repliedAt: true, phone: true, website: true, address: true, state: true } as const;
 const LIVE_STAGES = ['to_contact', 'contacted'];
+
+const LIVE = ['active', 'paused'];
 
 type Report = { kind: string; id: string; contactId: string; result: string; detail?: string };
 
@@ -76,10 +82,12 @@ async function run(req: Request) {
     else if (outcome.kind === 'skipped') {
       if (outcome.reason === 'daily_cap') {
         const next = nextSendWindow(new Date(now.getTime() + 86_400_000), timeZoneForZip(contact.zipCode), s.user.outreachPreference?.sendWindowStart ?? 8, s.user.outreachPreference?.sendWindowEnd ?? 17);
-        await prisma.outreachEmail.update({ where: { id: row.id }, data: { scheduledFor: next } });
+        await prisma.outreachEmail.updateMany({ where: { id: row.id, status: 'scheduled' }, data: { scheduledFor: next } });
         report.push({ kind: 'scheduled', id: row.id, contactId: contact.id, result: 'deferred', detail: next.toISOString() });
+      } else if (outcome.reason === 'stopped') {
+        report.push({ kind: 'scheduled', id: row.id, contactId: contact.id, result: 'not_sent', detail: SKIP_LABELS.stopped });
       } else {
-        await prisma.outreachEmail.update({ where: { id: row.id }, data: { status: 'skipped', skipReason: outcome.reason } });
+        await prisma.outreachEmail.updateMany({ where: { id: row.id, status: 'scheduled' }, data: { status: 'skipped', skipReason: outcome.reason } });
         report.push({ kind: 'scheduled', id: row.id, contactId: contact.id, result: 'skipped', detail: outcome.detail || SKIP_LABELS[outcome.reason] });
       }
     } else report.push({ kind: 'scheduled', id: row.id, contactId: contact.id, result: 'failed', detail: outcome.error });
@@ -114,7 +122,7 @@ async function run(req: Request) {
     }
     const step = steps[r.currentStep];
     if (!step) {
-      if (!dryRun) await prisma.followUpSequenceRun.update({ where: { id: r.id }, data: { status: 'completed', completedAt: now, nextSendAt: null } });
+      if (!dryRun) await prisma.followUpSequenceRun.updateMany({ where: { id: r.id, status: 'active' }, data: { status: 'completed', completedAt: now, nextSendAt: null } });
       report.push({ kind: 'sequence', id: r.id, contactId: contact.id, result: 'completed' });
       continue;
     }
@@ -131,19 +139,34 @@ async function run(req: Request) {
     const nextStep = steps[r.currentStep + 1];
     const nextAt = nextStep ? nextSendWindow(new Date(r.createdAt.getTime() + nextStep.dayOffset * 86_400_000), tz, pref?.sendWindowStart ?? 8, pref?.sendWindowEnd ?? 17) : null;
     const advance = async (extra: Record<string, unknown>) => {
-      await prisma.followUpSequenceRun.update({
-        where: { id: r.id },
-        data: {
-          currentStep: r.currentStep + 1,
-          nextSendAt: nextStep ? (nextAt && nextAt > now ? nextAt : nextSendWindow(now, tz, pref?.sendWindowStart ?? 8, pref?.sendWindowEnd ?? 17)) : null,
-          status: nextStep ? 'active' : 'completed',
-          completedAt: nextStep ? null : now,
-          stepHistory: [...history, { stepIndex: r.currentStep, at: now.toISOString(), ...extra }] as unknown as object[],
-          ...(extra.emailId ? { lastSentAt: now, lastEmailId: String(extra.emailId) } : {}),
-        },
+      const progress = {
+        currentStep: r.currentStep + 1,
+        stepHistory: [...history, { stepIndex: r.currentStep, at: now.toISOString(), ...extra }] as unknown as object[],
+        ...(extra.emailId ? { lastSentAt: now, lastEmailId: String(extra.emailId) } : {}),
+      };
+      const nextSendAt = nextStep ? (nextAt && nextAt > now ? nextAt : nextSendWindow(now, tz, pref?.sendWindowStart ?? 8, pref?.sendWindowEnd ?? 17)) : null;
+      const moved = await prisma.followUpSequenceRun.updateMany({
+        where: { id: r.id, status: 'active' },
+        data: { ...progress, nextSendAt, status: nextStep ? 'active' : 'completed', completedAt: nextStep ? null : now },
       });
+      if (!moved.count) {
+        // Stopped or paused while this step was going out: record the step, and leave the member's choice alone.
+        const paused = await prisma.followUpSequenceRun.updateMany({ where: { id: r.id, status: 'paused' }, data: { ...progress, nextSendAt } });
+        if (!paused.count) {
+          await prisma.followUpSequenceRun.updateMany({ where: { id: r.id, status: { notIn: LIVE } }, data: progress });
+          return;
+        }
+      }
       await prisma.referralContact.update({ where: { id: contact.id }, data: { currentStepIndex: r.currentStep + 1, nextFollowUpAt: nextStep ? nextAt : null, ...(nextStep ? {} : { enrolledSequenceId: null }) } }).catch(() => undefined);
     };
+
+    if (!dryRun) {
+      const latest = await prisma.followUpSequenceRun.findUnique({ where: { id: r.id }, select: { status: true, currentStep: true } });
+      if (latest?.status !== 'active' || latest.currentStep !== r.currentStep) {
+        report.push({ kind: 'sequence', id: r.id, contactId: contact.id, result: 'not_sent', detail: latest?.status === 'active' ? 'already handled by another run of this job' : `sequence is ${latest?.status || 'gone'}` });
+        continue;
+      }
+    }
 
     if (step.channel === 'handwritten') {
       // Never auto-mails a card: leaves a task for the member instead.
@@ -177,13 +200,16 @@ async function run(req: Request) {
       report.push({ kind: 'sequence', id: r.id, contactId: contact.id, result: outcome.status, detail: `step ${r.currentStep + 1}/${steps.length}` });
     } else if (outcome.kind === 'skipped' && outcome.reason === 'daily_cap') {
       const retry = nextSendWindow(new Date(now.getTime() + 86_400_000), tz, pref?.sendWindowStart ?? 8, pref?.sendWindowEnd ?? 17);
-      await prisma.followUpSequenceRun.update({ where: { id: r.id }, data: { nextSendAt: retry } });
+      await prisma.followUpSequenceRun.updateMany({ where: { id: r.id, status: { in: LIVE } }, data: { nextSendAt: retry } });
       report.push({ kind: 'sequence', id: r.id, contactId: contact.id, result: 'deferred', detail: retry.toISOString() });
     } else if (outcome.kind === 'skipped' && outcome.reason === 'duplicate') {
       await advance({ channel: 'email', result: 'duplicate', emailId: outcome.emailId });
       report.push({ kind: 'sequence', id: r.id, contactId: contact.id, result: 'already_sent' });
+    } else if (outcome.kind === 'skipped' && outcome.reason === 'stopped') {
+      // Nothing was sent and the run already holds what the member chose, so there is nothing to write.
+      report.push({ kind: 'sequence', id: r.id, contactId: contact.id, result: 'not_sent', detail: SKIP_LABELS.stopped });
     } else if (outcome.kind === 'skipped') {
-      await prisma.followUpSequenceRun.update({ where: { id: r.id }, data: { status: 'stopped', stoppedReason: outcome.reason, nextSendAt: null, stepHistory: [...history, { stepIndex: r.currentStep, at: now.toISOString(), result: 'skipped', reason: outcome.reason }] as unknown as object[] } });
+      await prisma.followUpSequenceRun.updateMany({ where: { id: r.id, status: { in: LIVE } }, data: { status: 'stopped', stoppedReason: outcome.reason, nextSendAt: null, stepHistory: [...history, { stepIndex: r.currentStep, at: now.toISOString(), result: 'skipped', reason: outcome.reason }] as unknown as object[] } });
       await prisma.referralContact.update({ where: { id: contact.id }, data: { enrolledSequenceId: null, nextFollowUpAt: null } }).catch(() => undefined);
       await prisma.contactActivity.create({ data: { contactId: contact.id, type: 'sequence_stopped', description: `Follow-up sequence stopped (${SKIP_LABELS[outcome.reason]})`, metadata: { reason: outcome.reason, runId: r.id } } });
       report.push({ kind: 'sequence', id: r.id, contactId: contact.id, result: 'stopped', detail: outcome.detail || SKIP_LABELS[outcome.reason] });
@@ -191,10 +217,10 @@ async function run(req: Request) {
       // Transient failure: retry in an hour, up to three times via stepHistory count.
       const failures = history.filter((h) => h.result === 'failed' && h.stepIndex === r.currentStep).length;
       if (failures >= 2) {
-        await prisma.followUpSequenceRun.update({ where: { id: r.id }, data: { status: 'stopped', stoppedReason: 'send_failed', nextSendAt: null } });
+        await prisma.followUpSequenceRun.updateMany({ where: { id: r.id, status: { in: LIVE } }, data: { status: 'stopped', stoppedReason: 'send_failed', nextSendAt: null } });
         report.push({ kind: 'sequence', id: r.id, contactId: contact.id, result: 'stopped', detail: outcome.error });
       } else {
-        await prisma.followUpSequenceRun.update({ where: { id: r.id }, data: { nextSendAt: new Date(now.getTime() + 3_600_000), stepHistory: [...history, { stepIndex: r.currentStep, at: now.toISOString(), result: 'failed', error: outcome.error }] as unknown as object[] } });
+        await prisma.followUpSequenceRun.updateMany({ where: { id: r.id, status: { in: LIVE } }, data: { nextSendAt: new Date(now.getTime() + 3_600_000), stepHistory: [...history, { stepIndex: r.currentStep, at: now.toISOString(), result: 'failed', error: outcome.error }] as unknown as object[] } });
         report.push({ kind: 'sequence', id: r.id, contactId: contact.id, result: 'retry_later', detail: outcome.error });
       }
     }

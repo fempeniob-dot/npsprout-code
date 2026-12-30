@@ -336,10 +336,19 @@ export async function deliverToContact(a: DeliverArgs): Promise<DeliverOutcome> 
       const duplicate = await tx.outreachEmail.findFirst({ where: { userId: user.id, requestId: a.requestId, contactId: contact.id, status: { notIn: ['failed', 'skipped'] }, ...(a.reuseEmailId ? { id: { not: a.reuseEmailId } } : {}) } });
       if (duplicate) return 'duplicate' as const;
     }
-    return a.reuseEmailId
-      ? tx.outreachEmail.update({ where: { id: a.reuseEmailId }, data: { ...recordData, createdAt: new Date() } })
-      : tx.outreachEmail.create({ data: recordData });
+    // Last look before the email leaves: the checks above can take seconds, and the member may have pressed
+    // Stop, Pause or Cancel meanwhile.
+    if (a.sequenceRunId) {
+      const run = await tx.followUpSequenceRun.findUnique({ where: { id: a.sequenceRunId }, select: { status: true } });
+      if (run?.status !== 'active') return 'stopped' as const;
+    }
+    if (a.reuseEmailId) {
+      const claimed = await tx.outreachEmail.updateMany({ where: { id: a.reuseEmailId, status: 'scheduled' }, data: { ...recordData, createdAt: new Date() } });
+      return claimed.count ? { id: a.reuseEmailId } : ('stopped' as const);
+    }
+    return tx.outreachEmail.create({ data: recordData });
   });
+  if (record === 'stopped') return { kind: 'skipped', reason: 'stopped' };
   if (record === 'duplicate') return { kind: 'skipped', reason: 'duplicate' };
   if (!record) return { kind: 'skipped', reason: 'monthly_cap', detail: 'Your branded email credits reset next month. Choose plain email or upgrade to Pro.' };
 
