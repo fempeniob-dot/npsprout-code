@@ -2288,6 +2288,7 @@ export function ReferralBuilderClient({ initialTab = 'discover', initialMailSub 
           <DialogFooter>
             <Button variant="outline" onClick={() => setEmailDialog({ open: false, nudge: null })}>Cancel</Button>
             <Button
+              data-agent-send
               onClick={sendOutreachEmail}
               disabled={!emailForm.recipientEmail || !emailForm.message || !!sendingEmail}
               className="gap-1.5"

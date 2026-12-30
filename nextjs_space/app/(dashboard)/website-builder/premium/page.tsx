@@ -1,12 +1,4 @@
-import { WebsitePremiumStudio } from '@/components/website-premium-studio';
-import { GatedPage } from '@/components/gated-page';
+import { redirect } from 'next/navigation';
 
-export const dynamic = 'force-dynamic';
-
-export default function WebsitePremiumStudioPage() {
-  return (
-    <GatedPage feature="website-builder">
-      <WebsitePremiumStudio />
-    </GatedPage>
-  );
-}
+/** The older builder's address. Saved links keep working and open the one website builder. */
+export default function OlderBuilderAddress() { redirect('/my-website'); }

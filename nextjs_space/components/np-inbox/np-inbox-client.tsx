@@ -640,7 +640,7 @@ function MessageReader({
             </Button>
             <Button
               size="sm"
-              onClick={sendReply}
+              data-agent-send onClick={sendReply}
               disabled={sending || !replyText.trim()}
               className="gap-1.5 text-white"
               style={{ background: ACCENT }}
@@ -934,7 +934,7 @@ function InquiryDrawer({
                 <div className="mt-2 flex justify-end">
                   <Button
                     size="sm"
-                    onClick={sendReply}
+                    data-agent-send onClick={sendReply}
                     disabled={sending || !replyText.trim()}
                     className="gap-1.5 text-white"
                     style={{ background: ACCENT }}

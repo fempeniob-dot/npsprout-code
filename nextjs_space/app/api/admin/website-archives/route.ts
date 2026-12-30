@@ -1,9 +1,11 @@
 export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { requireAdmin } from '@/lib/admin/auth';
 import { prisma } from '@/lib/db';
 import { asJson, restorePayload } from '@/lib/website-archive';
+import { freeAddress } from '@/lib/website-workspace/address';
 
 // Lists archived (deleted) websites so an admin can restore them. Each archive
 // is a full snapshot taken when a user deleted their site.
@@ -52,15 +54,20 @@ export async function POST(request: NextRequest) {
     const data = restorePayload(snapshot);
     const servicePages = Array.isArray(archive.servicePages) ? (archive.servicePages as any[]) : [];
 
-    await prisma.$transaction(async tx => {
+    const slug = await prisma.$transaction(async tx => {
       const existing = await tx.websiteSettings.findUnique({ where: { userId: archive.userId } });
-      let settingsId: string;
+      let settingsId: string, address: string;
       if (existing) {
+        // Once a website from the new builder was live, only that one decides whether visitors can open it.
+        const wasLive = await tx.visualWebsite.findFirst({ where: { id: existing.id, OR: [{ publishedAt: { not: null } }, { published: { not: Prisma.AnyNull } }] }, select: { id: true } });
+        if (wasLive) { delete data.published; delete data.publishedAt; }
         await tx.websiteSettings.update({ where: { id: existing.id }, data });
-        settingsId = existing.id;
+        settingsId = existing.id; address = existing.slug;
         await tx.servicePage.deleteMany({ where: { websiteSettingsId: existing.id } });
       } else {
-        const created = await tx.websiteSettings.create({ data: { userId: archive.userId, slug: archive.slug, ...data } });
+        // The old address, or the same with a number when another member has it or had it.
+        address = await freeAddress(tx, archive.userId, archive.slug);
+        const created = await tx.websiteSettings.create({ data: { userId: archive.userId, slug: address, ...data } });
         settingsId = created.id;
       }
       if (servicePages.length) {
@@ -80,9 +87,10 @@ export async function POST(request: NextRequest) {
         });
       }
       await tx.archivedWebsite.update({ where: { id }, data: { restoredAt: new Date(), restoredBy: auth.admin.email } });
-    });
+      return address;
+    }, { maxWait: 5000, timeout: 15_000 });
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, slug, addressChanged: slug !== archive.slug });
   } catch (error) {
     console.error('Restore website error:', error);
     return NextResponse.json({ error: 'Could not restore this website. Please try again.' }, { status: 500 });

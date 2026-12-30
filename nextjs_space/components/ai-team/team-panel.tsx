@@ -4,13 +4,15 @@
 // tabs (mobile mockup), with the existing human "Support team" chat kept intact
 // behind "Talk to a teammate". NP Sprout palette only.
 
+import { OneTapCard } from './change-card';
+import { Notes, Question } from './needs-ok';
+import { useToday } from './use-today';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { BarChart3, CheckCircle2, ExternalLink, Headset, House, Loader2, MessageCircle, MoreHorizontal, X } from 'lucide-react';
 import MemberSupportPanel, { type SupportMode } from '@/components/support/member-support-panel';
 import { AI_AGENTS, DEFAULT_AGENT_ID, getAiAgent, type AiAgent } from '@/lib/ai-team/agents';
 import type { Approval, ResultCard } from '@/lib/ai-team/server';
-import { readApiResponse } from '@/lib/api-response';
 import AgentWorkspace, { AddTeammate } from './agent-workspace';
 import { useAgentWorkspace } from './use-agent-workspace';
 import { chatTabActivity } from '@/lib/ai-team/chat-tabs';
@@ -18,7 +20,7 @@ import { bubbleStatus } from '@/lib/ai-team/bubble-presence';
 import { useChatPresence } from '@/lib/ai-team/chat-presence';
 import { useAgentJobs } from './interface-control';
 import { useVisualSessions } from './embedded-live-feed';
-import { AgentAvatar, AgentCard, AgentRow, BottomTabs, StatusPill, useAiTeam, type TeamTab } from './primitives';
+import { AgentAvatar, AgentCard, AgentRow, BottomTabs, useAiTeam, type TeamTab } from './primitives';
 
 interface Props {
   userId: string;
@@ -227,88 +229,27 @@ export default function TeamPanel({ userId, firstName, pathname, initialMode, in
 /* ---------- Approvals ---------- */
 
 export function ApprovalsTab({ onDone, onOpenChat }: { onDone?: () => void; onOpenChat?: (id: AiAgent['id']) => void }) {
-  const [items, setItems] = useState<Approval[] | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const r = await fetch('/api/ai-team/approvals', { cache: 'no-store' });
-      if (r.ok) setItems(((await r.json()) as { approvals: Approval[] }).approvals);
-    } catch {
-      /* keep */
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function act(a: Approval, action: 'approve' | 'skip') {
-    setBusy(a.messageId);
-    setNote(null);
-    try {
-      const r = await fetch('/api/ai-team/approvals', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify({ messageId: a.messageId, action }) });
-      const d = await readApiResponse(r);
-      if (!r.ok) setNote(d?.error || 'Something went wrong.');
-      else if (action === 'approve') setNote(`${getAiAgent(a.agentId).name} is on it — open the chat to follow along.`);
-      setItems((xs) => (xs || []).filter((x) => x.messageId !== a.messageId));
-      onDone?.();
-    } catch (error) {
-      console.error('[ai-team/approval]', error);
-      setNote(error instanceof Error ? error.message : 'The approval could not be completed.');
-    } finally {
-      setBusy(null);
-    }
-  }
-
+  const { data, error, busy, notes, settle } = useToday();
+  const act = async (item: Approval, yes: boolean) => { await settle(item, yes); onDone?.(); };
   return (
-    <div className="flex-1 overflow-y-auto px-4 pb-4 pt-4">
-      <h2 className="text-[18px] font-semibold tracking-tight text-[#14362a]">Approvals</h2>
-      <p className="mt-1 text-[13px] text-[#4a5a52]">Your team only acts after you say go.</p>
-      {note && <p className="mt-3 rounded-2xl bg-[#dce5dc] px-3 py-2 text-[13px] text-[#14362a]">{note}</p>}
-      {items === null && (
-        <p className="mt-6 flex items-center gap-2 text-[13px] text-[#6b7194]">
-          <Loader2 className="h-4 w-4 animate-spin" /> Checking…
-        </p>
-      )}
-      {items && items.length === 0 && (
-        <div className="mt-6 rounded-[20px] border border-dashed border-[#dce5dc] bg-white p-5 text-center">
+    <div className="flex-1 space-y-4 overflow-y-auto px-4 pb-4 pt-4">
+      <div>
+        <h2 className="text-[18px] font-semibold tracking-tight text-[#14362a]">Needs your OK</h2>
+        <p className="mt-1 text-[14px] text-[#4a5a52]">Everything else gets done when you ask, and you can undo it.</p>
+      </div>
+      {error && <p role="alert" className="text-[14px] text-[#8a4a2e]">{error}</p>}
+      <Notes notes={notes} />
+      {!data && !error && <p className="flex items-center gap-2 text-[14px] text-[#5d574f]"><Loader2 className="h-4 w-4 animate-spin" /> Checking…</p>}
+      {data && data.needs.length === 0 && (
+        <div className="rounded-[20px] border border-dashed border-[#dce5dc] bg-white p-5 text-center">
           <CheckCircle2 className="mx-auto h-6 w-6 text-[#23864f]" />
-          <p className="mt-2 text-[14px] font-semibold text-[#14362a]">Nothing waiting on you.</p>
-          <p className="mt-1 text-[12px] text-[#4a5a52]">When an agent needs a go-ahead, it shows up here.</p>
+          <p className="mt-2 text-[14px] font-semibold text-[#14362a]">Nothing is waiting for you.</p>
         </div>
       )}
-      <ul className="mt-4 space-y-3">
-        {(items || []).map((a) => {
-          const ag = getAiAgent(a.agentId);
-          return (
-            <li key={a.messageId} className="rounded-[20px] border border-[#e7e1d6] bg-white p-4 shadow-[0_8px_30px_-18px_rgba(20,54,42,0.35)]">
-              <div className="flex items-center gap-2.5">
-                <AgentAvatar agent={ag} size={32} />
-                <div className="min-w-0 flex-1 leading-tight">
-                  <p className="text-[13px] font-semibold text-[#14362a]">{ag.name}</p>
-                  <p className="text-[11px] text-[#6b7194]">{ag.role}</p>
-                </div>
-                <StatusPill status="needs_approval" size="xs" />
-              </div>
-              <p className="mt-3 whitespace-pre-wrap text-[13px] leading-relaxed text-[#14362a]">{a.text}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button type="button" disabled={busy === a.messageId} onClick={() => act(a, 'approve')} className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#23864f] px-4 text-[13px] font-semibold text-white transition hover:bg-[#1c6d41] disabled:opacity-60">
-                  {busy === a.messageId ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />} Go ahead
-                </button>
-                <button type="button" disabled={busy === a.messageId} onClick={() => act(a, 'skip')} className="inline-flex min-h-[38px] items-center rounded-full border border-[#e7e1d6] bg-white px-4 text-[13px] font-semibold text-[#14362a] transition hover:bg-[#f2f6f2] disabled:opacity-60">
-                  Not now
-                </button>
-                {onOpenChat && (
-                  <button type="button" onClick={() => onOpenChat(ag.id)} className="ml-auto text-[12px] font-semibold text-[#4a5a52] hover:text-[#14362a] hover:underline">
-                    Open chat
-                  </button>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      {data?.needs.map(item => <div key={item.messageId}>
+        {item.action ? <OneTapCard agent={getAiAgent(item.agentId)} messageId={item.messageId} action={item.action} status={busy[item.messageId] ? 'executing' : 'pending'} onSettle={decision => void act(item, decision === 'APPROVE')} /> : <Question item={item} busy={!!busy[item.messageId]} onAnswer={yes => void act(item, yes)} />}
+        {onOpenChat && <button type="button" onClick={() => onOpenChat(getAiAgent(item.agentId).id)} className="min-h-[44px] text-[14px] font-medium text-[#1c6d41] hover:underline">Open the conversation</button>}
+      </div>)}
     </div>
   );
 }

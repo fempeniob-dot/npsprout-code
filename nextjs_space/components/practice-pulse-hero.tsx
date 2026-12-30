@@ -4,12 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fireConfetti } from '@/lib/confetti';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { useSession } from 'next-auth/react';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AccentGreeting } from '@/components/ui/accent-greeting';
 import { cn } from '@/lib/utils';
-import { getDisplayName } from '@/lib/display-name';
 import { useHomeData } from '@/hooks/use-home-data';
 import { ACTIVATION_EVENTS, trackActivation } from '@/lib/analytics/events';
 import { ActivationChecklist } from '@/components/activation-checklist';
@@ -101,7 +99,6 @@ function DeltaPill({ value, suffix = '%' }: { value: number | null | undefined; 
 // which also carries the day-one "first referral" path so it is not a second card.
 export function PracticePulseHero() {
   const { journey } = useFeatureAccess();
-  const { data: session } = useSession() || {};
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [results, setResults] = useState<ResultsSummary | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
@@ -293,9 +290,8 @@ export function PracticePulseHero() {
     return <Skeleton className="h-72 w-full rounded-2xl" />;
   }
 
-  const name = getDisplayName(session?.user?.name, '');
-  const returning = Boolean(progress?.hasBrandBasics || (progress?.contactCount ?? 0) > 0 || (summary?.transformationScore ?? 0) > 0);
-  const greeting = `${returning ? 'Welcome back' : 'Welcome'}${name ? `, ${name}` : ''}`;
+  // The page already greets them above; this band is about the practice.
+  const greeting = 'Your practice';
   const next = actions[0];
 
   const score = summary?.transformationScore ?? 0;
@@ -307,7 +303,7 @@ export function PracticePulseHero() {
 
   // Still activating: the five-step checklist is the focal point instead of the score.
   if (homeReady && activation && (journey ? journey.stage < JOURNEY_DONE_STAGE : !activation.activatedAt)) {
-    return <ActivationChecklist activation={activation} greeting={greeting} />;
+    return <ActivationChecklist activation={activation} greeting="Set up your practice" />;
   }
 
   return (
@@ -322,9 +318,9 @@ export function PracticePulseHero() {
       {/* Greeting + the one next step — the focal point of Home */}
       <div className="flex flex-col gap-4 border-b border-white/10 px-6 pb-6 pt-7 sm:px-8 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
-          <h1 id="home-greeting" className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
+          <h2 id="home-greeting" className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
             <AccentGreeting text={greeting} />
-          </h1>
+          </h2>
           {next && (
             <p className="mt-2 max-w-2xl text-base leading-relaxed text-white/75">
               <span className="font-semibold text-white">Your next step:</span> {next.title}

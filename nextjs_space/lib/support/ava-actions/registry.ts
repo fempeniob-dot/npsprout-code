@@ -50,7 +50,7 @@ export const SETTINGS_WRITE_ALLOWLIST: Record<string, { label: string; schema: z
 };
 
 /** In-app paths Sprout may take a member to (prefix match). Admins add /admin. */
-export const MEMBER_PATHS = ['/dashboard', '/website-builder', '/referral-network', '/referrals', '/practice-info', '/listings', '/directory-listings', '/academy', '/settings', '/analytics', '/inbox', '/reviews', '/visibility-check', '/practice', '/support', '/tools', '/resources'];
+export const MEMBER_PATHS = ['/dashboard', '/my-website', '/referral-network', '/referrals', '/practice-info', '/listings', '/directory-listings', '/academy', '/settings', '/analytics', '/inbox', '/reviews', '/visibility-check', '/practice', '/support', '/tools', '/resources'];
 export const ADMIN_PATHS = ['/admin'];
 
 const instruction = z.string().trim().min(2).max(600);
@@ -73,9 +73,9 @@ export const AVA_CAPABILITIES: AvaCapability[] = [
     label: 'Send outreach email', description: 'Internal: execute only an existing confirmed server-owned email preview.', paramsHint: '{}', params: emailSendSchema, example: 'Confirm the email preview',
   },
   {
-    id: 'website.edit', group: 'Website', audience: 'member', tier: 'none', undoable: true,
-    label: 'Edit my website',
-    description: 'Change the member\'s own practice website draft by plain-language instruction: headline, subtitle, About/Services text, FAQ, tone, show/hide/reorder sections, section layouts, brand colour, fonts, section backgrounds, booking link, contact details, SEO title/description, or run a pre-publish audit ("check my page") or a draft-vs-published summary. Pass the member\'s wording as the instruction — the website assistant plans the exact fields. Publishing, AI photos and new pages are NOT done here (take them to the builder instead).',
+    id: 'website.edit', group: 'Website', audience: 'member', tier: 'none', undoable: true, // only for changes saved before Webster took over
+    label: 'Work on my website with Webster',
+    description: 'Hand any request about the member\'s own practice website (words, photos, colours, pages, sections, checks) to Webster, the website agent. Opens Webster with the member\'s wording filled in. Changes nothing by itself, so never say the website was changed.',
     paramsHint: '{"instruction": string}',
     params: z.object({ instruction }),
     example: 'Change my headline to "Calm, evidence-based psychiatric care"',
@@ -83,10 +83,10 @@ export const AVA_CAPABILITIES: AvaCapability[] = [
   {
     id: 'app.navigate', group: 'Navigate', audience: 'member', tier: 'none',
     label: 'Open a page in the app',
-    description: 'Take the user to a page inside the app. Members: dashboard, website builder, referral network, listings, academy, settings, analytics, inbox, reviews. Admins may also open Admin Hub pages (/admin/...).',
-    paramsHint: '{"path": "/website-builder" | "/admin/lead-generation" | ..., "label"?: string}',
+    description: 'Take the user to a page inside the app. Members: dashboard, My Website, referral network, listings, academy, settings, analytics, inbox. Reviews is coming soon. Admins may also open Admin Hub pages (/admin/...).',
+    paramsHint: '{"path": "/my-website" | "/admin/lead-generation" | ..., "label"?: string}',
     params: z.object({ path: z.string().regex(/^\/[a-zA-Z0-9\-_/?=&.]*$/).max(200), label: z.string().max(40).optional() }),
-    example: 'Open my website builder',
+    example: 'Open My Website',
   },
   {
     id: 'settings.read', group: 'Settings', audience: 'admin', tier: 'none',
@@ -107,7 +107,7 @@ export const AVA_CAPABILITIES: AvaCapability[] = [
   {
     id: 'undo.last', group: 'Help', audience: 'member', tier: 'none',
     label: 'Undo my last change',
-    description: 'Revert the most recent reversible change Sprout made for this account (website edit or setting change).',
+    description: 'Revert the most recent reversible change Sprout made for this account (a setting change, or an older website edit).',
     paramsHint: '{}',
     params: z.object({}).passthrough(),
     example: 'Undo that',

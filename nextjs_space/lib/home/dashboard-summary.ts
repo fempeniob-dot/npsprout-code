@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/db';
 import { trackUserActivity } from '@/lib/track-activity';
-import { getMvpMode } from '@/lib/feature-access';
+import { agentChatOpen, getMvpMode } from '@/lib/feature-access';
+import { REVIEW_BUTTON, REVIEW_CHAT_HREF } from '@/lib/task-links';
 
 // Core of the Home summary. Shared by /api/dashboard-summary and the /api/home aggregate.
 
@@ -214,13 +215,14 @@ export async function computeDashboardSummary(userId: string, opts?: { empty?: b
       actionLabel: score === 2 ? 'Review' : 'Optimize',
     };
   } else if (preferredGoal === 'patients') {
+    const chat = await agentChatOpen(userId);
     const reviewLogs = await prisma.actionLog.count({ where: { userId, actionType: { in: ['review_request', 'review_respond'] }, completed: true } });
     goalInsight = {
       label: 'Patient Attraction',
       value: reviewLogs > 0 ? `${reviewLogs} review action${reviewLogs !== 1 ? 's' : ''} taken` : 'No review actions yet',
-      subtext: reviewLogs === 0 ? 'Start by requesting a review from a recent patient' : 'Reviews compound — keep requesting!',
-      href: '/reviews',
-      actionLabel: 'Reviews',
+      subtext: reviewLogs === 0 ? 'Ask your patients for a review on Google' : 'Keep asking every patient the same way',
+      href: chat ? REVIEW_CHAT_HREF : '/learning/getting-reviews',
+      actionLabel: chat ? REVIEW_BUTTON : 'Open the course',
     };
   } else if (preferredGoal === 'brand') {
     const hasBio = !!userGoalData?.practiceProfile?.bio;
@@ -230,7 +232,7 @@ export async function computeDashboardSummary(userId: string, opts?: { empty?: b
       label: 'Brand Health',
       value: score === 2 ? 'Brand foundations set!' : `${score}/2 brand assets ready`,
       subtext: !hasBio ? 'Start with your professional bio' : !hasWebsite ? 'Publish your practice website' : 'Both assets live — keep refining',
-      href: !hasBio ? '/bio-generator' : '/website-builder',
+      href: !hasBio ? '/bio-generator' : '/my-website',
       actionLabel: score === 2 ? 'Review' : 'Build',
     };
   }
@@ -259,12 +261,13 @@ export async function computeDashboardSummary(userId: string, opts?: { empty?: b
   const contactCount = await prisma.referralContact.count({ where: { userId, isSample: false } });
   const contentCount = await prisma.generatedContent.count({ where: { userId, isSample: false } });
 
-  // Channel-active detection — mirrors /api/channels-status so the two views agree.
+  // Channel-active detection. The website counts once it was made; only `websiteLive` may say it is live.
   const profile = userGoalData?.practiceProfile;
   const ptActive = milestoneSet.has('pt_profile_optimized') || milestoneSet.has('first_bio_generated') || !!profile?.ptProfileUrl || (profile?.topSpecialties || []).length >= 3;
   const gbpActive = !!gbp?.enabled || milestoneSet.has('gbp_autopilot_enabled') || milestoneSet.has('first_gbp_post') || milestoneSet.has('gbp_post_approved');
   const referralActive = (referringCount || 0) > 0 || milestoneSet.has('first_referral_added');
-  const websiteActive = !!userGoalData?.websiteSettings?.published || milestoneSet.has('website_published') || milestoneSet.has('website_generated');
+  const websiteLive = !!userGoalData?.websiteSettings?.published;
+  const websiteActive = websiteLive || milestoneSet.has('website_published') || milestoneSet.has('website_generated');
   const reviewsActive = milestoneSet.has('first_review_request') || milestoneSet.has('review_request') || milestoneSet.has('review_respond') || (reviewActionCount || 0) > 0;
 
   // Score components (total = 100)
@@ -363,7 +366,9 @@ export async function computeDashboardSummary(userId: string, opts?: { empty?: b
     channel_pt: { label: 'Psychology Today channel activated', blurb: 'Your Psychology Today presence is working for you.' },
     channel_google: { label: 'Google Business channel activated', blurb: 'You are showing up where patients search on Google.' },
     channel_referrals: { label: 'Referral network activated', blurb: 'You started building referral relationships.' },
-    channel_website: { label: 'Practice website live', blurb: 'Your professional practice website is published.' },
+    channel_website: websiteLive
+      ? { label: 'Practice website live', blurb: 'Your professional practice website is published.' }
+      : { label: 'Practice website made', blurb: 'You made your practice website. It is not live right now.' },
     channel_reviews: { label: 'Reviews channel activated', blurb: 'You are actively growing your reputation.' },
     referrals_5: { label: '5 referral contacts', blurb: 'Your referral pipeline is taking shape.' },
     contacts_10: { label: '10-contact pipeline built', blurb: 'You built a real, working referral pipeline.' },

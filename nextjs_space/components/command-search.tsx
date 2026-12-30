@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFeatureAccess } from '@/hooks/use-feature-access';
+import { REVIEW_CHAT_HREF } from '@/lib/task-links';
 import {
   CommandDialog, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem,
 } from '@/components/ui/command';
@@ -32,7 +33,7 @@ const PAGES: { group: string; items: Destination[] }[] = [
     items: [
       { label: 'Get Found on Google', href: '/get-found-on-google', icon: Map, keywords: 'google business profile maps reviews home office service area verification' },
       { label: 'Psychology Today', href: '/psych-today', icon: Star, keywords: 'psychology today pt optimizer listing profile' },
-      { label: 'Website', href: '/website-builder', icon: Globe, keywords: 'website builder site pages publish' },
+      { label: 'Website', href: '/my-website', icon: Globe, keywords: 'website builder site pages publish' },
       { label: 'Referrals', href: '/referrals', icon: Users, keywords: 'contacts pipeline partners crm referrals hub builder' },
       { label: 'Reviews', href: '/reviews', icon: ThumbsUp, keywords: 'google reviews review booster reputation nps' },
       { label: 'Community Groups', href: '/community-groups', icon: MessageSquare, keywords: 'facebook linkedin reddit' },
@@ -75,9 +76,9 @@ const QUICK_ACTIONS: Destination[] = [
   { label: 'Add a referral contact', href: '/referrals', icon: UserPlus, keywords: 'new partner' },
   { label: 'Generate a professional bio', href: '/bio-generator', icon: Sparkles, keywords: 'write bio' },
   { label: 'Draft a social post', href: '/content?tab=create', icon: Share2, keywords: 'create content' },
-  { label: 'Request a review', href: '/reviews', icon: ThumbsUp, keywords: 'ask google review' },
+  { label: 'Ask for a Google review', href: REVIEW_CHAT_HREF, icon: ThumbsUp, keywords: 'request google review sprout' },
   { label: 'Refresh Psychology Today', href: '/psych-today', icon: RefreshCw, keywords: 'update listing' },
-  { label: 'Build my website', href: '/website-builder', icon: Wand2, keywords: 'one click site' },
+  { label: 'Build my website', href: '/my-website', icon: Wand2, keywords: 'site webster draft' },
 ];
 
 // Route prefixes that belong to tools parked as "coming soon" while the app is in focused-release mode.
@@ -159,7 +160,7 @@ export function CommandSearch() {
                 >
                   <item.icon className="w-4 h-4 mr-2 text-muted-foreground" />
                   <span>{item.label}</span>
-                  {focused && isComingSoonHref(item.href) && <SoonTag />}
+                  {(item.href === '/reviews' || (focused && isComingSoonHref(item.href))) && <SoonTag />}
                 </CommandItem>
               ))}
             </CommandGroup>

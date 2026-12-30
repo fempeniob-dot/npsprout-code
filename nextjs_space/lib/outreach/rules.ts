@@ -68,7 +68,10 @@ export type SkipReason =
   | 'monthly_cap'
   | 'merge_fields'
   | 'compliance'
-  | 'duplicate';
+  | 'duplicate'
+  | 'stopped'
+  | 'no_address'
+  | 'no_reply_address';
 
 export const SKIP_LABELS: Record<SkipReason, string> = {
   missing_email: 'No email address on file',
@@ -81,6 +84,9 @@ export const SKIP_LABELS: Record<SkipReason, string> = {
   merge_fields: 'Some merge fields could not be filled',
   compliance: 'Message failed the compliance check',
   duplicate: 'Already sent moments ago (duplicate request)',
+  stopped: 'Stopped, paused or cancelled before it was sent',
+  no_address: 'Add your practice address before you send emails.',
+  no_reply_address: 'Set up your reply address before you send follow-ups.',
 };
 
 export interface EligibilityInput {

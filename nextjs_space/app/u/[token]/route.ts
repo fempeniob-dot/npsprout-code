@@ -2,8 +2,8 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
-import { emailHash } from '@/lib/outreach/rules';
-import { stopActiveRuns } from '@/lib/outreach/send';
+import { suppressAddresses } from '@/lib/outreach/inbox';
+import { contactsOptedOut, isSuppressed, stopActiveRuns } from '@/lib/outreach/send';
 import { esc } from '@/lib/referral-email-template';
 
 function page(title: string, body: string, status = 200) {
@@ -29,17 +29,20 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
   const isBot = /bot|crawl|spider|preview|facebookexternalhit|slackbot|whatsapp|telegram|linkexpander|headlesschrome|GoogleImageProxy/i.test(ua);
   if (isBot) return page('Opt out', `<p>Open this link in your browser to stop receiving introductions from ${esc(practice)}.</p>`);
 
-  const hash = emailHash(email.recipientEmail);
-  const exists = await prisma.emailSuppression.findFirst({ where: { emailHash: hash, userId: email.userId } });
-  if (!exists) {
-    await prisma.emailSuppression.create({ data: { userId: email.userId, emailHash: hash, email: email.recipientEmail, reason: 'unsubscribed' } });
-  }
+  // Test mode sends the partner's email to the member. Their click must not opt the partner out.
+  if (email.isTest) return page('This was a test email', '<p>Nobody was opted out.</p>');
+
+  const contact = email.contactId ? await prisma.referralContact.findUnique({ where: { id: email.contactId }, select: { email: true } }) : null;
+  const already = (await isSuppressed(email.userId, email.recipientEmail)) || (email.contactId ? await contactsOptedOut([email.contactId]) : false);
+  // The address on file may have changed since this email went out: block both. Always saved, with today's date.
+  await suppressAddresses(email.userId, [email.recipientEmail, contact?.email], 'unsubscribed');
   const now = new Date();
   await prisma.outreachEmail.update({ where: { id: email.id }, data: { unsubscribedAt: email.unsubscribedAt ?? now, status: 'unsubscribed' } });
-  if (email.contactId && !exists) {
+  if (email.contactId && !already) {
     await prisma.contactActivity.create({ data: { contactId: email.contactId, type: 'email_unsubscribed', description: 'Asked not to receive further emails', metadata: { emailId: email.id } } });
     await prisma.referralContact.update({ where: { id: email.contactId }, data: { stage: 'not_interested' } }).catch(() => undefined);
-    await stopActiveRuns(email.contactId, 'unsubscribed');
   }
-  return page("You're opted out", `<p><strong>${esc(practice)}</strong> will not send you further email introductions.</p><p>If you change your mind, just reply to any earlier message.</p>`);
+  // Every time, even when the address was already blocked: nothing may still be running.
+  if (email.contactId) await stopActiveRuns(email.contactId, 'unsubscribed');
+  return page("You're opted out", `<p><strong>${esc(practice)}</strong> will not send you further email introductions.</p><p>If you change your mind, reply to any earlier message and say you would like emails again. The practice has to confirm your request first.</p>`);
 }

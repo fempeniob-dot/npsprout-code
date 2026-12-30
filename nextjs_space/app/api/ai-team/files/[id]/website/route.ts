@@ -12,10 +12,10 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
  if(!f.contentType.startsWith('image/'))throw new BuilderError('Only image attachments can be added to website media.');
  const buffer=await fileBytes(f);validateBytes(f.contentType,buffer);
  // Stable per-file destination prevents duplicate media on a retried response.
- const cloud_storage_path=`${getBucketConfig().folderPrefix}public/uploads/visual-builder/${user.id}/chat-${f.id}-${f.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;
+ const cloud_storage_path=`${getBucketConfig().folderPrefix}uploads/visual-builder/${user.id}/chat-${f.id}-${f.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;
  const existing=await prisma.visualBuilderAsset.findUnique({where:{cloud_storage_path}});
- if(existing?.complete&&existing.userId===user.id&&existing.websiteId===b.websiteId)return NextResponse.json({asset:{id:existing.id,name:existing.name,url:`/api/visual-media/${existing.id}`},path:`/website-builder/${b.websiteId}/stage`});
+ if(existing?.complete&&existing.userId===user.id&&existing.websiteId===b.websiteId)return NextResponse.json({asset:{id:existing.id,name:existing.name,url:`/api/visual-media/${existing.id}`},path:'/my-website'});
  await putObject(buffer,cloud_storage_path,f.contentType);
- const asset=await prisma.visualBuilderAsset.upsert({where:{cloud_storage_path},create:{id:randomUUID(),userId:user.id,websiteId:b.websiteId,name:f.name,contentType:f.contentType,cloud_storage_path,isPublic:true,complete:true},update:{complete:true}});
- return NextResponse.json({asset:{id:asset.id,name:asset.name,url:`/api/visual-media/${asset.id}`},path:`/website-builder/${b.websiteId}/stage`});
+ const asset=await prisma.visualBuilderAsset.upsert({where:{cloud_storage_path},create:{id:randomUUID(),userId:user.id,websiteId:b.websiteId,name:f.name,contentType:f.contentType,cloud_storage_path,isPublic:false,complete:true},update:{complete:true}});
+ return NextResponse.json({asset:{id:asset.id,name:asset.name,url:`/api/visual-media/${asset.id}`},path:'/my-website'});
  }catch(e){return builderFailure(e);}}

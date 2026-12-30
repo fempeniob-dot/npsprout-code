@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useAgentChat } from '@/hooks/use-agent-chat';
+import { REVIEW_BUTTON, REVIEW_CHAT_HREF } from '@/lib/task-links';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -29,6 +31,7 @@ interface ProfileAreas {
 }
 
 export function GoogleSetupTracker({ className }: { className?: string }) {
+  const chat = useAgentChat();
   const [loading, setLoading] = useState(true);
   const [checkDone, setCheckDone] = useState(false); // has taken the 4-question check
   const [rec, setRec] = useState<Recommendation | null>(null);
@@ -229,11 +232,11 @@ export function GoogleSetupTracker({ className }: { className?: string }) {
                 <div>
                   <p className="text-sm font-semibold text-emerald-900">You’re set up on Google 🎉</p>
                   <p className="text-xs text-emerald-800/90 mt-1 leading-relaxed">
-                    Every step is done. Keep your momentum with a weekly post and a steady review flow — those are what move you up over time.
+                    Every step is done. Keep your momentum with a weekly post, and keep asking every patient for a review the same way.
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Link href="/content-calendar"><Button size="sm" variant="outline" className="h-8">Plan a post <ArrowRight className="h-3.5 w-3.5 ml-1" /></Button></Link>
-                    <Link href="/reviews"><Button size="sm" variant="outline" className="h-8">Set up reviews <ArrowRight className="h-3.5 w-3.5 ml-1" /></Button></Link>
+                    {chat && <Link href={REVIEW_CHAT_HREF}><Button size="sm" variant="outline" className="h-8">{REVIEW_BUTTON} <ArrowRight className="h-3.5 w-3.5 ml-1" /></Button></Link>}
                   </div>
                 </div>
               </CardContent>
@@ -401,7 +404,7 @@ export function GoogleSetupTracker({ className }: { className?: string }) {
 
                       {/* CTA + mark done */}
                       <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-2">
-                        {step.cta && (
+                        {step.cta && (chat || step.cta.href !== REVIEW_CHAT_HREF) && (
                           step.cta.handoff ? (
                             <Link href={step.cta.href} className="w-full sm:w-auto">
                               <Button variant="outline" size="sm" className="w-full sm:w-auto h-9">

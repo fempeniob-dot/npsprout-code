@@ -13,8 +13,8 @@ export async function GET(req:NextRequest,{params}:Context){try{const {id}=await
 export async function POST(req:NextRequest,{params}:Context){try{const {id}=await params;const {user}=await authorizeBuilder(req,id);const b=await readBody(req,50000);const client=createS3Client(),Bucket=getBucketConfig().bucketName;
 if(b.action==='init'){
  if(!['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm'].includes(b.contentType))throw new BuilderError('Choose JPEG, PNG, WebP, GIF, MP4 or WebM.');if(!Number.isFinite(b.size)||b.size<=0||b.size>500*1024*1024)throw new BuilderError('Uploads must be between 1 byte and 500 MB.');
- const name=String(b.name||'asset').replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,120);const cloud_storage_path=`${getBucketConfig().folderPrefix}public/uploads/visual-builder/${user.id}/${randomUUID()}-${name}`;
- const asset=await prisma.visualBuilderAsset.create({data:{websiteId:id,userId:user.id,name,contentType:b.contentType,cloud_storage_path,isPublic:true}});
+ const name=String(b.name||'asset').replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,120);const cloud_storage_path=`${getBucketConfig().folderPrefix}uploads/visual-builder/${user.id}/${randomUUID()}-${name}`;
+ const asset=await prisma.visualBuilderAsset.create({data:{websiteId:id,userId:user.id,name,contentType:b.contentType,cloud_storage_path,isPublic:false}});
  if(b.size>100*1024*1024){const r=await client.send(new CreateMultipartUploadCommand({Bucket,Key:cloud_storage_path,ContentType:b.contentType}));return NextResponse.json({assetId:asset.id,uploadId:r.UploadId,multipart:true});}
  const uploadUrl=await getSignedUrl(client,new PutObjectCommand({Bucket,Key:cloud_storage_path,ContentType:b.contentType}),{expiresIn:3600});return NextResponse.json({assetId:asset.id,uploadUrl,multipart:false});
 }

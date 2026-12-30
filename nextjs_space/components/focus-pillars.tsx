@@ -80,10 +80,10 @@ export function FocusPillars() {
   const siteStep = !site
     ? null
     : site.published
-      ? { label: 'Your site is live', cta: 'Edit or share my site', href: '/website-builder', done: true }
+      ? { label: 'Your site is live', cta: 'Edit or share my site', href: '/my-website', done: true }
       : site.exists
-        ? { label: 'Draft started, not published yet', cta: 'Finish and publish', href: '/website-builder', done: false }
-        : { label: 'Not started', cta: 'Build my website (about 5 minutes)', href: '/website-builder', done: false };
+        ? { label: 'Draft started, not published yet', cta: 'Finish and publish', href: '/my-website', done: false }
+        : { label: 'Not started', cta: 'Make my website', href: '/my-website', done: false };
 
   // --- Referral pillar copy ---
   const refStep = !refs

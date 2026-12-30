@@ -6,7 +6,8 @@ import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { recordEvent } from '@/lib/analytics/server';
 import { ACTIVATION_EVENTS } from '@/lib/analytics/events';
-import { COURSE_FEATURE_MAP, MILESTONE_FEATURES } from '@/lib/feature-access';
+import { agentChatOpen, COURSE_FEATURE_MAP, MILESTONE_FEATURES } from '@/lib/feature-access';
+import { isReviewLink } from '@/lib/task-links';
 import { issueQualifiedProgramCertificates } from '@/lib/issue-program-certificates';
 
 export async function POST(req: Request, { params }: { params: Promise<{ courseSlug: string; lessonSlug: string }> }) {
@@ -128,7 +129,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ courseS
 
         // Education cross-sell loop: the FIRST completed lesson quick-unlocks the
         // mapped tool. Surface that win immediately (not only at course completion).
-        const featureForCourse = COURSE_FEATURE_MAP[course.slug];
+        // A button to the agents' chat only for a member who can open that chat (asked again after the course is saved,
+        // because finishing it can open the chat).
+        const toolForCourse = async () => {
+          const tool = COURSE_FEATURE_MAP[course.slug];
+          return tool && (!isReviewLink(tool.href) || await agentChatOpen(session.user.id)) ? tool : undefined;
+        };
+        const featureForCourse = await toolForCourse();
         if (featureForCourse && completedLessons === 1 && completedLessons < allLessons.length) {
           toolQuickUnlocked = true;
           unlockedFeature = { feature: featureForCourse.feature, label: featureForCourse.label, href: featureForCourse.href };
@@ -142,7 +149,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ courseS
           courseJustCompleted = true;
 
           // Check what feature was unlocked
-          const featureInfo = COURSE_FEATURE_MAP[course.slug];
+          const featureInfo = await toolForCourse();
           if (featureInfo) {
             unlockedFeature = { feature: featureInfo.feature, label: featureInfo.label, href: featureInfo.href };
           }

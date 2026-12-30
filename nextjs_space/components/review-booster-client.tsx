@@ -528,7 +528,7 @@ export function ReviewBoosterClient() {
                 ) : (
                   <div className="text-center py-4">
                     <p className="text-sm text-muted-foreground">Set up your practice website first to generate a survey link.</p>
-                    <Link href="/website-builder">
+                    <Link href="/my-website">
                       <Button data-coach="rv-feedback-action" variant="outline" size="sm" className="mt-2 text-xs min-h-[44px]">
                         Set Up Website
                       </Button>

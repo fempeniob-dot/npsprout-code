@@ -615,28 +615,26 @@ export const COACH_TOURS: Record<string, CoachTourConfig> = {
   'website-publish': {
     mode: 'guide',
     label: 'Publish your website',
-    href: '/website-builder',
+    href: '/my-website',
     audience: 'member',
-    summary: 'Take your practice website live so patients and referral partners can find it.',
+    summary: 'Make your practice website with Webster, then put it live when you are ready.',
     next: { tourId: 'listings-first-request', label: 'Request your first directory listing' },
     steps: [
       {
-        selector: '[data-coach="wb-publish"]',
-        title: 'Publish your site',
-        body: 'When the essentials are filled in, this button turns on. Click it to review what will go live. If it is greyed out, finish the items listed under Essentials first.',
-        hint: 'Click Publish',
-        advanceOn: 'click',
-        waitFor: '[data-coach="wb-publish-confirm"]',
+        selector: '[data-website-builder] main',
+        title: 'Make it with Webster',
+        body: 'Webster makes your first draft from a look you pick and a few short answers. After that, say what you want to change.',
+        hint: 'Finish your draft, then press Next',
+        advanceOn: 'manual',
         placement: 'bottom',
       },
       {
-        selector: '[data-coach="wb-publish-confirm"]',
-        title: 'Confirm',
-        body: 'Your website becomes public at your practice link. You can update it or take it offline any time.',
-        hint: 'Click Publish now',
-        advanceOn: 'event',
-        event: 'website-published',
-        placement: 'top',
+        selector: '[data-website-builder] > header',
+        title: 'Put it live',
+        body: 'When your draft is ready, choose Put it live at the top, check the list and say yes. You can take it offline later in Website settings.',
+        hint: 'Choose Put it live, then press Finish',
+        advanceOn: 'manual',
+        placement: 'bottom',
       },
     ],
   },
@@ -669,7 +667,7 @@ export const COACH_TOURS: Record<string, CoachTourConfig> = {
     href: '/get-found-on-google',
     audience: 'member',
     summary: 'Work through the Google Business Profile checklist and mark your first step done.',
-    next: { tourId: 'reviews-first-request', label: 'Get your first review' },
+    next: { tourId: 'referrals-add-contact', label: 'Build your referral network' },
     steps: [
       {
         selector: '[data-coach="gs-first-step"]',
@@ -693,9 +691,10 @@ export const COACH_TOURS: Record<string, CoachTourConfig> = {
     ],
   },
 
-  /** GUIDE — Reviews: generate and copy the first review request message. */
+  /** GUIDE — Reviews. Hidden while the Reviews page is coming soon: the parts it points at are not on screen. */
   'reviews-first-request': {
     mode: 'guide',
+    hidden: true,
     label: 'Get your first review',
     href: '/reviews',
     audience: 'member',
@@ -1062,65 +1061,6 @@ export const COACH_TOURS: Record<string, CoachTourConfig> = {
    * paths that already have a main guide are hidden so the Guides index and
    * auto-open still point at the main one.
    */
-  'website-details-drawer': {
-    mode: 'guide',
-    hidden: true,
-    label: 'Find your way around the details panel',
-    href: '/website-builder',
-    audience: 'member',
-    summary: 'A quick tour of the five tabs in the website details panel.',
-    steps: [
-      {
-        selector: '[data-coach="wb-details-tabs"]',
-        title: 'Everything beyond the canvas',
-        body: 'This panel holds the details you don’t edit directly on the page. Each change shows on the canvas behind it.',
-        hint: 'Press Next',
-        advanceOn: 'manual',
-        placement: 'bottom',
-      },
-      {
-        selector: '[data-coach="wb-tab-content"]',
-        title: 'Content',
-        body: 'Your wording and how your practice should sound.',
-        hint: 'Press Next',
-        advanceOn: 'manual',
-        placement: 'bottom',
-      },
-      {
-        selector: '[data-coach="wb-tab-testimonials"]',
-        title: 'Reviews',
-        body: 'The reviews and testimonials shown on your site.',
-        hint: 'Press Next',
-        advanceOn: 'manual',
-        placement: 'bottom',
-      },
-      {
-        selector: '[data-coach="wb-tab-pages"]',
-        title: 'Pages',
-        body: 'Add or edit the extra pages on your site.',
-        hint: 'Press Next',
-        advanceOn: 'manual',
-        placement: 'bottom',
-      },
-      {
-        selector: '[data-coach="wb-tab-design"]',
-        title: 'Design',
-        body: 'Colors, fonts and the overall look.',
-        hint: 'Press Next',
-        advanceOn: 'manual',
-        placement: 'bottom',
-      },
-      {
-        selector: '[data-coach="wb-tab-settings"]',
-        title: 'Settings',
-        body: 'Practice details and site settings. Close the panel with the X whenever you want to go back to the canvas.',
-        hint: 'Press Next to finish',
-        advanceOn: 'manual',
-        placement: 'bottom',
-      },
-    ],
-  },
-
   'referrals-launcher': {
     mode: 'guide',
     hidden: true,

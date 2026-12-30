@@ -16,6 +16,29 @@ import { sanitizeVideoBlocks } from '@/lib/video-embed';
 import { sanitizeSectionStyles, sanitizeImageMeta } from '@/lib/website-section-styles';
 import { freeUserPreviewActive } from '@/lib/preview-actor';
 import { profileSignature, profileSummaryLine } from '@/lib/website-from-profile';
+import { changeAddress, cleanAddress, freeAddress } from '@/lib/website-workspace/address';
+
+/** The practice details that savePracticeAnswers also keeps on this row. They may be saved here whatever builder the website is in. Everything else in this route is older website content. */
+const PRACTICE_KEYS = ['contactEmail', 'contactPhone', 'bookingUrl', 'primaryColor'] as const;
+class Refused extends Error { constructor(public status: number, public answer: { error: string; field?: string }) { super(answer.error); } }
+const newBuilder = () => new Refused(409, { error: 'This was not saved. You have a website in My Website now, so change it there.' });
+const taken = () => new Refused(409, { error: 'That website address is already in use. Choose a different address in Settings.', field: 'slug' });
+
+/** The address goes first and on its own, because changeAddress has its own transaction. A refused address stops the whole request. */
+async function moveAddress(websiteId: string, userId: string, address: string): Promise<void> {
+  const result = await changeAddress(websiteId, userId, address).catch(e => { console.error('Website address:', e instanceof Error ? e.name : 'failed'); return 'failed' as const; });
+  if (result === 'taken') throw taken();
+  if (result === 'failed') throw new Refused(500, { error: "I couldn't confirm that your address changed. Nothing else was saved. Reload the page to check.", field: 'slug' });
+}
+
+/**
+ * Locks the settings row and makes sure there is still no website in the new builder. A move also waits for this row,
+ * and then sees that the older website changed. The new builder's own row is only read, so there is no lock to wait for in the other order.
+ */
+async function lockOlder(tx: Prisma.TransactionClient, websiteId: string): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM "WebsiteSettings" WHERE id = ${websiteId} FOR UPDATE`;
+  if (await tx.visualWebsite.findUnique({ where: { id: websiteId }, select: { id: true } })) throw newBuilder();
+}
 
 // The editor canvas personalizes the site nav / About / credentials strip from
 // the owner's account + practice profile. Without this the canvas falls back
@@ -73,6 +96,7 @@ export async function GET() {
 }
 
 export async function PUT(request: NextRequest) {
+  let addressChanged = false;
   try {
     const session = await auth();
     if (!session?.user?.email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -80,6 +104,14 @@ export async function PUT(request: NextRequest) {
     if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
 
     const body = await request.json();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ error: 'That request was not complete, so nothing was saved.' }, { status: 400 });
+    const existing = await prisma.websiteSettings.findUnique({ where: { userId: user.id }, include: { servicePages: { select: { slug: true } } } });
+    const inNewBuilder = !!existing && !!(await prisma.visualWebsite.findUnique({ where: { id: existing.id }, select: { id: true } }));
+    // Before anything below fills in a field that was not sent.
+    if (inNewBuilder) {
+      const same = (key: string) => key === 'published' && body.published === existing.published;
+      if (Object.keys(body).some(key => body[key] !== undefined && !same(key) && !['slug', 'expectedUpdatedAt', ...PRACTICE_KEYS].includes(key))) throw newBuilder();
+    }
     if (body.siteArchitecture !== undefined && body.siteArchitecture !== null) {
       const parsed = ArchitectureSchema.safeParse(body.siteArchitecture);
       if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid website page map.' }, { status: 400 });
@@ -97,12 +129,11 @@ export async function PUT(request: NextRequest) {
       if (body[key] !== undefined && (typeof body[key] !== 'string' || body[key].length > (key === 'seoTitle' ? 100 : 300))) return NextResponse.json({ error: 'Shorten the search title or description.' }, { status: 400 });
     }
     if (body.stickyBooking !== undefined && typeof body.stickyBooking !== 'boolean') return NextResponse.json({ error: 'Invalid mobile booking setting.' }, { status: 400 });
-    const existing = await prisma.websiteSettings.findUnique({ where: { userId: user.id }, include: { servicePages: { select: { slug: true } } } });
     // A blank editor submits an empty address. Preserve an existing address or
     // allocate one from the full unique user ID; never save the shared empty slug.
-    if (body.slug == null || (typeof body.slug === 'string' && !body.slug.trim())) {
-      body.slug = existing?.slug || `practice-${user.id}`;
-    }
+    const blankAddress = body.slug == null || (typeof body.slug === 'string' && !body.slug.trim());
+    const address = blankAddress ? (existing && !existing.slug ? `practice-${user.id}` : null) : body.slug === existing?.slug ? null : cleanAddress(body.slug);
+    if (!address && !blankAddress && body.slug !== existing?.slug) return NextResponse.json({ error: 'Use small letters, numbers and dashes in the website address. Start and end with a letter or a number, with 3 to 60 in total.', field: 'slug' }, { status: 400 });
     if (body.siteArchitecture?.pages?.some((p: any) => existing?.servicePages.some(s => s.slug === p.slug))) return NextResponse.json({ error: 'A page address is already used by an existing service page. Choose a different address to preserve its link.' }, { status: 400 });
     if (body.restoreVersionId) {
       if (!existing) return NextResponse.json({ error: 'Save a draft first.' }, { status: 409 });
@@ -113,6 +144,7 @@ export async function PUT(request: NextRequest) {
       if (!websitePlanAllows(user.plan, 'remove-badge')) restored.hideBuiltWith = existing.hideBuiltWith === true;
       if (body.expectedUpdatedAt !== existing.updatedAt.toISOString()) return NextResponse.json({ error: 'Your draft changed in another tab. Reload before restoring.' }, { status: 409 });
       const updated = await prisma.$transaction(async tx => {
+        await lockOlder(tx, existing.id);
         const result = await tx.websiteSettings.updateMany({ where: { id: existing.id, updatedAt: existing.updatedAt }, data: { ...restored, ...(existing.published && !existing.publishedContent ? { publishedContent: contentSnapshot(existing) } : {}) } });
         if (!result.count) throw new Error('VERSION_CONFLICT');
         await tx.websiteVersion.create({ data: { websiteSettingsId: existing.id, name: 'Safety copy before restore', content: contentSnapshot(existing) } });
@@ -131,6 +163,15 @@ export async function PUT(request: NextRequest) {
     }
     if (body?.bookingUrl && !/^https?:\/\//i.test(body.bookingUrl)) {
       return NextResponse.json({ error: 'Use a complete appointment link starting with https:// or http://.' }, { status: 400 });
+    }
+
+    if (existing && inNewBuilder) {
+      if (typeof body.expectedUpdatedAt === 'string' && body.expectedUpdatedAt !== existing.updatedAt.toISOString()) return NextResponse.json({ error: 'draft_conflict', updatedAt: existing.updatedAt.toISOString() }, { status: 409 });
+      if (address) { await moveAddress(existing.id, user.id, address); addressChanged = address !== existing.slug; }
+      const data = Object.fromEntries(PRACTICE_KEYS.filter(key => body[key] !== undefined).map(key => [key, body[key]]));
+      if (Object.keys(data).length) await prisma.websiteSettings.update({ where: { id: existing.id }, data });
+      addressChanged = false;
+      return NextResponse.json(await prisma.websiteSettings.findUnique({ where: { id: existing.id }, include: SETTINGS_INCLUDE }));
     }
 
     // Embedded in-page booking calendar is a Starter/Pro feature. Free plans can
@@ -199,12 +240,18 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    const settings = await prisma.websiteSettings.upsert({
+    if (existing && address) { await moveAddress(existing.id, user.id, address); addressChanged = address !== existing.slug; }
+    const settings = await prisma.$transaction(async tx => {
+    // The first address: locks the list of old addresses before the settings row, as changeAddress does.
+    const wanted = address ?? `practice-${user.id}`, first = existing ? existing.slug : await freeAddress(tx, user.id, wanted);
+    if (address && !existing && first !== address) throw taken();
+    if (existing) await lockOlder(tx, existing.id);
+    return tx.websiteSettings.upsert({
       where: { userId: user.id },
       create: {
         userId: user.id,
         siteArchitecture: body.siteArchitecture ?? Prisma.JsonNull,
-        slug: body.slug,
+        slug: first,
         published: false,
         theme: body?.theme ?? 'professional',
         tone: body?.tone ?? 'warm',
@@ -244,7 +291,6 @@ export async function PUT(request: NextRequest) {
       },
       update: {
         ...(existing?.published && !existing.publishedContent ? { publishedContent: contentSnapshot(existing) } : {}),
-        ...(body?.slug !== undefined && { slug: body.slug }),
         ...(body?.siteArchitecture !== undefined && { siteArchitecture: body.siteArchitecture ?? Prisma.JsonNull }),
 
         ...(body?.theme !== undefined && { theme: body.theme }),
@@ -287,11 +333,19 @@ export async function PUT(request: NextRequest) {
       },
       include: SETTINGS_INCLUDE,
     });
+    }, { maxWait: 5000, timeout: 15_000 });
+    addressChanged = false;
 
     if (isPublish) await recordEvent(user.id, ACTIVATION_EVENTS.WEBSITE_PUBLISHED, { slug: settings.slug, via: 'settings' });
 
     return NextResponse.json(settings);
   } catch (error) {
+    // The address is saved on its own, so when a later step fails, say so.
+    if (addressChanged) {
+      console.error('Update website settings after the address:', error);
+      return NextResponse.json({ error: "Your new website address is saved, but I couldn't confirm your other changes. Reload the page to check." }, { status: error instanceof Refused ? error.status : 500 });
+    }
+    if (error instanceof Refused) return NextResponse.json(error.answer, { status: error.status });
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && String(error.meta?.target).includes('slug')) {
       return NextResponse.json({ error: 'That website address is already in use. Choose a different address in Settings.', field: 'slug' }, { status: 409 });
     }

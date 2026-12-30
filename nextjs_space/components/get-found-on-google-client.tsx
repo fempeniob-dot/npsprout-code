@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { useAgentChat } from '@/hooks/use-agent-chat';
+import { REVIEW_BUTTON, REVIEW_CHAT_HREF, REVIEW_TASKS } from '@/lib/task-links';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -77,6 +79,7 @@ function Block({ id }: { id: string }) {
 }
 
 export function GetFoundOnGoogleClient() {
+  const chat = useAgentChat();
   const [refOpen, setRefOpen] = useState(false);
 
   return (
@@ -175,11 +178,11 @@ export function GetFoundOnGoogleClient() {
             <Globe className="h-5 w-5" style={{ color: NAVY }} />
             <h3 className="text-sm font-semibold text-gray-900 mt-2">Build a website that helps you rank</h3>
             <p className="text-xs text-gray-600 mt-1 leading-relaxed">
-              A location-focused website boosts your Google ranking. Ours builds one with the right medical SEO in minutes.
+              A location-focused website boosts your Google ranking. Webster can make one with you in My Website.
             </p>
-            <Link href="/website-builder">
+            <Link href="/my-website">
               <Button variant="outline" size="sm" className="mt-3">
-                Open Website Builder <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                Open My Website <ArrowRight className="h-3.5 w-3.5 ml-1" />
               </Button>
             </Link>
           </CardContent>
@@ -187,15 +190,17 @@ export function GetFoundOnGoogleClient() {
         <Card className="border-gray-200">
           <CardContent className="p-5">
             <Star className="h-5 w-5" style={{ color: NAVY }} />
-            <h3 className="text-sm font-semibold text-gray-900 mt-2">Collect reviews the compliant way</h3>
+            <h3 className="text-sm font-semibold text-gray-900 mt-2">{REVIEW_TASKS.review_request.title}</h3>
             <p className="text-xs text-gray-600 mt-1 leading-relaxed">
-              Once your profile is live, keep reviews flowing without breaking FTC or HIPAA rules. Our tools are built for it.
+              {REVIEW_TASKS.review_request.text}
             </p>
-            <Link href="/reviews">
-              <Button variant="outline" size="sm" className="mt-3">
-                Open Review Booster <ArrowRight className="h-3.5 w-3.5 ml-1" />
-              </Button>
-            </Link>
+            {chat && (
+              <Link href={REVIEW_CHAT_HREF}>
+                <Button variant="outline" size="sm" className="mt-3">
+                  {REVIEW_BUTTON} <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                </Button>
+              </Link>
+            )}
           </CardContent>
         </Card>
       </div>

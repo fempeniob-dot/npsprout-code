@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { htmlToText, normalizeAddress, parseRaw, type ParsedMail } from '@/lib/listings/mailbox';
 import { stopActiveRuns } from '@/lib/outreach/send';
 import { emailHash, normalizeEmail } from '@/lib/outreach/rules';
+import { isAllowedAgain } from '@/lib/outreach/allow-again';
 import { ensureOutreachMailbox, markInboundMailLive, splitTag, taggedAddress } from '@/lib/outreach/reply-address';
 
 /**
@@ -124,11 +125,11 @@ export async function matchReply(a: { userId: string; tag: string | null; from: 
 /**
  * What the manual "They replied" button does, for an email reply: mark the sent email replied, mark the
  * contact engaged (move to warm unless they asked to stop), log the reply on the timeline, stop sequences.
- * Opt-out replies also add the address to the member's do-not-email list (CAN-SPAM; undo is one click).
+ * Opt-out replies also put the partner's addresses on the member's do-not-email list (CAN-SPAM). There is no undo.
  */
 export async function applyReplyToPipeline(a: { userId: string; replyId: string; contactId: string; outreachEmailId: string | null; snippet: string; intent: ReplyIntent; fromEmail: string; at?: Date }) {
   const at = a.at ?? new Date();
-  const contact = await prisma.referralContact.findFirst({ where: { id: a.contactId, userId: a.userId }, select: { id: true, stage: true, repliedAt: true } });
+  const contact = await prisma.referralContact.findFirst({ where: { id: a.contactId, userId: a.userId }, select: { id: true, email: true, stage: true, repliedAt: true } });
   if (!contact) return { movedToWarm: false, suppressed: false };
   if (a.outreachEmailId) {
     await prisma.outreachEmail.updateMany({ where: { id: a.outreachEmailId, userId: a.userId, repliedAt: null }, data: { repliedAt: at, status: 'replied' } });
@@ -152,28 +153,34 @@ export async function applyReplyToPipeline(a: { userId: string; replyId: string;
     await prisma.contactActivity.create({ data: { contactId: contact.id, type: 'stage_change', description: `Moved from ${contact.stage} to warm after an email reply`, metadata: { replyId: a.replyId } } });
   }
   let suppressed = false;
-  if (a.intent === 'opt_out' && a.fromEmail) suppressed = await suppressAddress(a.userId, a.fromEmail, 'reply_opt_out');
+  // Both the address they wrote from and the one we have on file.
+  if (a.intent === 'opt_out') suppressed = await suppressAddresses(a.userId, [a.fromEmail, contact.email], 'reply_opt_out');
   await stopActiveRuns(contact.id, a.intent === 'opt_out' ? 'asked_to_stop' : 'replied').catch((e) => console.error('[inbox] stopActiveRuns', e));
   return { movedToWarm, suppressed };
 }
 
+/**
+ * Every opt-out saves its own dated row, also when the address is already on the list. A saved written request is
+ * compared with the newest opt-out by date (allow-again.ts), so a skipped row could let emails out again.
+ */
 export async function suppressAddress(userId: string, email: string, reason: string): Promise<boolean> {
   const norm = normalizeEmail(email);
   const hash = emailHash(norm);
-  const existing = await prisma.emailSuppression.findFirst({ where: { emailHash: hash, userId }, select: { id: true } });
-  if (existing) return true;
   await prisma.emailSuppression.create({ data: { userId, emailHash: hash, email: norm, reason } });
   return true;
 }
 
-export async function unsuppressAddress(userId: string, email: string) {
-  const res = await prisma.emailSuppression.deleteMany({ where: { userId, emailHash: emailHash(normalizeEmail(email)), reason: { in: ['reply_opt_out', 'inbox_stop'] } } });
-  return res.count > 0;
+export async function suppressAddresses(userId: string, emails: Array<string | null | undefined>, reason: string): Promise<boolean> {
+  const list = Array.from(new Set(emails.filter((e): e is string => Boolean(e?.trim())).map(normalizeEmail)));
+  for (const e of list) await suppressAddress(userId, e, reason);
+  return list.length > 0;
 }
 
 export async function isAddressSuppressed(userId: string, email: string) {
-  const row = await prisma.emailSuppression.findFirst({ where: { emailHash: emailHash(normalizeEmail(email)), OR: [{ userId }, { userId: null }] }, select: { id: true } });
-  return Boolean(row);
+  const hash = emailHash(normalizeEmail(email));
+  if (await prisma.emailSuppression.findFirst({ where: { emailHash: hash, userId: null }, select: { id: true } })) return true;
+  const own = await prisma.emailSuppression.findFirst({ where: { emailHash: hash, userId }, select: { id: true } });
+  return Boolean(own) && !(await isAllowedAgain({ userId, email }));
 }
 
 // ---------- ingest ----------
@@ -242,6 +249,10 @@ export async function ingestOutreachReply(mailbox: { id: string; userId: string;
     try {
       await applyReplyToPipeline({ userId: mailbox.userId, replyId: reply.id, contactId: match.contactId, outreachEmailId: match.outreachEmailId, snippet: reply.snippet, intent, fromEmail: from });
     } catch (e) { console.error('[inbox] pipeline update failed', e); }
+  }
+  // An opt-out counts even when we cannot tell which contact wrote it.
+  if (!match.contactId && from && intent === 'opt_out' && source !== 'demo' && !match.isTest) {
+    await suppressAddress(mailbox.userId, from, 'reply_opt_out').catch((e) => console.error('[inbox] opt-out not saved', e));
   }
   if (source === 'cloudflare') await markInboundMailLive();
   if (mailbox.forwardCopy && trusted && intent !== 'auto_reply' && source !== 'demo') {

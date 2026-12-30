@@ -10,6 +10,7 @@
  * previous `/api/practice-assets` PUT handler; behaviour is unchanged for the form.
  */
 import { prisma } from '@/lib/db';
+import { freeAddress } from '@/lib/website-workspace/address';
 import { practiceInformationComplete, practiceInformationChecks } from '@/lib/journey';
 import { phoneValidationError } from '@/lib/phone-validation';
 import { patientGroups, normalizeDeliveryModes } from '@/lib/practice-answer-options';
@@ -321,8 +322,11 @@ export async function savePracticeAnswers(
       // Slug is required + unique. Derive a stable, collision-resistant one.
       const base = (practiceName || user.name || 'practice')
         .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'practice';
-      const slug = `${base}-${user.id.slice(-6)}`;
-      await prisma.websiteSettings.create({ data: { userId: user.id, slug, ...wData } });
+      // An address another practice has or had is never given out again.
+      await prisma.$transaction(async tx => {
+        const slug = await freeAddress(tx, user.id, `${base}-${user.id.slice(-6)}`);
+        await tx.websiteSettings.create({ data: { userId: user.id, slug, ...wData } });
+      }, { maxWait: 5000, timeout: 15_000 });
     }
   }
 

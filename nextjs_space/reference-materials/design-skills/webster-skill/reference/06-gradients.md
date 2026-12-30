@@ -11,4 +11,4 @@ A gradient is soft light on a surface, like a morning sky. It gives depth and mo
 - Words must be readable on the lightest and the darkest part.
 - No purple to blue, no neon, no rainbow.
 
-Built in: Living Green, Open Water, First Light, Soft Stone, Full Bloom, Fresh Citrus. Flat on purpose: Cut Paper, Quiet Page, City Grid. Tool: set_style_direction, gradient true or false.
+Built in: Living Green, Open Water, First Light, Soft Stone, Full Bloom, Fresh Citrus. Flat on purpose: Cut Paper, Quiet Page, City Grid. Tool: set_look for the colors, set_code on one section for its own gradient.

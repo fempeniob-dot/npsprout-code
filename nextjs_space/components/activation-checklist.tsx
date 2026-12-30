@@ -97,9 +97,9 @@ export function ActivationChecklist({ activation, greeting }: Props) {
     >
       <div className="flex flex-col gap-6 px-6 pb-6 pt-7 sm:px-8 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 flex-1">
-          <h1 id="home-greeting" className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
+          <h2 id="home-greeting" className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
             <AccentGreeting text={greeting} />
-          </h1>
+          </h2>
           <p className="mt-2 max-w-2xl text-base leading-relaxed text-white/75">
             {journey ? 'Four steps to get your practice found and referred. Finish each one to unlock the next tool.' : 'Build your practice presence one step at a time. Start with the next action below.'}
           </p>
@@ -116,7 +116,7 @@ export function ActivationChecklist({ activation, greeting }: Props) {
                   <Palette className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden />
                   <p className="text-sm leading-relaxed text-white/80">
                     <span className="font-semibold text-white">Your Practice Brand Kit is your design guide.</span>{' '}
-                    Set your logo, brand color and contact details once, and they carry through your website builder journey.{' '}
+                    Set your logo, brand color and contact details once, and they carry through to My Website.{' '}
                     <Link
                       href="/practice-brand-kit"
                       className="inline-flex min-h-[32px] items-center gap-1 font-semibold text-white underline underline-offset-2 hover:text-white/90"

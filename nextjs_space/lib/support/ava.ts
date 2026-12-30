@@ -91,7 +91,7 @@ export async function callAva(system: string, history: { role: 'user' | 'assista
 /** Page-aware suggested questions shown as chips. */
 export function suggestedQuestions(pathname: string): string[] {
   if (pathname.startsWith('/referrals')) return ['How do email sequences work?', "Why can't I add more contacts?", 'Where do replies to my emails go?', 'How do handwritten cards work?'];
-  if (pathname.startsWith('/website-builder')) return ['Change my headline to …', 'Hide the FAQ section', 'How do I use my own domain?', 'How do I publish my website?'];
+  if (pathname.startsWith('/my-website')) return ['How do I change my website?', 'How do I go back to an earlier version?', 'How do I use my own domain?', 'How do I put my website live?'];
   if (pathname.startsWith('/listings') || pathname.startsWith('/psych-today')) return ['How long does directory setup take?', 'What does "Needs you" mean?', 'Do I pay Psychology Today separately?', 'Which directories are in my plan?'];
   if (pathname.startsWith('/get-found-on-google')) return ['How do I get a Google Business Profile?', 'What is video verification?', 'Which plan includes Google setup?', 'How long until I show on Google?'];
   if (pathname.startsWith('/learning') || pathname.startsWith('/academy')) return ['How do I get a certificate?', 'Is the Academy free?', 'Where is my course progress?', 'What courses should I start with?'];

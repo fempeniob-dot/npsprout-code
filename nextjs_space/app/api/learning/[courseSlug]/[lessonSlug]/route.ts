@@ -3,6 +3,8 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
+import { agentChatOpen } from '@/lib/feature-access';
+import { currentTool, isReviewLink } from '@/lib/task-links';
 import { prisma } from '@/lib/db';
 import { ALL_COURSES } from '@/lib/learning-content';
 
@@ -46,8 +48,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ courseS
       order: lesson.order,
       content: JSON.parse(lesson.content),
       lastUpdated: staticLesson?.lastUpdated || null,
-      toolSpotlight: lesson.toolSpotlight,
-      toolName: lesson.toolName,
+      ...currentTool(lesson, isReviewLink(lesson.toolSpotlight) ? await agentChatOpen(session.user.id) : true),
       keyTakeaway: lesson.keyTakeaway,
       quizQuestions: lesson.quizQuestions.map((q: any) => ({
         id: q.id,

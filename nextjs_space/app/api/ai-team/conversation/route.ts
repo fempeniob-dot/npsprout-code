@@ -7,6 +7,8 @@ import { getAiAgent } from '@/lib/ai-team/agents';
 import { taskStatus } from '@/lib/browser-vision/task-outcome';
 import { readResearchEvidence } from '@/lib/browser-vision/research-evidence';
 import { readToolResults } from '@/lib/ai-team/data-work';
+import { publicChanges } from '@/lib/ai-team/direct-changes';
+import { readJob, stateNow } from '@/lib/ai-team/jobs';
 
 /** GET /api/ai-team/conversation?agent=sage — the member's latest thread with that agent (including pendingAction cards). */
 export async function GET(req: Request) {
@@ -21,18 +23,20 @@ export async function GET(req: Request) {
     select: {
       id: true,
       messages: {
-        orderBy: { createdAt: 'asc' },
+        // The newest 60. A result that arrived while the page was closed is the last message, so it must be among them.
+        orderBy: { createdAt: 'desc' },
         take: 60,
         select: { id: true, role: true, content: true, meta: true, createdAt: true },
       },
     },
   });
+  conv?.messages.reverse();
   if (!conv) return NextResponse.json({ conversationId: null, messages: [] }, { headers: { 'Cache-Control': 'no-store' } });
   return NextResponse.json(
     {
       conversationId: conv.id,
       messages: conv.messages
-        .filter((m) => m.role === 'user' || m.role === 'assistant')
+        .filter((m) => (m.role === 'user' && !(m.meta as { start?: unknown } | null)?.start) || m.role === 'assistant')
         .map((m) => {
           const meta =
             (m.meta as {
@@ -51,6 +55,7 @@ export async function GET(req: Request) {
               pendingAction?: unknown;
               research?: unknown;
               source?: string;
+              answers?: string[];
             } | null) || {};
           const execution = meta.kind === 'browser' && meta.executionId ? conv.messages.find(row => row.id === meta.executionId && row.role === 'system')?.meta as Record<string, unknown> | undefined : undefined;
           const research = readResearchEvidence(execution?.research, meta.executionId, agent.copilotAgentId);
@@ -62,7 +67,10 @@ export async function GET(req: Request) {
             attachments: meta.attachments || [],
             toolResults: readToolResults(meta.toolResults),
             ...(meta.source === 'remote_browser' && meta.executionId ? { executionId: meta.executionId, research: readResearchEvidence(meta.research, meta.executionId, agent.copilotAgentId) } : {}),
+            ...(publicChanges(meta).length ? { changes: publicChanges(meta) } : {}),
             ...(meta.pendingAction ? { pendingAction: meta.pendingAction } : {}),
+            ...(readJob(meta) ? { jobState: stateNow(readJob(meta)!, Date.now()) } : {}),
+            ...(meta.answers?.length && !meta.resolved && m.id === conv.messages.at(-1)?.id ? { answers: meta.answers } : {}),
             kind: meta.kind ?? 'say',
             resolved: !!meta.resolved,
             createdAt: m.createdAt.toISOString(),

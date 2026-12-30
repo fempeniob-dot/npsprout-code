@@ -11,7 +11,7 @@ export const VISION_POLICY = {
   // Keep credential/payment/admin boundaries; normal member screens have no agent-only ban.
   protectedRoots: ['/checkout', '/mail-credits', '/card-orders', '/auth', '/copilot/connect', '/fulfillment', '/admin'],
   allowedPaths: [
-    '/website-builder', '/dashboard', '/workspace', '/analytics', '/practice-websites',
+    '/dashboard', '/agents', '/needs-ok', '/workspace', '/analytics', '/practice-websites',
     '/how-it-works', '/directory-listings', '/referral-network', '/tools', '/practice-info',
     '/settings', '/onboarding', '/inbox', '/referrals', '/reviews', '/listings', '/academy',
     '/academy-onboarding', '/bio-generator', '/community-groups', '/content-calendar',
@@ -26,21 +26,21 @@ export const SENSITIVE_SELECTOR =
 
 export function normalizeAppPath(raw: string): string {
   const path = raw.replace(/\/$/, '') || '/';
-  return path === '/website' ? '/website-builder' : path;
+  return path === '/website' || path === '/website-builder' || path.startsWith('/website-builder/') ? '/my-website' : path;
 }
 
 export function allowedPage(raw: string): boolean {
   if (!/^\/[A-Za-z0-9_/-]*$/.test(raw) || raw.includes('//')) return false;
   const path = normalizeAppPath(raw);
-  // Website agents may inspect/control only the visual editor, not chooser/basic/premium editors.
-  if (path === '/website-builder' || (path.startsWith('/website-builder/') && !/^\/website-builder\/[A-Za-z0-9_-]+\/stage$/.test(path))) return false;
+  // The website is changed on the server, where it is checked and can be undone, so agents never work on this screen.
+  if (path === '/my-website' || path.startsWith('/my-website/')) return false;
   if (VISION_POLICY.protectedRoots.some((p) => path === p || path.startsWith(p + '/'))) return false;
   return VISION_POLICY.allowedPaths.some((p) => path === p || path.startsWith(p + '/'));
 }
 
-/** The visual editor holds public website content, so the practice's own phone, email and service words belong there. */
+/** The website builder holds public website content, so the practice's own phone, email and service words belong there. */
 export function websiteEditorPage(page?: string | null): boolean {
-  return typeof page === 'string' && /^\/website-builder\/[A-Za-z0-9_-]+\/stage$/.test(page);
+  return typeof page === 'string' && /^\/my-website(\/|$)/.test(page);
 }
 
 export function redact(text: string, page?: string | null): string {
@@ -62,14 +62,30 @@ const ONE_PATIENT_RE = [
   /\b(?!(?:Every|Each|Anyone|Everyone|Someone|Nobody|If|When|What|Once|Who|You|Child|Teen|Adult|Autism|Anxiety|Depression)\b)[A-Z][a-z]+(?:\s+[A-Z][a-z.]*)?\s+(?:was|has been|had been)\s+(?:\w+\s+)?diagnosed\b/,
 ];
 
+/** Everyday wording about patients in general. A name after "new patient" is not on this list, so it stays blocked. */
+const PUBLIC_PATIENT_RE = [
+  /\b(?:new\s+)?patients?\s+(?:portal|forms?|care|center|resources?|reviews?|experience|education|safety|support|information|privacy|rights|intake|login)\b/gi,
+  /\bpatient\s+(?:centered|focused|first|friendly)\b/gi,
+  /\b(?:every|each|any)\s+patient\b(?!\s*:)/gi,
+  /\b(?:new|existing|returning|established|prospective)\s+patient(?=\s*(?:[.,!?"]|$)|\s+(?:visits?|appointments?|evaluations?|consultations?|specials?|offers?|packets?|paperwork|registration|inquir(?:y|ies)|questions?|calls?|sessions?|welcome)\b)/gi,
+];
+/** "patients" in general is fine. Naming people, or telling one patient's story, is not. */
+const NAMED_PATIENTS_RE = [
+  /\bpatients,?\s+(?:named|called)\b/i,
+  /\bone of (?:my|our|her|his|their|the) patients\b/i,
+  /\b[Pp]atients(?::|,)?\s+(?:(?:like|such as|including)\s+)?[A-Z][a-z]+\s+(?:and\s+)?[A-Z][a-z]+(?:\s+(?:and\s+)?[A-Z][a-z]+)*\s*(?:[;(]|(?:is|are|was|were|has|have|had|came|started|told|said)\b)/,
+  /\b[Pp]atients\s+(?:like|such as|including)\s+[A-Z][a-z]+\s+[A-Z][a-z]+\b/,
+];
+
 export function hasSensitiveRequest(text: string, page?: string | null) {
   if (websiteEditorPage(page)) {
     // Normalize common key separators/casing before inspection, not before rendering.
     const normalized = text.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ');
-    // Permit public navigation/service wording, not arbitrary patient narratives or records.
-    const publicCopy = normalized.replace(/\b(?:new\s+)?patients?\s+(?:portal|forms?|care|center|resources?|reviews?|experience|education|safety|support|information|privacy|rights|intake|login)\b/gi, 'public service');
+    // Permit public wording about patients in general, not one person's story or records.
+    const publicCopy = PUBLIC_PATIENT_RE.reduce((copy, r) => copy.replace(r, 'public service'), normalized);
     return EDITOR_SECRET_RE.test(normalized) || /\b(?:access|refresh|auth|bearer|session)\s*token\b|\b(?:private|secret)\s*key\b|\bclient\s*secret\b/i.test(normalized) ||
-      /\bpatients?\b|\bmedical\s+records?\b|\bssn\b/i.test(publicCopy) ||
+      /\bpatient\b|\bmedical\s+records?\b|\bssn\b/i.test(publicCopy) ||
+      NAMED_PATIENTS_RE.some((r) => r.test(normalized)) ||
       ONE_PATIENT_RE.some((r) => new RegExp(r.source, 'i').test(normalized)) || redact(text, page) !== text;
   }
   return (

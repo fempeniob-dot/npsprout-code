@@ -75,7 +75,7 @@ export const JOURNEY_LOCKED_FEATURES = ['website-builder', 'listings', 'referral
 // target is still locked (so we never send a member back to a locked page).
 export const JOURNEY_FEATURE_ROUTES: Record<string, string> = {
   'practice-info': '/practice-info',
-  'website-builder': '/website-builder',
+  'website-builder': '/my-website',
   listings: '/listings',
   referrals: '/referrals',
   'google-visibility': '/get-found-on-google',
@@ -84,7 +84,7 @@ export const JOURNEY_FEATURE_ROUTES: Record<string, string> = {
 
 // One-line "what this tool does" blurb for the locked-page pattern.
 export const JOURNEY_FEATURE_BLURB: Record<string, string> = {
-  'website-builder': 'Build and publish your professional practice website.',
+  'website-builder': 'Make your practice website and put it live.',
   listings: 'Get listed in the directories patients search.',
   referrals: 'Find and nurture local referral partners.',
   'google-visibility': 'Help patients find you on Google.',
@@ -248,7 +248,7 @@ export const JOURNEY_STEPS: JourneyStep[] = [
   },
   {
     stage: 2, title: 'Build and publish your website', detail: 'Create the link your directories and referral partners will use',
-    href: '/website-builder', feature: 'website-builder', cta: 'Publish my website', unlocks: ['listings'],
+    href: '/my-website', feature: 'website-builder', cta: 'Publish my website', unlocks: ['listings'],
   },
   {
     stage: 3, title: 'Request your first directory listing', detail: 'Pick a directory and ask us to list you',

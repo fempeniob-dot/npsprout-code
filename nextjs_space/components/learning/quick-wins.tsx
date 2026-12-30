@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Zap, ChevronDown, ChevronRight, CheckCircle2, ExternalLink, Clock, Star, Trophy, Flame } from 'lucide-react';
 import { QUICK_WINS, type QuickWin } from '@/lib/quick-wins-data';
 import { useRouter } from 'next/navigation';
+import { useAgentChat } from '@/hooks/use-agent-chat';
 
 type CategoryId = 'start-here' | 'getting-traction' | 'advanced-growth';
 
@@ -40,6 +41,7 @@ const TIER_CONFIG: Record<CategoryId, { label: string; sublabel: string; gradien
 
 export default function QuickWins() {
   const router = useRouter();
+  const chat = useAgentChat();
   const [selectedCategory, setSelectedCategory] = useState<CategoryId>('start-here');
   const [expandedWin, setExpandedWin] = useState<string | null>(null);
   const [completedSteps, setCompletedSteps] = useState<Record<string, Set<number>>>({});
@@ -191,7 +193,7 @@ export default function QuickWins() {
                             })}
                           </div>
 
-                          {win.toolLink && (
+                          {win.toolLink && (chat || !win.toolLink.startsWith('/agents')) && (
                             <button
                               onClick={() => router.push(win.toolLink!)}
                               className="mt-3 inline-flex items-center gap-2 text-sm text-[#23864f] font-medium hover:underline"

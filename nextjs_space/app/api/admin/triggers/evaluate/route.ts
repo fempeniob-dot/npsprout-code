@@ -264,8 +264,8 @@ function getEmailBody(triggerName: string, template: string, firstName: string, 
     website_builder_nudge: `
       <div style="font-family: -apple-system, sans-serif; max-width: 520px; margin: 0 auto;">
         <h2 style="color: #23864f;">Your bios are ready — time for a website?</h2>
-        <p>${name}, you've created multiple practice bios. Why not turn them into a professional website? Our Website Builder makes it easy.</p>
-        <a href="${appUrl}/website-builder" style="display:inline-block;background:#23864f;color:#fff;padding:10px 24px;border-radius:6px;text-decoration:none;margin-top:12px;">Build My Website →</a>
+        <p>${name}, you've created multiple practice bios. Why not turn them into a professional website? Open My Website: Webster makes the first draft and you decide when it goes live.</p>
+        <a href="${appUrl}/my-website" style="display:inline-block;background:#23864f;color:#fff;padding:10px 24px;border-radius:6px;text-decoration:none;margin-top:12px;">Build My Website →</a>
       </div>`,
     referral_celebration: `
       <div style="font-family: -apple-system, sans-serif; max-width: 520px; margin: 0 auto;">

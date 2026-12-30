@@ -14,6 +14,7 @@ import { WinsCelebration } from '@/components/wins-celebration';
 import { StreakMilestoneCelebration, showStreakFreezeEarned } from '@/components/streak-system';
 import { useFeatureAccess } from '@/hooks/use-feature-access';
 import { JOURNEY_DONE_STAGE } from '@/lib/journey';
+import { REVIEW_BUTTON, taskHref } from '@/lib/task-links';
 
 interface DailyMove {
   id: string;
@@ -27,47 +28,11 @@ interface DailyMove {
   whyItAppears?: string;
   completed: boolean;
   completedAt: string | null;
+  review?: { href: string | null };
 }
 
 // Streak milestones for celebrations
 const STREAK_MILESTONES = [3, 7, 14, 21, 30, 60, 90];
-
-// Where “Do now” sends the member. Keyed first by the move’s actionType, with a
-// category fallback so admin-created moves still route somewhere sensible.
-const ACTION_ROUTES: Record<string, string> = {
-  referral_research: '/referrals',
-  intro_email: '/follow-up-sequences',
-  follow_up: '/follow-up-sequences',
-  drop_by: '/referrals',
-  lunch_invite: '/referrals',
-  pt_zip_rotate: '/psych-today',
-  pt_refresh: '/psych-today',
-  group_post: '/community-groups',
-  join_group: '/community-groups',
-  gbp_update: '/get-found-on-google',
-  keyword_update: '/get-found-on-google',
-  bio_update: '/bio-generator',
-  review_request: '/reviews',
-  review_respond: '/reviews',
-  review_signature: '/reviews',
-  thank_you_note: '/card-orders',
-  linkedin_engage: '/social-content',
-  awareness_post: '/social-content',
-  blog_post: '/content',
-  site_speed: '/website-builder',
-  nap_check: '/listings',
-};
-const CATEGORY_ROUTES: Record<string, string> = {
-  'Referral Building': '/referrals',
-  'Networking & Relationship': '/referrals',
-  'Community Engagement': '/community-groups',
-  'Content & Visibility': '/content',
-  'Bio & Profile Updates': '/bio-generator',
-  'Website & Digital Presence': '/website-builder',
-  'Reviews & Reputation': '/reviews',
-};
-const routeForMove = (m: DailyMove) =>
-  ACTION_ROUTES[m.actionType] || CATEGORY_ROUTES[m.category] || '/dashboard';
 
 import { confirmedDailyMove, DAILY_MOVE_BANTER_EVENT } from '@/lib/ai-team/banter';
 
@@ -152,8 +117,10 @@ export function DailyMovesClient() {
   }, []);
 
   const handleDoNow = (move: DailyMove) => {
+    const href = taskHref(move);
+    if (!href) return;
     recordInteraction(move, 'do_now');
-    router.push(routeForMove(move));
+    router.push(href);
   };
 
   const handleLater = async (move: DailyMove) => {
@@ -181,6 +148,11 @@ export function DailyMovesClient() {
       });
       if (res.ok) {
         const data = await res.json();
+        if (data.alreadyDone) { // pressed twice, or done on another page: no second reward
+          toast('This one is already done today.');
+          fetchMoves();
+          return;
+        }
 
         if (confirmedDailyMove(data)) window.dispatchEvent(new Event(DAILY_MOVE_BANTER_EVENT));
 
@@ -227,7 +199,7 @@ export function DailyMovesClient() {
           toast.success('Move completed! +' + (rewards?.totalPoints || moves.find(m => m.id === moveId)?.points || 10) + ' points ✨');
         }
         fetchMoves();
-      }
+      } else toast.error('Failed to complete move');
     } catch {
       toast.error('Failed to complete move');
     }
@@ -387,9 +359,16 @@ export function DailyMovesClient() {
                           </p>
                         )}
                         <div className="mt-3 flex flex-wrap items-center gap-2">
-                          <Button size="sm" className="h-8" onClick={() => handleDoNow(move)}>
-                            Do now <ArrowRight className="w-3.5 h-3.5 ml-1" />
-                          </Button>
+                          {taskHref(move) && (
+                            <Button size="sm" className="h-8" onClick={() => handleDoNow(move)}>
+                              {move.review ? REVIEW_BUTTON : 'Do now'} <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                            </Button>
+                          )}
+                          {move.review && (
+                            <Button size="sm" variant="outline" className="h-8" onClick={() => completeMove(move.id)}>
+                              <Check className="w-3.5 h-3.5 mr-1" /> Mark as done
+                            </Button>
+                          )}
                           <Button size="sm" variant="ghost" className="h-8 text-muted-foreground" disabled={busyId === move.id} onClick={() => handleLater(move)}>
                             Later
                           </Button>

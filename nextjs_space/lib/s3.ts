@@ -76,6 +76,13 @@ export async function getFileUrl(
   return getSignedUrl(s3, command, { expiresIn: 3600 });
 }
 
+/** The whole file, for work on the server. A photo is at most 25 MB. */
+export async function readObject(cloud_storage_path: string, limit = 30 * 1024 * 1024): Promise<Buffer> {
+  const response = await createS3Client().send(new GetObjectCommand({ Bucket: getBucketConfig().bucketName, Key: cloud_storage_path }));
+  if (!response.Body || (response.ContentLength || 0) > limit) throw new Error('The file could not be read.');
+  return Buffer.from(await response.Body.transformToByteArray());
+}
+
 export async function deleteFile(cloud_storage_path: string): Promise<void> {
   const s3 = createS3Client();
   const { bucketName } = getBucketConfig();

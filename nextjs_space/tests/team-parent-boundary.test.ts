@@ -4,7 +4,7 @@ async function main() {
   const win:any={}; win.parent=win;
   (globalThis as any).window=win;
   (globalThis as any).location={search:'?agent-execution=forged-parent-marker'};
-  for(const agentId of ['team-sage','team-webster','team-maildred','team-revi']) {
+  for(const agentId of ['team-sage','team-webster','team-maildred']) {
     const outcome=await runBrowserTask({agentId,task:'Inspect the page',navigate:async()=>{throw new Error('Parent navigation must never run');}}).done;
     assert.equal(outcome.status,'blocked');assert.equal(outcome.success,false);assert.deepEqual(outcome.steps,[]);
   }

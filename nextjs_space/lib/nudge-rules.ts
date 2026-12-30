@@ -4,6 +4,8 @@
  * automatically adapt when courses/features/flows change.
  */
 
+import { REVIEW_NUDGE } from '@/lib/task-links';
+
 export interface NudgeRule {
   id: string;
   nudgeType: 'activation' | 'engagement' | 'retention' | 'learning' | 'feature_discovery';
@@ -159,10 +161,7 @@ export const NUDGE_RULES: NudgeRule[] = [
   {
     id: 'unused_feature_reviews',
     nudgeType: 'feature_discovery',
-    title: 'Boost Your Online Reviews',
-    message: 'Providers with 10+ reviews get 3× more patient inquiries. Let\'s start building yours.',
-    ctaLabel: 'Review Booster',
-    ctaUrl: '/reviews',
+    ...REVIEW_NUDGE,
     priority: 4,
     channel: 'in_app',
     cooldownHours: 336,

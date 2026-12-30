@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { useAgentChat } from '@/hooks/use-agent-chat';
+import { REVIEW_BUTTON, REVIEW_CHAT_HREF } from '@/lib/task-links';
 import {
   Dialog,
   DialogContent,
@@ -42,10 +44,11 @@ const BLOCK_ICONS: Record<string, any> = {
 function nextStepFor(
   result: Recommendation,
   answers: ReadinessAnswers,
+  chat: boolean,
 ): { href: string; label: string; icon: any } {
   if (result.path === 'fix-visibility') {
-    if (answers.primaryGoal === 'reviews') return { href: '/reviews', label: 'Set up reviews', icon: Star };
-    if (answers.primaryGoal === 'website') return { href: '/website-builder', label: 'Build my website', icon: Globe };
+    if (answers.primaryGoal === 'reviews' && chat) return { href: REVIEW_CHAT_HREF, label: REVIEW_BUTTON, icon: Star };
+    if (answers.primaryGoal === 'website') return { href: '/my-website', label: 'Build my website', icon: Globe };
   }
   return { href: '/get-found-on-google', label: 'Start my Google setup', icon: ListChecks };
 }
@@ -57,6 +60,7 @@ interface Props {
 }
 
 export function GoogleReadinessJourney({ open, onOpenChange, onCompleted }: Props) {
+  const chat = useAgentChat();
   const [step, setStep] = useState(0); // 0..QUESTIONS.length-1, then result
   const [answers, setAnswers] = useState<ReadinessAnswers>({});
   const [saving, setSaving] = useState(false);
@@ -312,7 +316,7 @@ export function GoogleReadinessJourney({ open, onOpenChange, onCompleted }: Prop
 
             {/* Actions — next step + close */}
             {(() => {
-              const next = nextStepFor(result, answers);
+              const next = nextStepFor(result, answers, chat);
               return (
                 <div className="mt-5 space-y-2">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400 text-center">Your next step</p>
@@ -327,9 +331,9 @@ export function GoogleReadinessJourney({ open, onOpenChange, onCompleted }: Prop
                   {(() => {
                     const others = [
                       { href: '/get-found-on-google', label: 'Google setup', icon: ListChecks },
-                      { href: '/website-builder', label: 'Build a website', icon: Globe },
-                      { href: '/reviews', label: 'Set up reviews', icon: Star },
-                    ].filter((o) => o.href !== next.href);
+                      { href: '/my-website', label: 'Build a website', icon: Globe },
+                      { href: REVIEW_CHAT_HREF, label: REVIEW_BUTTON, icon: Star },
+                    ].filter((o) => o.href !== next.href && (chat || o.href !== REVIEW_CHAT_HREF));
                     return (
                       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 justify-center">
                         {others.map((o) => (

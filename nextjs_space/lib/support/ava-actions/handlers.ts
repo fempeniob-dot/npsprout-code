@@ -6,8 +6,7 @@
  */
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
-import { LOCKED_FIELDS, type AgentAction } from '@/lib/website-agent-capabilities';
-import { runWebsiteAgent } from '@/lib/website-agent-run';
+import { LOCKED_FIELDS } from '@/lib/website-agent-capabilities';
 import { SETTINGS_WRITE_ALLOWLIST, navigationAllowed, describeCapabilities, type AvaAudience } from './registry';
 
 export interface AvaActor {
@@ -43,69 +42,19 @@ function jsonSafe(key: string, value: unknown): unknown {
 }
 
 // ---------------------------------------------------------------------------
-// website.edit — drives the Site Agent pipeline server-side against the
-// member's own WebsiteSettings row and persists the validated patch.
+// website.edit: Webster does all website work. This only opens Webster with
+// the member's own words filled in. Nothing is changed and nothing is sent
+// until the member presses Send there.
 // ---------------------------------------------------------------------------
-export async function websiteEdit(actor: AvaActor, params: { instruction: string }): Promise<StepOutcome> {
-  const current = await prisma.websiteSettings.findUnique({ where: { userId: actor.userId } });
-  if (!current) {
-    return { status: 'failed', summary: "You don't have a website draft yet. Open My Website and I can help once it exists.", navigate: { path: '/website-builder', label: 'Open My Website' } };
-  }
-  const pages = await prisma.servicePage.findMany({ where: { websiteSettingsId: current.id }, select: { id: true, title: true }, take: 40 }).catch(() => [] as { id: string; title: string }[]);
-
-  const r = await runWebsiteAgent({ message: params.instruction, current, servicePages: pages }, actor.userId, null);
-  if (r.status >= 400) return { status: 'failed', summary: String(r.json?.error || 'The website assistant could not do that just now.') };
-
-  const actions: AgentAction[] = Array.isArray(r.json?.actions) ? r.json.actions : [];
-  if (r.json?.ask && !actions.length) {
-    return { status: 'ask', summary: String(r.json.ask), options: Array.isArray(r.json.options) ? r.json.options.slice(0, 4).map(String) : [] };
-  }
-
-  const patch: Record<string, unknown> = {};
-  const before: Record<string, unknown> = {};
-  const notes: string[] = [];
-  let navigate: StepOutcome['navigate'] = null;
-  const row = current as unknown as Record<string, unknown>;
-
-  for (const a of actions) {
-    if (a.kind === 'patch') {
-      for (const [k, v] of Object.entries(a.patch || {})) {
-        if (LOCKED_FIELDS.includes(k) || !(k in row)) continue; // registry already forbids these; belt and braces
-        patch[k] = v;
-        if (!(k in before)) before[k] = row[k] ?? null;
-      }
-    } else if (a.kind === 'message') {
-      if (a.text) notes.push(a.text);
-    } else if (a.kind === 'navigate') {
-      navigate = { path: '/website-builder', label: 'Open My Website' };
-    } else if (a.kind === 'photo' || a.kind === 'publish' || a.kind === 'page' || a.kind === 'review' || a.kind === 'watchEmbed') {
-      const what = a.kind === 'photo' ? 'AI photos' : a.kind === 'publish' ? 'publishing' : a.kind === 'page' ? 'service pages' : a.kind === 'review' ? 'the improvement review' : 'embedded calendars';
-      notes.push(`I can't do ${what} from here yet — open My Website and the site assistant there will finish it.`);
-      navigate = { path: '/website-builder', label: 'Open My Website' };
-    }
-  }
-
-  const keys = Object.keys(patch);
-  if (keys.length) {
-    const data: Record<string, unknown> = {};
-    for (const k of keys) data[k] = jsonSafe(k, patch[k]);
-    await prisma.websiteSettings.update({ where: { userId: actor.userId }, data: data as Prisma.WebsiteSettingsUpdateInput });
-  }
-
-  const explain = [r.json?.summary, r.json?.explain].filter((s) => typeof s === 'string' && s.trim()).map((s: string) => s.trim());
-  const warnings: string[] = Array.isArray(r.json?.warnings) ? r.json.warnings.filter((w: unknown) => typeof w === 'string') : [];
-  const parts = [...notes, ...explain, ...warnings];
-  let summary = parts.join(' ').trim();
-  if (keys.length) {
-    summary = `${summary ? `${summary} ` : ''}Saved to your website draft (${keys.join(', ')}). It is not published until you publish from My Website.`;
-    if (!navigate) navigate = { path: '/website-builder', label: 'See it in My Website' };
-  } else if (!summary) {
-    summary = 'I did not find anything to change for that. Try naming the section or the exact text you want.';
-  }
-  return { status: keys.length || notes.length || explain.length ? 'done' : 'skipped', summary, navigate, before: keys.length ? before : null, target: { type: 'websiteSettings', id: current.id }, changed: keys };
+export function websiteEdit(params: { instruction: string }): StepOutcome {
+  return {
+    status: 'done',
+    summary: 'Webster, your website agent, can do this with you. Your words are ready in the chat. Nothing has been changed yet.',
+    navigate: { path: `/my-website?ask=${encodeURIComponent(params.instruction)}`, label: 'Open Webster' },
+  };
 }
 
-/** Undo helper for website.edit: write the stored before-state back. */
+/** Undo for website changes saved before Webster took over website work. */
 export async function websiteRestore(actor: AvaActor, before: Record<string, unknown>): Promise<string[]> {
   const data: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(before)) if (!LOCKED_FIELDS.includes(k)) data[k] = jsonSafe(k, v);

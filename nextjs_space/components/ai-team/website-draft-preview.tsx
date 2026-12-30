@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { validPreviewHint } from '@/lib/ai-team/website-preview';
 import styles from './agent-workspace.module.css';
 type Draft = { websiteId: string; revision: number; pageId: string; pages: { id: string; name: string }[]; html: string };
-const previewPolicy = "default-src 'none'; img-src https: data: 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; media-src https:; frame-src 'none'; script-src 'none'; form-action 'none'; base-uri 'none'";
+export const previewPolicy = "default-src 'none'; img-src https: data: 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; media-src https:; frame-src 'none'; script-src 'none'; form-action 'none'; base-uri 'none'";
 /** A read-only projection of the authoritative saved draft, never a second editor or task runner. */
 export default function WebsiteDraftPreview({ websiteId, taskId, active = true }: { websiteId?: string; taskId?: string; active?: boolean }) {
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -105,7 +105,7 @@ export default function WebsiteDraftPreview({ websiteId, taskId, active = true }
   };
   return <section className={styles.draftPreview} aria-label="Website draft preview" data-website-preview={draft?.websiteId || websiteId || ''} data-draft-revision={draft?.revision ?? ''}>
     <div className={styles.surfaceBar}><strong>Saved website draft</strong><button type="button" onClick={() => setPhone(value => !value)} aria-pressed={phone}>{phone ? 'Full width' : 'Phone width'}</button><button type="button" onClick={() => setRefresh(value => value + 1)}>Refresh preview</button></div>
-    <p className={styles.surfaceNote} role="status">{error || (draft ? `Saved revision ${draft.revision} · Visual builder · Not published by this preview. Direct changes appear after saving; no clicks are simulated.` : 'Loading the saved visual-builder draft…')}</p>
+    <p className={styles.surfaceNote} role="status">{error || (draft ? `Saved revision ${draft.revision} · Not published by this preview. Direct changes appear after saving; no clicks are simulated.` : 'Loading your saved draft…')}</p>
     {error && target.pageId && <button type="button" className={styles.surfaceNote} onClick={() => setTarget({ pageId: '', sectionId: '' })}>Show saved homepage</button>}
     {draft && <>
       <div className={styles.surfaceBar}><label>Preview page<select aria-label="Preview page" value={draft.pageId} onChange={event => { setDraft(null); setTarget({ pageId: event.target.value, sectionId: '' }); }}>{draft.pages.map(page => <option key={page.id} value={page.id}>{page.name}</option>)}</select></label>

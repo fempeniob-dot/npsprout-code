@@ -195,7 +195,7 @@ export const TOOL_MARKETING: ToolMarketingData[] = [
     courseSlug: 'practice-website',
     courseTitle: 'Your Practice Website: What Matters',
     featureKey: 'website-builder',
-    appRoute: '/website-builder',
+    appRoute: '/my-website',
     icon: Globe,
     gradient: 'from-cyan-600 to-blue-600',
     gradientFrom: '#0891b2',

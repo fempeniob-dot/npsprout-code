@@ -7,6 +7,7 @@ import { allowMessage } from '@/lib/support/shared';
 import { teamTurn } from '@/lib/ai-team/engine';
 import { turnResponse } from '@/lib/ai-team/turn-response';
 import { getAiAgent } from '@/lib/ai-team/agents';
+import { FocusSchema } from '@/lib/visual-builder/focus';
 import type { ApprovalMode } from '@/lib/ai-team/execution-policy';
 
 function parseApprovalMode(raw: unknown): ApprovalMode {
@@ -16,7 +17,7 @@ function parseApprovalMode(raw: unknown): ApprovalMode {
 
 /** POST /api/ai-team/step { agentId, message, conversationId?, approvalMode? } — one turn with an AI-team agent. */
 export async function POST(req: Request) {
-  return turnResponse(req, async () => {
+  return turnResponse(req, async (emit) => {
     const session = await auth();
     const userId = session?.user?.id;
     if (!userId) return NextResponse.json({ error: 'Please sign in' }, { status: 401 });
@@ -30,6 +31,9 @@ export async function POST(req: Request) {
     if (body.fileIds !== undefined && (!Array.isArray(body.fileIds) || body.fileIds.length > 6 || body.fileIds.some((id: unknown) => typeof id !== 'string'))) {
       return NextResponse.json({ error: 'Attach up to six files per message.' }, { status: 400 });
     }
+    const focus = body.focus === undefined || body.focus === null ? undefined : FocusSchema.safeParse(body.focus);
+    // Refused, not ignored: without it the change could land anywhere on the website.
+    if (focus && !focus.success) return NextResponse.json({ error: 'Circle the part again, then send your message.' }, { status: 400 });
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { firstName: true, name: true, role: true } });
     if (!user) return NextResponse.json({ error: 'Please sign in' }, { status: 401 });
     try {
@@ -40,6 +44,8 @@ export async function POST(req: Request) {
         agentId: typeof body?.agentId === 'string' ? body.agentId : 'sage',
         message,
         fileIds: body.fileIds,
+        focus: focus?.data,
+        onStep: (label, agentId) => emit({ type: 'step', label, agentId }),
         approvalMode: parseApprovalMode(body?.approvalMode),
         conversationId: typeof body?.conversationId === 'string' ? body.conversationId : null,
         page:

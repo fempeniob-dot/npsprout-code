@@ -1043,7 +1043,7 @@ export function PostcardStudio({ contacts, onSent, focusContactId, onFocusHandle
                   {step === 0 ? 'Send a handwritten mail' : step === 1 ? 'Preview my mail' : step === 2 ? 'Confirm addresses' : 'Review my mail'} <ArrowRight className="w-4 h-4" />
                 </Button>
               ) : (
-                <Button data-coach="pc-send" size="sm" onClick={sendPostcards} disabled={sending || !approved || !addressesReady || !message.trim() || overLimit || compliance?.compliant === false} className="gap-1.5 bg-[#23864f] hover:bg-[#1c6d41]">
+                <Button data-coach="pc-send" data-agent-send size="sm" onClick={sendPostcards} disabled={sending || !approved || !addressesReady || !message.trim() || overLimit || compliance?.compliant === false} className="gap-1.5 bg-[#23864f] hover:bg-[#1c6d41]">
                   {sending ? <><Loader2 className="w-4 h-4 animate-spin" /> Sending…</> : <><Send className="w-4 h-4" /> {options.sandbox ? 'Send test mail' : `Send ${selectedContacts.length} ${plural(selectedContacts.length)}`}</>}
                 </Button>
               )}

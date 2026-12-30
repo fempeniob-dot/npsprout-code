@@ -7,6 +7,7 @@ import { prisma } from '@/lib/db';
 import { appendExecutionEvent } from '@/lib/ai-team/execution-ledger';
 import { executionRefs } from '@/lib/ai-team/execution-context';
 import { deliverToContact, identityFor, isEmailSandbox, loadSender, publicBaseUrl, remainingFor } from '@/lib/outreach/send';
+import { FIXABLE, startFollowups } from '@/lib/outreach/followups';
 import { SKIP_LABELS, isValidEmail, normalizeEmail } from '@/lib/outreach/rules';
 import { getNpMessage } from '@/lib/np-inbox/mailbox';
 import { sendNpReply } from '@/lib/np-inbox/reply';
@@ -15,6 +16,7 @@ import { getEnrichmentSettings } from '@/lib/enrichment/config';
 import { parseSteps, validateSteps } from '@/lib/outreach/sequences';
 import { getPlanLimits, isUnlimited } from '@/lib/plan-limits';
 import { redact } from '@/lib/browser-vision/policy';
+import { publicChange, storedChanges, type DirectChange } from '@/lib/ai-team/direct-changes';
 
 const CONTACT_SELECT = {
   id: true, name: true, email: true, practiceName: true, practiceType: true, specialty: true,
@@ -25,8 +27,11 @@ const CONTACT_SELECT = {
  * POST /api/ai-team/actions/confirm
  * Atomic single-use confirmation endpoint for consequential AI-agent actions:
  *   - np_send_outreach  (real deliverToContact: suppression + daily cap + sandbox + tracking)
+ *   - np_start_followups (several emails to one person: sends the first, plans the rest; REOPEN shows them again after "Not now")
  *   - np_reply_inbox    (real sendNpReply + marks npRepliedAt)
  *   - np_publish_website (publishes the explicitly approved visual-builder revision)
+ *   - np_change_website  (a draft change asked for right after reading words someone else wrote)
+ *   - np_update_practice_info (a new booking link or website address)
  *
  * Uses compare-and-set updateMany (`meta.pendingAction.status === 'pending' -> 'executing'`)
  * so double-clicks can never double-send emails.
@@ -36,10 +41,10 @@ export async function POST(req: NextRequest) {
   const userId = session?.user?.id;
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = (await req.json().catch(() => ({}))) as { messageId?: string; decision?: 'APPROVE' | 'CANCEL' };
+  const body = (await req.json().catch(() => ({}))) as { messageId?: string; decision?: 'APPROVE' | 'CANCEL' | 'REOPEN' };
   const messageId = typeof body.messageId === 'string' ? body.messageId : '';
   const decision = body.decision;
-  if (!messageId || (decision !== 'APPROVE' && decision !== 'CANCEL')) {
+  if (!messageId || (decision !== 'APPROVE' && decision !== 'CANCEL' && decision !== 'REOPEN')) {
     return NextResponse.json({ error: 'messageId and decision (APPROVE|CANCEL) required.' }, { status: 400 });
   }
 
@@ -53,6 +58,12 @@ export async function POST(req: NextRequest) {
   const pending = meta.pendingAction as Record<string, any> | undefined;
   if (!pending || !pending.tool) {
     return NextResponse.json({ error: 'No pending action on this message.' }, { status: 400 });
+  }
+  if (decision === 'REOPEN') {
+    // "Not now" keeps the emails, so the member can come back to them. Nothing is sent by this.
+    if (pending.tool !== 'np_start_followups' || pending.status !== 'cancelled') return NextResponse.json({ error: 'These can no longer be opened.', status: pending.status }, { status: 409 });
+    const back = await prisma.copilotMessage.updateMany({ where: { id: msg.id, meta: { equals: meta } }, data: { meta: { ...meta, pendingAction: { ...pending, status: 'pending' } } } });
+    return back.count ? NextResponse.json({ ok: true, status: 'pending', summary: '' }) : NextResponse.json({ error: 'Something changed at the same moment. Try again.' }, { status: 409 });
   }
   if (pending.status !== 'pending') {
     return NextResponse.json({ error: `Action already ${String(pending.status)}.`, status: pending.status }, { status: 409 });
@@ -78,12 +89,13 @@ export async function POST(req: NextRequest) {
   }
 
   if (decision === 'CANCEL') {
-    return NextResponse.json({ ok: true, status: 'cancelled', summary: 'Cancelled — nothing was sent or changed.' });
+    return NextResponse.json({ ok: true, status: 'cancelled', summary: pending.tool === 'np_start_followups' ? 'Nothing was sent. The emails are kept.' : 'Thrown away. Nothing was sent or changed.' });
   }
 
-  let ok = false;
+  let ok = false, waits = false, code: string | undefined, runId: string | undefined;
   let summary = '';
   const payload = (pending.payload || {}) as Record<string, any>;
+  const changes: DirectChange[] = [];
 
   try {
     if (pending.tool === 'np_send_outreach') {
@@ -121,6 +133,14 @@ export async function POST(req: NextRequest) {
       } else {
         summary = `Failed to send: ${outcome.error || 'mail provider error'}`;
       }
+    } else if (pending.tool === 'np_start_followups') {
+      const { ownAuthor } = await import('@/lib/ai-team/website-actions');
+      await ownAuthor(userId);
+      const result = await startFollowups({ userId, plan: payload.plan, baseUrl: publicBaseUrl(req) });
+      ok = result.ok; runId = result.runId;
+      summary = result.ok ? result.summary : result.error;
+      // The member can fix these alone and approve the same emails afterwards.
+      if (!result.ok) { code = result.code; waits = FIXABLE.includes(result.code); }
     } else if (pending.tool === 'np_reply_inbox') {
       const targetMsg = await getNpMessage(userId, String(payload.messageId || ''));
       if (!targetMsg?.fromEmail) throw new Error('Original inbox message not found.');
@@ -144,11 +164,27 @@ export async function POST(req: NextRequest) {
         throw new Error('This approval predates visual-builder publishing. Request a new approval for the current visual draft.');
       }
       const { authorizeBuilder } = await import('@/lib/visual-builder/server');
-      const { runMutation } = await import('@/lib/visual-builder/revisions');
-      const { user, website } = await authorizeBuilder(req, payload.websiteId);
-      await runMutation(website.id, user, { action: 'publish', confirm: true, revision: payload.revision, requestId: String(pending.id || msg.id) });
+      const { publishDraft } = await import('@/lib/ai-team/website-actions');
+      const { user } = await authorizeBuilder(req, payload.websiteId);
+      const change = await publishDraft(userId, user, payload.revision, String(pending.id || msg.id));
+      changes.push(change);
       ok = true;
-      summary = `Visual website revision ${payload.revision} published at /practice/${website.slug}.`;
+      summary = `${change.title}. Anyone can see it now.`;
+    } else if (pending.tool === 'np_change_website') {
+      const { carryOut, ownAuthor, planWebsiteChange } = await import('@/lib/ai-team/website-actions');
+      const author = await ownAuthor(userId);
+      const change = await carryOut(await planWebsiteChange(userId, payload, {}, String(payload.websiteId || '')), author);
+      changes.push(change);
+      ok = true;
+      summary = `${change.title}. It's in your draft, and visitors see it after you put it live.`;
+    } else if (pending.tool === 'np_update_practice_info') {
+      const { ownAuthor } = await import('@/lib/ai-team/website-actions');
+      const { changePractice } = await import('@/lib/ai-team/record-actions');
+      await ownAuthor(userId);
+      const change = await changePractice(userId, payload.patch || {});
+      changes.push(change);
+      ok = true;
+      summary = `${change.title}.`;
     } else if (pending.tool === 'np_enrich_referrals') {
       const settings = await getEnrichmentSettings();
       if (!settings.enabled) throw new Error('Contact enrichment is currently disabled.');
@@ -197,19 +233,19 @@ export async function POST(req: NextRequest) {
     summary = e instanceof Error ? e.message : 'Action execution failed.';
   }
 
-  const finalStatus = ok ? 'executed' : 'failed';
+  const finalStatus = ok ? 'executed' : waits ? 'pending' : 'failed';
   await prisma.$transaction(async tx => {
     await tx.copilotMessage.update({
       where: { id: msg.id },
-      data: { meta: { ...meta, pendingAction: { ...pending, status: finalStatus, summary: redact(summary).slice(0, 400) } } },
+      data: { meta: { ...meta, pendingAction: { ...pending, status: finalStatus, summary: waits ? pending.summary : redact(summary).slice(0, 400), ...(runId ? { runId } : {}) }, ...(changes.length ? { changes: [...storedChanges(meta), ...changes], hasChanges: true } : {}) } as any },
     });
     await appendExecutionEvent({
       userId, conversationId: msg.conversation.id, agentId: msg.conversation.agentId,
-      ...executionRefs(meta), messageId: msg.id, eventKey: `action-result:${msg.id}:${pending.id || ''}`,
+      ...executionRefs(meta), messageId: msg.id, eventKey: `action-result:${msg.id}:${pending.id || ''}${waits ? `:${Date.now()}` : ''}`,
       tool: String(pending.tool), params: { actionId: pending.id },
       outcome: ok ? 'ok' : 'failed', summary: redact(summary),
     }, tx);
   });
 
-  return NextResponse.json({ ok, status: finalStatus, summary }, { status: ok ? 200 : 422 });
+  return NextResponse.json({ ok, status: finalStatus, summary, ...(code ? { code } : {}), ...(runId ? { runId } : {}), ...(changes.length ? { changes: changes.map(publicChange) } : {}) }, { status: ok ? 200 : 422 });
 }

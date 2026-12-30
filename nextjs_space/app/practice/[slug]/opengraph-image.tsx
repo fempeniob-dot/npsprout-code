@@ -2,6 +2,7 @@ import { ImageResponse } from 'next/og';
 import { prisma } from '@/lib/db';
 import { parseSiteDocument } from '@/lib/site/schema';
 import { ATELIER_PALETTES } from '@/lib/site/atelier';
+import type { WebsiteDocument } from '@/lib/visual-builder/types';
 
 export const dynamic = 'force-dynamic';
 export const size = { width: 1200, height: 630 };
@@ -13,6 +14,7 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ slu
   const settings = await prisma.websiteSettings.findUnique({
     where: { slug },
     select: {
+      id: true,
       published: true,
       siteVersion: true,
       publishedSiteDocument: true,
@@ -27,7 +29,17 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ slu
   let right = '';
   let palette = ATELIER_PALETTES.linen;
 
-  if (settings?.published) {
+  const visual = settings ? await prisma.visualWebsite.findUnique({ where: { id: settings.id }, select: { published: true, publishedAt: true } }) : null;
+  if (visual?.publishedAt || visual?.published) {
+    // From the new builder: only what is live there. When it is offline, nothing about the practice, and never the older text.
+    const live = visual.publishedAt ? (visual.published as unknown as WebsiteDocument | null) : null;
+    const home = live?.project?.pages?.find(page => page.id === live.homePage);
+    if (home) {
+      const name = String(live!.name || '').trim();
+      title = ((name && name !== 'My website' ? name : home.seoTitle) || title).slice(0, 90);
+      subtitle = String(home.description || '');
+    }
+  } else if (settings?.published) {
     const doc = settings.siteVersion === 2 ? parseSiteDocument(settings.publishedSiteDocument) : null;
     if (doc) {
       title = doc.meta.practiceName;

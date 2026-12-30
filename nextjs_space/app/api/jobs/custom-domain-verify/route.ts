@@ -7,7 +7,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { isJobAuthorized } from '@/lib/jobs/auth';
-import { probeDomain, runDomainCheck } from '@/lib/custom-domain/server';
+import { noteHourlyRun, probeDomain, runDomainCheck } from '@/lib/custom-domain/server';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
@@ -38,5 +38,7 @@ export async function GET(req: Request) {
       console.error('[custom-domain-verify]', row.customDomain, e);
     }
   }
+  // A full batch can leave domains out, and then "every hour" would not be true for all of them.
+  if (!dryRun && rows.length < BATCH && results.length === rows.length) await noteHourlyRun();
   return NextResponse.json({ ok: true, dryRun, checked: results.length, newlyVerified: results.filter((r) => r.before === 'requested' && r.after === 'verified').length, results });
 }

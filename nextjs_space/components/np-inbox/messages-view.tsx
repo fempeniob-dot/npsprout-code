@@ -703,7 +703,7 @@ function ThreadPane({
                           ))}
                         </div>
                       )}
-                      <Button onClick={sendTemplate} disabled={sending} className="h-9 gap-1.5 text-white" style={{ background: ACCENT }}>
+                      <Button data-agent-send onClick={sendTemplate} disabled={sending} className="h-9 gap-1.5 text-white" style={{ background: ACCENT }}>
                         <Send className="h-4 w-4" /> Send template
                       </Button>
                     </>
@@ -790,7 +790,7 @@ function ThreadPane({
                 rows={2}
                 className="min-h-[44px] resize-none text-sm"
               />
-              <Button onClick={send} disabled={sending || !draft.trim()} className="h-10 gap-1.5 text-white" style={{ background: ACCENT }}>
+              <Button data-agent-send onClick={send} disabled={sending || !draft.trim()} className="h-10 gap-1.5 text-white" style={{ background: ACCENT }}>
                 <Send className="h-4 w-4" /> Send
               </Button>
             </div>

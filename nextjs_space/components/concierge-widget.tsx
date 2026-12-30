@@ -62,7 +62,11 @@ export default function ConciergeWidget() {
   useEffect(() => { if (open && signedIn) setTeamMounted(true); }, [open, signedIn]);
   const [executionChild, setExecutionChild] = useState(false);
   const [previewAgent, setPreviewAgent] = useState<AiAgent['id']>('sage');
-  const excluded = /^\/(admin|fulfillment|support|onboarding|site-preview)(\/|$)/.test(pathname || '');
+  const [supportMode, setSupportMode] = useState<SupportMode>('ava');
+  // The Agents page is the team chat: there, the floating one only opens for a human at NP Sprout.
+  const agentsPage = pathname === '/agents' || pathname === '/my-website', quietPage = agentsPage || pathname === '/dashboard' || pathname === '/needs-ok', teamChatHere = agentsPage && !(open && supportMode === 'team');
+  useEffect(() => { if (agentsPage) setOpen(false); }, [agentsPage]);
+  const excluded = teamChatHere || /^\/(admin|fulfillment|support|onboarding|site-preview)(\/|$)/.test(pathname || '');
   const sessions = useVisualSessions(signedIn && !excluded && !executionChild);
   const { jobs } = useAgentJobs();
   const selectedJob = runningJobFor(jobs, previewAgent);
@@ -114,7 +118,6 @@ export default function ConciergeWidget() {
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', stop);
   }
   const supportProvider = useSupportProvider(open && !signedIn);
-  const [supportMode, setSupportMode] = useState<SupportMode>('ava');
   const [teamAgent, setTeamAgent] = useState<AiAgent['id'] | null>(null);
   const [teamDraft, setTeamDraft] = useState<string | null>(null);
   const memberId = session?.user?.id || '';
@@ -243,7 +246,7 @@ export default function ConciergeWidget() {
 
   // Members: "np:open-ai-team" (Home card, workspace) opens the AI team chat on a given agent.
   useEffect(() => {
-    if (!signedIn) return;
+    if (!signedIn || agentsPage) return;
     const onOpen = (e: Event) => {
       const d = (e as CustomEvent).detail || {};
       setSupportMode('ava');
@@ -258,7 +261,7 @@ export default function ConciergeWidget() {
     };
     window.addEventListener('np:open-ai-team', onOpen);
     return () => window.removeEventListener('np:open-ai-team', onOpen);
-  }, [signedIn, rememberAgent]);
+  }, [signedIn, agentsPage, rememberAgent]);
 
   // Members: poll for unanswered teammate replies (badge + toast), 30s.
   useEffect(() => {
@@ -366,7 +369,7 @@ export default function ConciergeWidget() {
   if (pathname?.startsWith('/admin') || pathname?.startsWith('/fulfillment') || pathname?.startsWith('/support') || pathname?.startsWith('/onboarding')) return null;
 
   // One task at a time: hidden while the website builder is in Rebuild or editing mode.
-  if (executionChild || (builderFocus && !signedIn)) return null;
+  if (executionChild || (builderFocus && !signedIn) || (signedIn && teamChatHere)) return null;
 
   return (
     <MascotDragProvider><div data-concierge-widget="" data-member-agent={signedIn || undefined} data-chat-first={chatFirst || undefined} data-agent-docked={docked || undefined} data-multi-workspace={multiWorkspace || undefined} className="fixed bottom-5 right-5 z-[300] flex flex-col items-end">
@@ -602,7 +605,7 @@ export default function ConciergeWidget() {
       </AnimatePresence>
 
       {/* Member bubbles replace the launcher; visitor concierge stays unchanged. */}
-      {signedIn ? <AgentRail key={memberId} userId={memberId} selected={previewAgent} open={open} sessions={sessions} unread={unread} onSelect={selectBubble} onSupport={() => { setSupportMode('team'); setOpen(true); }} /> : <motion.button
+      {signedIn ? !quietPage && <AgentRail key={memberId} userId={memberId} selected={previewAgent} open={open} sessions={sessions} unread={unread} onSelect={selectBubble} onSupport={() => { setSupportMode('team'); setOpen(true); }} /> : <motion.button
         data-agent-launcher
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}

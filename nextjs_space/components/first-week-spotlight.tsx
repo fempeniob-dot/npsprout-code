@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
+import { REVIEW_BUTTON, REVIEW_CHAT_HREF, REVIEW_TASKS } from '@/lib/task-links';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -93,14 +94,14 @@ const SPOTLIGHT_SEQUENCE: SpotlightFeature[] = [
   },
   {
     day: 7,
-    title: 'Review Booster',
-    subtitle: 'Generate review requests that turn happy patients into online advocates',
-    stat: 'Each new 5-star review increases patient calls by 9%',
+    title: REVIEW_TASKS.review_request.title,
+    subtitle: REVIEW_TASKS.review_request.text,
+    stat: REVIEW_TASKS.review_request.why,
     icon: Star,
     color: 'text-orange-600',
     bg: 'bg-orange-50 dark:bg-orange-950/20',
-    href: '/reviews',
-    cta: 'Set Up Review Requests',
+    href: REVIEW_CHAT_HREF,
+    cta: REVIEW_BUTTON,
   },
 ];
 

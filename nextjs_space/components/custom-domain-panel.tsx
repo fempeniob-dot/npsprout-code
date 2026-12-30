@@ -100,7 +100,7 @@ export function DomainStartPanel({ site, onBack, onManualConnect }: {
   return (
     <section className="mx-auto w-full max-w-[760px] py-2 sm:py-6" data-testid="domain-start">
       <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-sm text-ink-muted">
-        {onBack ? <button type="button" className={backClass} onClick={onBack}>My Website</button> : <Link className={backClass} href="/website-builder">My Website</Link>}
+        {onBack ? <button type="button" className={backClass} onClick={onBack}>My Website</button> : <Link className={backClass} href="/my-website">My Website</Link>}
         <span aria-hidden="true">/</span><span aria-current="page">Domain</span>
       </nav>
       <header className="flex flex-col justify-between gap-5 sm:flex-row">

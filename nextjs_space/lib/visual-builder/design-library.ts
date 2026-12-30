@@ -4,7 +4,8 @@ import {escapeHtml} from './item-text';
 import {styleOf} from './design-styles';
 /** 25 designed sections. A section takes named words and photos and returns normal builder items, so every part stays editable.
  *  Words that are missing say "goes here", which check_site reports. */
-export type Item={title:string;text?:string};
+/** `href` adds a link under the words, with `link` as its label. */
+export type Item={title:string;text?:string;href?:string;link?:string};
 export type Content={headline?:string;text?:string;note?:string;items?:Item[];photo?:{url:string;alt:string};person?:{name:string;role?:string};buttons?:{label:string;href:string}[]};
 export type Site={practice?:string;provider?:string;book?:{label?:string;href:string};phone?:string;portal?:string};
 export type Ground='page'|'soft'|'tint'|'deep';
@@ -20,7 +21,7 @@ const head=(c:Content,tag='h2',empty='Your heading goes here')=>t(tag,c.headline
 /** An empty line starts a new paragraph. */
 const paras=(text:string|undefined,lead=false,empty='')=>(text||empty).split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean).map((x,i)=>t('p',x,lead&&!i?'vbd-lead':'','Text'));
 const note=(c:Content)=>c.note?[t('p',c.note,'vbd-note','Small text')]:[];
-const digits=(phone:string)=>{const d=phone.replace(/[^\d+]/g,'');return 'tel:'+(/^\d{10}$/.test(d)?'+1'+d:d);};
+export const digits=(phone:string)=>{const d=phone.replace(/[^\d+]/g,'');return 'tel:'+(/^\d{10}$/.test(d)?'+1'+d:d);};
 const book=(k:Kit)=>({label:k.site.book?.label||'Book a visit',href:k.site.book?.href||'#contact'});
 /** The same main button everywhere, then the phone number. */
 const acts=(c:Content,k:Kit,phone=true)=>{const list=c.buttons?.length?c.buttons:[book(k),...(phone&&k.site.phone?[{label:'Call '+k.site.phone,href:digits(k.site.phone)}]:[])];return el('div','vbd-acts',list.slice(0,3).map((b,i)=>a(i?'vbd-btn2':'vbd-btn',b.label,b.href)),{name:'Buttons'});};
@@ -28,7 +29,7 @@ const draw=(k:Kit,slot:ArtSlot)=>art(styleOf(k.tokens).id,slot,k.seed);
 /** A photo place. Until it has a photo it shows the style's artwork. */
 const pic=(c:Content,k:Kit,slot:ArtSlot='panel')=>el('div','vbd-pic',[draw(k,slot),{type:'image',tagName:'img',name:'Photo',attributes:{...(c.photo?{src:c.photo.url,alt:c.photo.alt}:{alt:''})},...(c.photo?{src:c.photo.url}:{})}],{name:'Photo place'});
 const list=(c:Content,n:number,row:(i:Item,n:number)=>Node[],o:{tag?:string;title?:string;text?:string;cls?:(i:number)=>string}={})=>el(o.tag||'ul','',(c.items?.length?c.items:Array.from({length:n},(_,i)=>({title:`${o.title||'Point'} ${i+1} goes here`,text:o.text??'One or two short sentences go here.'}))).map((x,i)=>el('li',o.cls?.(i)||'',row(x,i))));
-const pair=(x:Item):Node[]=>[t('h3',x.title,'','Heading'),...(x.text?[t('p',x.text,'','Text')]:[])];
+const pair=(x:Item):Node[]=>[t('h3',x.title,'','Heading'),...(x.text?[t('p',x.text,'','Text')]:[]),...(x.href?[a('vbd-link',x.link||'Read more',x.href,'Link')]:[])];
 
 export const DESIGNS:Design[]=[
  {id:'header-bar',name:'Header Bar',group:'Header',use:'name, menu and booking button; added for you',layout:'header',anchor:'site-header',grounds:['page'],needs:'nothing',make:(c,k)=>[el('div','vbd-in vbd-bar',[a('vbd-brand vbd-type',k.site.practice||'Practice name goes here','/','Practice name'),

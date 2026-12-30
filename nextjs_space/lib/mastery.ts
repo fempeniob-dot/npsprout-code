@@ -27,7 +27,7 @@ export const MASTERY_STAGES: MasteryStageDef[] = [
     guides: ['home-practice-info'], milestone: { key: 'informationComplete', label: 'Practice basics saved' },
   },
   {
-    stage: 2, features: ['website-builder'], href: '/website-builder', label: 'My Website',
+    stage: 2, features: ['website-builder'], href: '/my-website', label: 'My Website',
     guides: ['website-publish'], milestone: { key: 'websiteBuilt', label: 'Website published' },
   },
   {

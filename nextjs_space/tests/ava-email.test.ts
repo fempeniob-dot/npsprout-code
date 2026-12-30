@@ -14,10 +14,10 @@ const loader = Module as unknown as { _load: (id: string, ...args: any[]) => any
 const originalLoad = loader._load;
 const nativeFetch = global.fetch;
 let sessionId: string | null = 'u1';
-let pending: Row[] = [], emails: Row[] = [], runs: Row[] = [], activities: Row[] = [];
+let pending: Row[] = [], emails: Row[] = [], runs: Row[] = [], activities: Row[] = [], replies: Row[] = [];
 let serial = 0, transportCalls = 0, modelCalls = 0, sandbox = false, suppressed = false, providerOk = true, forceCap = false, draftFailure = false;
 const user: Row = { id: 'u1', email: 'owner@example.com', name: 'Alex Example', role: 'user', plan: 'pro', outreachPreference: null,
-  practiceProfile: { practiceName: 'Example Practice', certifications: [], specialties: ['Adult psychiatry'], streetAddress: '100 Example Street', city: 'Austin', state: 'TX', officeZip: '78701', insurances: [] }, websiteSettings: null };
+  practiceProfile: { practiceName: 'Example Practice', certifications: [], specialties: ['Adult psychiatry'], streetAddress: '100 Example Street', serviceCities: ['Austin'], states: ['TX'], officeZip: '78701', insurances: [] }, websiteSettings: null };
 const baseContact = { userId: 'u1', name: 'Dr. Jane Smith', email: 'jane@example.com', practiceName: 'Example Clinic', practiceType: 'primary_care', specialty: 'Family medicine', city: 'Austin', zipCode: '78701', stage: 'to_contact', isSample: false };
 let contacts: Row[] = [];
 function matches(row: Row, where: Row = {}): boolean {
@@ -49,10 +49,12 @@ function collection(get: () => Row[]) {
   };
 }
 const emailDb = collection(() => emails);
+// The real table stores "not opted out" as null.
+const createEmail = emailDb.create; emailDb.create = ({ data }: any) => createEmail({ data: { unsubscribedAt: null, isTest: false, ...data } });
 const db: any = {
   user: { findUnique: async ({ where }: any) => where.id === 'u1' || where.email === user.email ? user : where.id === 'u2' ? { ...user, id: 'u2', email: 'second@example.com' } : null },
   referralContact: collection(() => contacts), avaPendingAction: collection(() => pending), avaRun: collection(() => runs),
-  outreachEmail: { ...emailDb, count: async (args: any) => forceCap ? 100000 : emailDb.count(args) }, contactActivity: collection(() => activities),
+  outreachEmail: { ...emailDb, count: async (args: any) => forceCap ? 100000 : emailDb.count(args) }, contactActivity: collection(() => activities), outreachReply: collection(() => replies),
   adminConfig: { findUnique: async () => ({ value: sandbox }) }, emailSuppression: { findFirst: async () => suppressed ? { id: 'suppression' } : null },
   contactEnrichmentField: { findFirst: async () => null },
   $queryRaw: async () => [{ id: 'u1' }],
@@ -62,7 +64,6 @@ const stubs: Record<string, any> = {
   '@/auth': { auth: async () => sessionId ? { user: { id: sessionId, email: user.email } } : null },
   '@/lib/db': { prisma: db },
   '@/lib/support/shared': { allowMessage: () => true, cleanBody: (s: any, n: number) => typeof s === 'string' ? s.trim().slice(0, n) : '' },
-  '@/lib/website-agent-run': { runWebsiteAgent: async () => { throw new Error('Unexpected website action'); } },
   '@/lib/outreach-mailbox/provision': { resolveSendingDomainForUser: async () => ({ ok: false, reason: 'no_mailbox' }) },
   '@/lib/outreach/reply-address': { replyToFor: async () => user.email },
   '@/lib/coref/verify': { verifyEmailForSend: async () => ({ ok: true }) },
@@ -97,7 +98,7 @@ async function post(body: Row) {
   return { status: res.status, ...(await res.json()) };
 }
 function reset() {
-  pending = []; emails = []; runs = []; activities = []; contacts = [{ ...baseContact, id: 'c1' }, { ...baseContact, id: 'other', userId: 'u2' }];
+  pending = []; emails = []; runs = []; activities = []; replies = []; contacts = [{ ...baseContact, id: 'c1' }, { ...baseContact, id: 'other', userId: 'u2' }];
   transportCalls = 0; sandbox = false; suppressed = false; providerOk = true; forceCap = false; draftFailure = false; sessionId = 'u1';
   plannerTool = 'email.prepare'; plannerParams = { recipient: 'Dr. Smith', instruction: 'Introduce my practice and ask about professional referrals.' };
 }
@@ -137,10 +138,13 @@ async function main() {
   reset(); r = await draft(); sandbox = true; assert.equal((await post({ confirm: r.cards[0].pendingId })).cards[0].status, 'failed'); assert.equal(transportCalls, 0);
   reset(); sandbox = true; r = await draft(); assert.match(r.cards[0].summary, /SANDBOX/); assert.equal((await post({ confirm: r.cards[0].pendingId })).cards[0].status, 'done'); assert.equal(emails[0].status, 'test'); assert.equal(contacts[0].stage, 'to_contact');
   reset(); r = await draft(); suppressed = true; assert.equal((await post({ confirm: r.cards[0].pendingId })).cards[0].status, 'skipped'); assert.equal(transportCalls, 0);
+  // Opting out by reply, or with the link in an earlier email, counts for the partner, also after the saved address changed.
+  reset(); replies = [{ id: 'reply-1', contactId: 'c1', intent: 'opt_out', source: 'inbound', outreachEmail: { isTest: false } }]; r = await draft(); if (r.cards[0].kind === 'confirm') r = await post({ confirm: r.cards[0].pendingId }); assert.notEqual(r.cards[0].status, 'done', JSON.stringify(r)); assert.equal(transportCalls, 0);
+  reset(); emails = [{ id: 'old', contactId: 'c1', recipientEmail: 'old@example.com', status: 'sent', sentAt: new Date(0), unsubscribedAt: new Date(0), isTest: false }]; r = await draft(); if (r.cards[0].kind === 'confirm') r = await post({ confirm: r.cards[0].pendingId }); assert.notEqual(r.cards[0].status, 'done', JSON.stringify(r)); assert.equal(transportCalls, 0);
   reset(); r = await draft(); forceCap = true; assert.equal((await post({ confirm: r.cards[0].pendingId })).cards[0].status, 'skipped'); assert.equal(transportCalls, 0);
   reset(); r = await draft(); providerOk = false; assert.equal((await post({ confirm: r.cards[0].pendingId })).cards[0].status, 'failed'); assert.equal(emails[0].status, 'failed');
   reset(); r = await draft(); id = r.cards[0].pendingId; draftFailure = true; plannerParams = { instruction: 'Make it warmer' }; assert.equal((await draft()).cards[0].status, 'failed'); assert.equal((await post({ confirm: id })).cards[0].status, 'skipped'); assert.equal(transportCalls, 0);
   reset(); plannerTool = 'email.send'; plannerParams = { arbitrary: 'bypass preview' }; r = await draft(); assert.equal(r.cards[0].status, 'failed'); assert.equal(transportCalls, 0);
-  console.log('ava-email: route → contact match → draft/revision → confirm → real outreach engine/history passed with isolated DB and provider boundaries; auth, ownership, ambiguity, expiry, cancel, concurrency, suppression, quota, sandbox and provider failure assertions passed.');
+  console.log('ava-email: route → contact match → draft/revision → confirm → real outreach engine/history passed with isolated DB and provider boundaries; auth, ownership, ambiguity, expiry, cancel, concurrency, suppression, opt-out by reply and by link, quota, sandbox and provider failure assertions passed.');
 }
 main().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => { global.fetch = nativeFetch; loader._load = originalLoad; });

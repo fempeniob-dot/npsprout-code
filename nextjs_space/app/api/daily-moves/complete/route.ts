@@ -4,6 +4,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/db';
+import { DAY_MS, taskDay } from '@/lib/member-tasks';
+import { reviewTaskFor } from '@/lib/task-links';
+import type { Prisma } from '@prisma/client';
 
 // Streak milestone thresholds
 const STREAK_MILESTONES = [3, 7, 14, 21, 30, 60, 90];
@@ -99,203 +102,151 @@ export async function POST(request: NextRequest) {
       });
 
       // Check streaks after follow-up
-      const milestones = await checkAndAwardStreakMilestones(user.id);
+      const milestones = await checkAndAwardStreakMilestones(prisma, user.id).catch((err) => {
+        console.error('Streak milestone check error:', err);
+        return [] as string[];
+      });
 
       return NextResponse.json({ success: true, milestones });
     }
 
     // --- Handle standard move completion ---
-    if (!moveId) return NextResponse.json({ error: 'Move ID required' }, { status: 400 });
+    if (!moveId || typeof moveId !== 'string') return NextResponse.json({ error: 'Move ID required' }, { status: 400 });
 
     const template = await prisma.moveTemplate.findUnique({ where: { id: moveId } });
     if (!template) return NextResponse.json({ error: 'Move not found' }, { status: 404 });
 
-    // Calculate streak-based multiplier
-    const streakInfo = await getQuickStreak(user.id);
-    const multiplierTier = getStreakMultiplier(streakInfo);
-    const basePoints = template.points;
-    const multipliedPoints = multiplierTier
-      ? Math.round(basePoints * multiplierTier.multiplier)
-      : basePoints;
+    // Check and save in one step. Points, streak and freezes belong to the member, so one lock per member
+    // also keeps two different tasks apart. It is released when the transaction ends.
+    const saved = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`daily-move:${user.id}`}))`;
+      const day = taskDay(); // after the wait: the same day the list shows
+      const doneToday = await tx.moveInteraction.findMany({
+        where: { userId: user.id, event: 'completed', moveDate: day.key },
+        select: { templateId: true },
+      });
+      if (doneToday.some((d) => d.templateId === template.id)) return null;
 
-    // Roll for surprise reward
-    const surprise = rollSurpriseReward();
-    const totalPoints = multipliedPoints + (surprise?.points || 0);
+      // Calculate streak-based multiplier
+      const streakInfo = quickStreak(await activeDays(tx, user.id, day.start), day.start);
+      const multiplierTier = getStreakMultiplier(streakInfo);
+      const basePoints = template.points;
+      const multipliedPoints = multiplierTier
+        ? Math.round(basePoints * multiplierTier.multiplier)
+        : basePoints;
 
-    const log = await prisma.actionLog.create({
-      data: {
-        userId: user.id,
-        actionType: template.actionType,
-        category: template.category,
-        title: template.title,
-        description: template.description,
-        completed: true,
-        completedAt: new Date(),
-        points: totalPoints,
-        metadata: {
-          basePoints,
-          multiplier: multiplierTier?.multiplier || 1,
-          multiplierLabel: multiplierTier?.label || null,
-          surpriseBonus: surprise?.points || 0,
-          surpriseMessage: surprise?.message || null,
-          streak: streakInfo,
-        } as any,
-      },
-    });
+      // Roll for surprise reward
+      const surprise = rollSurpriseReward();
+      const totalPoints = multipliedPoints + (surprise?.points || 0);
+      const review = reviewTaskFor(template); // log the text the member saw
 
-    // Record a "completed" interaction for the Daily Moves analytics pipeline.
-    try {
-      await prisma.moveInteraction.create({
+      const log = await tx.actionLog.create({
+        data: {
+          userId: user.id,
+          actionType: template.actionType,
+          category: template.category,
+          title: review?.title ?? template.title,
+          description: review?.text ?? template.description,
+          completed: true,
+          completedAt: new Date(),
+          points: totalPoints,
+          metadata: {
+            basePoints,
+            multiplier: multiplierTier?.multiplier || 1,
+            multiplierLabel: multiplierTier?.label || null,
+            surpriseBonus: surprise?.points || 0,
+            surpriseMessage: surprise?.message || null,
+            streak: streakInfo,
+          } as any,
+        },
+      });
+
+      // This record is what makes the task count as done today, for this route and for the list.
+      await tx.moveInteraction.create({
         data: {
           userId: user.id,
           templateId: template.id,
           actionType: template.actionType,
           event: 'completed',
-          moveDate: new Date().toISOString().slice(0, 10),
+          moveDate: day.key,
           metadata: JSON.stringify({ points: totalPoints }),
         },
       });
-    } catch (e) {
-      console.error('Failed to record completed interaction:', e);
-    }
 
-    // Check and award streak milestones + freezes
-    const milestones = await checkAndAwardStreakMilestones(user.id);
+      const milestones = await checkAndAwardStreakMilestones(tx, user.id);
 
-    // Award streak freeze at every 7-day milestone
-    const newStreak = streakInfo + 1; // +1 for the move just completed
-    let freezeAwarded = false;
-    if (newStreak > 0 && newStreak % 7 === 0) {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { streakFreezes: { increment: 1 } },
-      });
-      freezeAwarded = true;
-    }
+      // Award streak freeze at every 7-day milestone, with the first task of the day only
+      const newStreak = streakInfo + 1; // +1 for the move just completed
+      const freezeAwarded = doneToday.length === 0 && newStreak % 7 === 0;
+      if (freezeAwarded || user.streakBrokenAt) {
+        await tx.user.update({
+          where: { id: user.id },
+          data: {
+            ...(freezeAwarded ? { streakFreezes: { increment: 1 } } : {}),
+            ...(user.streakBrokenAt ? { streakBrokenAt: null } : {}), // Clear any streak repair state
+          },
+        });
+      }
 
-    // Clear any streak repair state
-    if (user.streakBrokenAt) {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { streakBrokenAt: null },
-      });
-    }
+      return {
+        log,
+        milestones,
+        freezeAwarded,
+        rewards: {
+          basePoints,
+          multiplier: multiplierTier?.multiplier || 1,
+          multiplierLabel: multiplierTier?.label || null,
+          totalPoints,
+          surprise: surprise || null,
+          streak: newStreak,
+        },
+      };
+    }, { maxWait: 10_000, timeout: 15_000 });
 
-    return NextResponse.json({
-      success: true,
-      log,
-      milestones,
-      freezeAwarded,
-      rewards: {
-        basePoints,
-        multiplier: multiplierTier?.multiplier || 1,
-        multiplierLabel: multiplierTier?.label || null,
-        totalPoints,
-        surprise: surprise || null,
-        streak: newStreak,
-      },
-    });
+    if (!saved) return NextResponse.json({ success: true, alreadyDone: true });
+    return NextResponse.json({ success: true, ...saved });
   } catch (error) {
     console.error('Complete move error:', error);
     return NextResponse.json({ error: 'Failed to complete move' }, { status: 500 });
   }
 }
 
-/** Quick streak count — lightweight query for multiplier calc */
-async function getQuickStreak(userId: string): Promise<number> {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  let streak = 0;
-  const checkDate = new Date(today);
+type Db = typeof prisma | Prisma.TransactionClient;
 
-  // Check today
-  const todayEnd = new Date(today);
-  todayEnd.setDate(todayEnd.getDate() + 1);
-  const todayCount = await prisma.actionLog.count({
-    where: { userId, completed: true, createdAt: { gte: today, lt: todayEnd } },
+/** The days (as their start in ms) with something completed, for the last 91 days. One query, so the lock is short. */
+async function activeDays(db: Db, userId: string, today: Date): Promise<Set<number>> {
+  const logs = await db.actionLog.findMany({
+    where: { userId, completed: true, createdAt: { gte: new Date(today.getTime() - 91 * DAY_MS) } },
+    select: { createdAt: true },
   });
-  if (todayCount > 0) streak = 1;
-  else {
-    // Check yesterday (streak might still be active)
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayCount = await prisma.actionLog.count({
-      where: { userId, completed: true, createdAt: { gte: yesterday, lt: today } },
-    });
-    if (yesterdayCount > 0) streak = 1;
-    else return 0;
-  }
-
-  // Count backwards
-  checkDate.setDate(checkDate.getDate() - 1);
-  for (let i = 0; i < 90; i++) {
-    const nextDay = new Date(checkDate);
-    nextDay.setDate(nextDay.getDate() + 1);
-    const count = await prisma.actionLog.count({
-      where: { userId, completed: true, createdAt: { gte: checkDate, lt: nextDay } },
-    });
-    if (count > 0) {
-      streak++;
-      checkDate.setDate(checkDate.getDate() - 1);
-    } else break;
-  }
-
-  return streak;
+  return new Set(logs.map((l) => taskDay(l.createdAt).start.getTime()));
 }
 
-async function checkAndAwardStreakMilestones(userId: string) {
+function daysBefore(days: Set<number>, today: Date): number {
+  let n = 0;
+  while (n < 90 && days.has(today.getTime() - (n + 1) * DAY_MS)) n++;
+  return n;
+}
+
+/** Quick streak count for the multiplier. 0 when neither today nor yesterday has an action. */
+function quickStreak(days: Set<number>, today: Date): number {
+  const before = daysBefore(days, today);
+  return days.has(today.getTime()) || before > 0 ? 1 + before : 0;
+}
+
+async function checkAndAwardStreakMilestones(db: Db, userId: string) {
   const awarded: string[] = [];
+  const today = taskDay().start;
+  const days = await activeDays(db, userId, today);
+  if (!days.has(today.getTime())) return awarded; // No activity today, no streak to award
+  const streak = 1 + daysBefore(days, today);
 
-  try {
-    // Calculate current streak
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    let streak = 0;
-    const checkDate = new Date(today);
-
-    // Check today first
-    const todayEnd = new Date(today);
-    todayEnd.setDate(todayEnd.getDate() + 1);
-    const todayCount = await prisma.actionLog.count({
-      where: { userId, completed: true, createdAt: { gte: today, lt: todayEnd } },
-    });
-    if (todayCount > 0) streak = 1;
-    else return awarded; // No activity today, no streak to award
-
-    // Check previous days
-    checkDate.setDate(checkDate.getDate() - 1);
-    for (let i = 0; i < 90; i++) {
-      const nextDay = new Date(checkDate);
-      nextDay.setDate(nextDay.getDate() + 1);
-      const count = await prisma.actionLog.count({
-        where: { userId, completed: true, createdAt: { gte: checkDate, lt: nextDay } },
-      });
-      if (count > 0) {
-        streak++;
-        checkDate.setDate(checkDate.getDate() - 1);
-      } else break;
-    }
-
-    // Award milestones for reached thresholds
-    for (const threshold of STREAK_MILESTONES) {
-      if (streak >= threshold) {
-        const milestoneKey = `streak_${threshold}`;
-        // Check if already awarded
-        const existing = await prisma.userMilestone.findUnique({
-          where: { userId_milestone: { userId, milestone: milestoneKey } },
-        });
-        if (!existing) {
-          await prisma.userMilestone.create({
-            data: { userId, milestone: milestoneKey },
-          });
-          awarded.push(milestoneKey);
-        }
-      }
-    }
-  } catch (err) {
-    console.error('Streak milestone check error:', err);
+  for (const threshold of STREAK_MILESTONES) {
+    if (streak < threshold) break;
+    const milestone = `streak_${threshold}`;
+    // Home may save the same milestone at the same moment; that must not undo the member's task.
+    const { count } = await db.userMilestone.createMany({ data: [{ userId, milestone }], skipDuplicates: true });
+    if (count) awarded.push(milestone);
   }
-
   return awarded;
 }

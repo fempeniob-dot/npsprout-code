@@ -98,7 +98,7 @@ const PRACTICE_TYPES = PRACTICE_TYPE_OPTIONS;
 const SUGGESTIONS: Record<string, string> = {
   phone: 'No dedicated practice line? A free Google Voice number keeps personal and practice calls separate and looks polished on referrals and your website.',
   contactEmail: 'Use a practice-branded address (e.g. hello@yourpractice.com) rather than a personal Gmail — it reads far more credible to referral partners and patients.',
-  website: 'No site yet? You can build one in minutes from the Website Builder — even a one-page site boosts trust and Google visibility.',
+  website: 'No site yet? You can make one in My Website — even a one-page site helps patients and referral partners find you.',
   tagline: 'A short line like “Compassionate psychiatric care, close to home” helps patients instantly understand who you help.',
   specialties: 'List 2–4 focus areas (e.g. Anxiety, Depression, ADHD). These power your branded emails, listings and website copy.',
   logo: 'No logo? Generate one instantly with AI from your practice name and brand color, or upload your own.',
@@ -281,7 +281,7 @@ export function PracticeAssetsHub({ mode = 'home', embedded = false }: { mode?: 
             setSaveError('Your entries are saved, but we couldn’t load the next step. Click Continue to My Website again—no need to re-enter anything.');
             return;
           }
-          router.push('/website-builder');
+          router.push('/my-website');
           return;
         }
         toast.success('Practice information saved.');
@@ -753,7 +753,7 @@ export function PracticeAssetsHub({ mode = 'home', embedded = false }: { mode?: 
                 <Input value={`/practice/${assets.internalSiteSlug}`} disabled readOnly aria-describedby="brand-kit-website-locked" data-testid="brand-kit-website-locked" />
                 <p id="brand-kit-website-locked" className="text-xs text-muted-foreground mt-1.5">
                   Your NP Sprout website is live, so it is now your practice website.{' '}
-                  <Link href="/website-builder" className="font-semibold text-primary hover:underline">Manage it in My Website</Link>
+                  <Link href="/my-website" className="font-semibold text-primary hover:underline">Manage it in My Website</Link>
                 </p>
               </Field>
             ) : (
@@ -1109,7 +1109,7 @@ function BrandKitWebsiteRow({ websiteUnlocked, showLink = true, className = 'mt-
       </span>
       <span>Logo · brand color · contact details · booking link</span>
       {!showLink ? null : websiteUnlocked ? (
-        <Link href="/website-builder" className="inline-flex min-h-[32px] items-center gap-1 font-semibold text-primary hover:underline">
+        <Link href="/my-website" className="inline-flex min-h-[32px] items-center gap-1 font-semibold text-primary hover:underline">
           Open My Website <ArrowRight className="w-3 h-3" />
         </Link>
       ) : (

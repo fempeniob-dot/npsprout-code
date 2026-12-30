@@ -14,10 +14,12 @@ export type AiAgent = {
   /** Darker ink used for the agent's name on its tint. */
   ink: string;
   mascot: string;
-  /** False = gated ("Unavailable"). The agent is shown but cannot take work. */
+  /** False = "Coming soon". The agent is shown but cannot take work. */
   available: boolean;
   /** Decorative teammate only: no chat, knowledge, tools, or execution. */
   standby?: boolean;
+  /** What members read when they open a teammate that is not available yet. */
+  comingSoon?: string;
   /** Copilot persona id (lib/copilot/agents.ts) that answers task requests. */
   copilotAgentId: string;
   starters: string[];
@@ -29,26 +31,27 @@ export const AI_AGENTS: AiAgent[] = [
   {
     id: 'sage', name: 'Sprout', role: 'Team Leader & Growth Coach', tagline: 'Your encouraging guide. Start with me — I’ll help you and bring in the right teammate.',
     tint: '#dce5dc', ink: '#2f5d47', mascot: '/mascots/sprout-v1.png', available: true, copilotAgentId: 'team-sage', area: 'overview',
-    starters: ['Help me improve my website', 'Help me find referral partners', 'Help me update my directory listings'],
+    starters: ['Improve my website', 'Find referral partners near me', 'Check my directory listings'],
   },
   {
     id: 'webster', name: 'Webster', role: 'Website & SEO', tagline: 'Keeps your website and Google presence sharp.',
     tint: '#dfe6ee', ink: '#3b5676', mascot: '/mascots/webster.png', available: true, copilotAgentId: 'team-webster', area: 'website',
-    starters: ['Review my website and suggest 3 fixes', 'Write a warmer About section', 'What is missing on my site?'],
+    starters: ['Fix the 3 weakest parts of my website', 'Make my About section warmer', 'Add my hours to my website'],
   },
   {
     id: 'maildred', name: 'Maildred', role: 'Referrals & Email', tagline: 'Drafts outreach and follow-ups to referral partners.',
     tint: '#e8e2ee', ink: '#5e4b7a', mascot: '/mascots/maildred.png', available: true, copilotAgentId: 'team-maildred', area: 'referrals',
-    starters: ['Who should I follow up with this week?', 'Draft an intro email to a nearby clinic', 'Write a thank-you note to a referrer'],
+    starters: ['Follow up with everyone who is due this week', 'Write to 3 nearby clinics', 'Thank a referrer for me'],
   },
   {
-    id: 'revi', name: 'Revi', role: 'Reviews & Reputation', tagline: 'Helps you ask for and respond to reviews.',
-    tint: '#f3e2df', ink: '#9a4f4a', mascot: '/mascots/revi.png', available: true, copilotAgentId: 'team-revi', area: 'reviews',
-    starters: ['Write a review request I can text to patients', 'Draft a kind reply to a 3-star review', 'How do I get more Google reviews?'],
+    id: 'revi', name: 'Revi', role: 'Reviews & Reputation', tagline: 'Help with your reviews — coming soon.',
+    tint: '#f3e2df', ink: '#9a4f4a', mascot: '/mascots/revi.png', available: false, copilotAgentId: 'team-revi', area: 'reviews',
+    comingSoon: 'Help with reviews is coming soon.', starters: [],
   },
   {
     id: 'desi', name: 'Desi', role: 'Front Desk', tagline: 'Intake and scheduling help — coming soon.',
     tint: '#f4e8d8', ink: '#8a5a2b', mascot: '/mascots/desi.png', available: false, copilotAgentId: 'team-desi', area: 'frontdesk',
+    comingSoon: 'Front-desk help is coming soon.',
     starters: [],
   },
   {
@@ -68,9 +71,9 @@ export function getAiAgent(id: string | null | undefined): AiAgent {
 export const STATUS_LABEL: Record<AiAgentStatus, string> = {
   ready: 'Ready',
   working: 'Working',
-  needs_approval: 'Needs approval',
+  needs_approval: 'Needs your OK',
   paused: 'Paused',
-  unavailable: 'Unavailable',
+  unavailable: 'Coming soon',
   standby: 'Standby',
 };
 

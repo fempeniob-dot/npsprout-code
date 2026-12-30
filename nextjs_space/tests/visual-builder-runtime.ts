@@ -1,6 +1,0 @@
-import {randomUUID} from 'node:crypto';
-import {spawnSync} from 'node:child_process';
-import {writeFileSync} from 'node:fs';
-import {encode} from 'next-auth/jwt';
-import {prisma} from '../lib/db';
-async function main(){const unique=randomUUID();const user=await prisma.user.create({data:{email:`visual-qa-${unique}@example.invalid`,name:'Visual Builder QA',role:'user',plan:'free',onboardingStage:'completed',autoGuides:false}});const site=await prisma.websiteSettings.create({data:{userId:user.id,slug:`visual-qa-${unique}`,heroTitle:'Thoughtful care starts here',contactPhone:'202-555-0123'}});writeFileSync('../.visual-qa.json',JSON.stringify({userId:user.id,siteId:site.id,slug:site.slug}));const token=await encode({secret:process.env.NEXTAUTH_SECRET!,token:{id:user.id,sub:user.id,email:user.email,name:user.name,role:user.role,plan:user.plan,onboardingStage:'completed',signupSource:'direct'},maxAge:7200});const result=spawnSync('python3',['tests/visual-builder-browser.py'],{input:JSON.stringify({token,siteId:site.id,slug:site.slug}),encoding:'utf8',timeout:180000});process.stdout.write(result.stdout||'');process.stderr.write(result.stderr||'');if(result.status!==0)process.exitCode=1;await prisma.$disconnect();}main().catch(e=>{console.error(e.message);process.exitCode=1;});

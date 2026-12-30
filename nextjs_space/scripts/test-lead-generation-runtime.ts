@@ -1,4 +1,4 @@
-// Local preview smoke test. Uses an existing seeded admin and ephemeral in-memory
+// Local preview smoke test. Uses an existing admin (TEST_ADMIN_EMAIL) and ephemeral in-memory
 // sessions. Never prints or persists tokens, passwords, or database credentials.
 import assert from 'node:assert/strict';
 import { encode } from 'next-auth/jwt';
@@ -6,8 +6,10 @@ import { prisma } from '../lib/db';
 
 const base = 'http://127.0.0.1:3000';
 async function main() {
-  const admin = await prisma.user.findUnique({ where: { email: 'john@doe.com' }, select: { id: true, email: true, role: true, name: true, plan: true, onboardingStage: true } });
-  assert(admin?.role === 'admin', 'An existing seeded admin is required; no account will be created or modified.');
+  const email = process.env.TEST_ADMIN_EMAIL;
+  assert(email, 'Set TEST_ADMIN_EMAIL to an existing staff admin in a test database.');
+  const admin = await prisma.user.findUnique({ where: { email }, select: { id: true, email: true, role: true, name: true, plan: true, onboardingStage: true } });
+  assert(admin?.role === 'admin', 'An existing admin is required; no account will be created or modified.');
   assert(process.env.NEXTAUTH_SECRET, 'Auth configuration is required.');
   async function session(user: { id: string; email: string; role: string; name: string | null; plan: string }) {
     const value = await encode({ secret: process.env.NEXTAUTH_SECRET!, maxAge: 120, token: { ...user, sub: user.id, onboardingStage: 'completed' } });

@@ -47,7 +47,7 @@ const CHANNELS: VisibilityChannel[] = [
     name: 'Practice Website',
     description: 'Your online presence hub',
     icon: Globe,
-    href: '/website-builder',
+    href: '/my-website',
     color: 'text-violet-600',
     bg: 'bg-violet-100 dark:bg-violet-900/30',
     statusKey: 'website_published',

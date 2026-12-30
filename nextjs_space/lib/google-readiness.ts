@@ -13,6 +13,8 @@
 // HIPAA-safe (no promises of results) and FTC-safe (no review gating).
 // ============================================================================
 
+import { REVIEW_BUTTON, REVIEW_CHAT_HREF, REVIEW_TASKS } from '@/lib/task-links';
+
 export type HasProfile = 'yes' | 'no' | 'unsure';
 export type OfficeType = 'home' | 'commercial' | 'telehealth';
 export type Verified = 'yes' | 'no' | 'unsure';
@@ -166,7 +168,7 @@ export const COMMON_CONFUSIONS: Myth[] = [
   {
     myth: '“I should only ask happy patients for reviews.”',
     truth:
-      'That’s “review gating” and the FTC now bans it. Invite feedback the same way from everyone — our review tools are already built to do this.',
+      'That’s “review gating” and the FTC now bans it. Invite feedback the same way from everyone.',
   },
   {
     myth: '“Verification is impossible without a storefront.”',
@@ -282,11 +284,11 @@ export const EDUCATION: Record<string, EducationBlock> = {
     steps: [
       {
         title: 'A location-focused website',
-        body: 'A website that names the areas you serve boosts your Google ranking (“prominence”). Our Website Builder creates one with the right medical SEO built in.',
+        body: 'A website that names the areas you serve boosts your Google ranking (“prominence”). Webster can make one with you in My Website.',
       },
       {
         title: 'A steady, compliant review flow',
-        body: 'A verified profile needs fresh reviews and posts. Our Review Booster, patient feedback survey, and AI response drafter keep them flowing — the compliant way.',
+        body: 'A verified profile needs fresh reviews and posts. Ask every patient for a review the same way, and Sprout can walk you through it.',
       },
     ],
   },
@@ -405,11 +407,11 @@ export const SETUP_STEPS: Record<string, SetupStep> = {
   },
   'reviews': {
     id: 'reviews',
-    title: 'Turn on a compliant review flow',
-    what: 'A steady, HIPAA- and FTC-safe stream of reviews is what moves you up over time.',
-    detail: ['Our Review Booster invites feedback the same way from everyone — the compliant way.'],
+    title: REVIEW_TASKS.review_request.title,
+    what: REVIEW_TASKS.review_request.why,
+    detail: [REVIEW_TASKS.review_request.text],
     estMin: 4,
-    cta: { label: 'Open Review Booster', href: '/reviews', handoff: true },
+    cta: { label: REVIEW_BUTTON, href: REVIEW_CHAT_HREF, handoff: true },
   },
 };
 

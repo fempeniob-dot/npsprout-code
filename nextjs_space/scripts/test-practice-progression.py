@@ -104,16 +104,16 @@ async def main():
                 state['delay'] = True
                 before = state['writes']
                 await page.get_by_test_id('practice-continue').evaluate('(b) => { b.click(); b.click(); }')
-                await page.wait_for_url(lambda url: '/website-builder' in url, timeout=60000)
+                await page.wait_for_url(lambda url: '/my-website' in url, timeout=60000)
                 assert state['writes'] == before + 1, 'Double click submitted more than once'
                 assert snapshots[-1] == {'bio': value}, snapshots[-1]
-                await expect(page.get_by_role('heading', name='Website Builder', exact=True)).to_be_visible()
+                await expect(page.locator('[data-website-builder]')).to_be_visible()
                 await open_form()
                 await expect(page.locator('#practice-bio')).to_have_value(value)
                 assert not await page.evaluate('(key) => localStorage.getItem(key)', draft_key)
             print('PASS UI: three save/continue/reopen rounds reach My Website, retain answers, clear saved drafts, and block double submits.')
             await page.get_by_test_id('practice-continue').click()
-            await page.wait_for_url(lambda url: '/website-builder' in url)
+            await page.wait_for_url(lambda url: '/my-website' in url)
             assert snapshots[-1] == {}, snapshots[-1]
             print('PASS UI: already-saved form continues without requiring another edit.')
             assert not errors, errors[:3]

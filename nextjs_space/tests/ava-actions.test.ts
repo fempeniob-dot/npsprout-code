@@ -50,14 +50,11 @@ const prisma = {
   adminAuditLog: { create: async ({ data }: any) => { db.audit.push(data); return data; } },
 };
 
-// ---- scripted website agent (stands in for the model-backed Site Agent) ----
-let agentScript: (body: any) => { status: number; json: Row } = () => ({ status: 200, json: { actions: [], summary: '' } });
 let sessionUserId: string | null = 'u-member';
 
 const stubs: Record<string, unknown> = {
   '@/auth': { auth: async () => (sessionUserId ? { user: { id: sessionUserId } } : null) },
   '@/lib/db': { prisma },
-  '@/lib/website-agent-run': { runWebsiteAgent: async (body: any) => agentScript(body) },
   '@/lib/support/shared': { allowMessage: () => true, cleanBody: (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '') },
 };
 loader._load = function (reqId, ...args) { return reqId in stubs ? stubs[reqId] : originalLoad.call(this, reqId, ...args); };
@@ -96,39 +93,28 @@ async function main() {
   assert(r.cards[0].summary.includes('Website'));
   assert(!r.cards[0].summary.toLowerCase().includes('platform setting'), 'member list hides admin tools');
 
-  // 4. website.edit writes only unlocked fields and records a before-state.
-  agentScript = () => ({ status: 200, json: { actions: [{ kind: 'patch', patch: { heroHeadline: 'Calm care', testimonials: [], published: false, nonsenseField: 1 } }], summary: 'Updated your headline.' } });
-  plannerSteps = [{ tool: 'website.edit', params: { instruction: 'Change my headline to "Calm care"' } }];
-  r = await actAs('u-member', 'Change my headline to "Calm care"');
+  // 4. Website work is Webster's: the member's words are handed over, and nothing is written here.
+  const site = structuredClone(db.website['u-member']);
+  plannerSteps = [{ tool: 'website.edit', params: { instruction: 'Change my headline to "Calm care & rest"' } }];
+  r = await actAs('u-member', 'Change my headline to "Calm care & rest"');
   assert.equal(r.handled, true);
   assert.equal(r.cards[0].status, 'done');
-  assert.equal(r.cards[0].undoable, true);
-  assert.equal(db.website['u-member'].heroHeadline, 'Calm care');
-  assert.equal(db.website['u-member'].published, true, 'locked field untouched');
-  assert.deepEqual(db.website['u-member'].testimonials, [{ quote: 'keep me' }], 'locked field untouched');
-  assert(!('nonsenseField' in db.website['u-member']));
-  assert.equal(db.runs.length, 2);
-  assert.deepEqual(db.runs[1].steps[0].before, { heroHeadline: 'Old headline' });
+  assert(!r.cards[0].undoable, 'there is nothing to undo');
+  assert.equal(new URL(r.cards[0].navigate.path, 'https://np.test').pathname, '/my-website');
+  assert.equal(new URL(r.cards[0].navigate.path, 'https://np.test').searchParams.get('ask'), 'Change my headline to "Calm care & rest"');
+  assert.match(r.cards[0].summary, /Nothing has been changed yet/);
+  assert.deepEqual(db.website['u-member'], site);
   assert.equal(db.audit.length, 0, 'member actions do not write the admin audit log');
 
-  // 5. Undo restores the before-state once.
+  // 5. A website change saved before Webster took over can still be undone, once.
+  db.website['u-member'].heroHeadline = 'Calm care';
+  db.runs.push({ id: id('run'), userId: 'u-member', createdAt: new Date(Date.now() + 1000), message: 'x', status: 'done', steps: [{ tool: 'website.edit', status: 'done', before: { heroHeadline: 'Old headline', published: false }, params: {} }] });
   r = await actAs('u-member', 'undo');
   assert.equal(r.cards[0].status, 'done');
   assert.equal(db.website['u-member'].heroHeadline, 'Old headline');
+  assert.equal(db.website['u-member'].published, true, 'locked field untouched');
   r = await actAs('u-member', 'undo');
   assert.equal(r.cards[0].status, 'skipped', 'nothing left to undo');
-
-  // 6. Site Agent clarifying question becomes an ask card; nothing written.
-  agentScript = () => ({ status: 200, json: { actions: [], ask: 'Which section?', options: ['Hero', 'About'] } });
-  r = await actAs('u-member', 'Change the text');
-  assert.equal(r.cards[0].kind, 'ask');
-  assert.deepEqual(r.cards[0].options, ['Hero', 'About']);
-
-  // 7. Allowance exhausted (429) surfaces as a failed card, no write.
-  agentScript = () => ({ status: 429, json: { error: 'Limit reached' } });
-  r = await actAs('u-member', 'Change my headline to X');
-  assert.equal(r.cards[0].status, 'failed');
-  assert.equal(r.cards[0].summary, 'Limit reached');
 
   // 8. Member cannot run admin tools even if the model proposes them.
   plannerSteps = [{ tool: 'settings.update', params: { key: 'market_scan_enabled', value: false } }];

@@ -461,7 +461,7 @@ export function PracticeInterview({ onSwitchToForm, embedded = false, onFinished
             {embedded ? (
               <Button type="button" onClick={() => onFinished?.()} className="rounded-full bg-[#23864f] text-white hover:bg-[#1c6d41]" data-testid="interview-embedded-continue">{status.informationComplete ? 'Continue to your website' : 'Continue anyway'} <ArrowRight className="ml-1.5 h-4 w-4" /></Button>
             ) : status.informationComplete && (
-              <Button type="button" onClick={() => router.push('/website-builder')} className="rounded-full bg-[#23864f] text-white hover:bg-[#1c6d41]">Continue to My Website <ArrowRight className="ml-1.5 h-4 w-4" /></Button>
+              <Button type="button" onClick={() => router.push('/my-website')} className="rounded-full bg-[#23864f] text-white hover:bg-[#1c6d41]">Continue to My Website <ArrowRight className="ml-1.5 h-4 w-4" /></Button>
             )}
             {!embedded && <Button type="button" variant="outline" onClick={() => void switchToForm()} className="rounded-full border-[#23864f]/40 text-[#1c6d41]">Review in the form</Button>}
           </div>

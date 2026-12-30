@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { useAgentChat } from '@/hooks/use-agent-chat';
+import { REVIEW_BUTTON, REVIEW_CHAT_HREF, REVIEW_TASKS } from '@/lib/task-links';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -89,21 +91,21 @@ const GUIDE_SECTIONS: GuideSection[] = [
   },
   {
     id: 'review-requests',
-    title: 'Google Review Accelerator',
-    subtitle: 'Build your online reputation effortlessly',
+    title: 'Google reviews',
+    subtitle: REVIEW_TASKS.review_request.title,
     icon: Star,
-    time: '30 seconds per request',
-    benefit: 'Practices with 10+ Google reviews get 2× more calls than those with fewer than 5',
+    time: '5 minutes',
+    benefit: REVIEW_TASKS.review_request.why,
     difficulty: 'Easy',
-    linkedPage: '/reviews',
+    linkedPage: REVIEW_CHAT_HREF,
     steps: [
-      { title: 'Set up your Google Place ID', description: 'One-time setup in Settings. This generates a direct review link for your practice.' },
-      { title: 'Generate a review request', description: 'Enter the patient\'s first name. AI generates a warm, HIPAA-compliant message you can send.' },
-      { title: 'Copy and send', description: 'Copy the message and send via your preferred channel — text or email. Takes 30 seconds.' },
-      { title: 'Watch your rating climb', description: 'Track your review count over time. More reviews = higher Google ranking = more visibility.' },
+      { title: 'Open your Business Profile on Google', description: 'Copy your review link there.' },
+      { title: 'Write one neutral message', description: 'Leave out anything about care or treatment, and offer nothing in return.' },
+      { title: 'Share it with every patient the same way', description: 'Do not choose only patients you think are happy.' },
+      { title: 'Reply on Google', description: 'Keep it short and polite. Never say or suggest that the person is your patient.' },
     ],
-    whyItWorks: 'Google reviews are the new word-of-mouth. Patients check reviews before booking. A steady stream of genuine reviews builds trust faster than any ad.',
-    proTip: 'Send review requests 1–2 hours after a good session. Timing matters — the positive experience is fresh.',
+    whyItWorks: 'People who look for care often read reviews and replies before they decide.',
+    proTip: 'Not sure how to start? Sprout can walk you through it.',
   },
   {
     id: 'community-groups',
@@ -183,6 +185,7 @@ const DIFFICULTY_COLORS: Record<string, string> = {
 };
 
 export function GrowthGuideClient() {
+  const chat = useAgentChat();
   const [expandedSection, setExpandedSection] = useState<string | null>('daily-moves');
   const [completedGuides, setCompletedGuides] = useState<Set<string>>(new Set());
 
@@ -356,11 +359,13 @@ export function GrowthGuideClient() {
 
                       {/* Action Buttons */}
                       <div data-coach="gg-actions" className="flex items-center gap-2 pt-1">
-                        <Link href={section.linkedPage}>
-                          <Button size="sm" className="text-xs h-8">
-                            <Play className="w-3 h-3 mr-1.5" /> Try It Now
-                          </Button>
-                        </Link>
+                        {(chat || section.linkedPage !== REVIEW_CHAT_HREF) && (
+                          <Link href={section.linkedPage}>
+                            <Button size="sm" className="text-xs h-8">
+                              <Play className="w-3 h-3 mr-1.5" /> {section.linkedPage === REVIEW_CHAT_HREF ? REVIEW_BUTTON : 'Try It Now'}
+                            </Button>
+                          </Link>
+                        )}
                         {!isCompleted && (
                           <Button
                             size="sm"

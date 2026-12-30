@@ -47,11 +47,11 @@ const REQUESTS: [string, RegExp][] = [
   ['Build my website', /SKILL/], ['Make my homepage better', /SKILL/], ['My website looks boring and plain', /SKILL|01-idea/],
   ['Create a landing page for ADHD evaluations', /SKILL/], ['Redesign my home page', /SKILL/], ['Change the fonts and colors', /04-letters|05-color/],
   ['Swap the photo in my about section', /09-photos/], ['Rewrite the text on my services page', /10-words/], ['Check my website on mobile', /12-phone/],
-  ['Review my website and give me a score', /13-score/], ['Fix the headline and the booking button', /03-first/], ['Undo the last change in the builder', /14-builder/],
-  ['Where do I find layers in the editor', /15-builder/], ['What is missing from my practice website', /11-practice/],
+  ['Review my website and give me a score', /13-score/], ['Fix the headline and the booking button', /03-first/],   ['What is missing from my practice website', /11-practice/],
   ['Add a gradient to my homepage', /06-gradients/], ['What colors go well together', /05-color/], ['Use a complementary palette', /05-color/],
   ['I want frosted glass', /07-finishes/], ['Make it clean and minimalist', /07-finishes/], ['Try neumorphism or clay', /07-finishes/],
   ['Make it more aesthetic with rounded edges', /08-good/], ['Use good design principles', /08-good/],
+  ['Is my website ready to go live', /14-website/], ['Do the monthly check of my website', /14-website/], ['Something is broken on my website', /14-website/],
 ];
 async function main() {
   const zip = new JSZip();

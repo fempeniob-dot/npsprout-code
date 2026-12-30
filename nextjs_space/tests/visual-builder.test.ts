@@ -15,19 +15,13 @@ const typed=structuredClone(doc);typed.project.pages[0].frames[0].component={typ
 const typedHtml=renderDocument(validateDocument(typed),'home','test',true);for(const [tag,id] of [['svg','t-icon'],['label','t-label'],['video','t-video'],['table','t-table'],['td','t-cell'],['img','t-img'],['a','t-link'],['div','t-div']])assert(new RegExp(`<${tag}[^>]*id="${id}"`).test(typedHtml),`${id} should stay <${tag}>`);
 assert(typedHtml.includes('[data-vb-toggle][data-vb-open-class]'),'the phone menu should close after a link is tapped');
 console.log(`PASS document validation, ${ELEMENTS.length} element definitions, ${CATEGORIES.length} section categories, unsafe HTML stripping, page uniqueness, responsive CSS and shared preview renderer.`);
-// Webster repairs: imported words become editable text, short forms keep capitals, and the editor accepts public website details only.
-import {prepareProject} from '../lib/visual-builder/item-text';
-import {buildInstantDraft} from '../lib/website-draft';
+// The website builder accepts public website details only.
 import {hasSensitiveRequest,redact} from '../lib/browser-vision/policy';
-const words=(content:string)=>({type:'textnode',content});
-const prepared=prepareProject({pages:[{frames:[{component:{type:'wrapper',components:[{tagName:'h1',components:[words('Care &amp; time')]},{tagName:'p',components:[words('Call '),{tagName:'strong',components:[words('today')]}]},{tagName:'div',components:[words('Loose'),{tagName:'section',components:[]}]},{tagName:'div',components:[words('  \n ')]}]}}]}]} as any).pages[0].frames[0].component.components as any[];
-assert.deepEqual(prepared.map(n=>n.type),['text','text',undefined,undefined]);assert.equal(prepared[0].components[0].content,'Care & time');assert.equal(prepared[0].tagName,'h1');
-assert(!/aDHD|pTSD|oCD/.test(JSON.stringify(buildInstantDraft({providerName:'A',practiceName:'B',credentials:'',concerns:['ADHD','PTSD','OCD','Anxiety'],audience:'adults',states:[],city:'',insurances:[]} as any))));
-const stage='/website-builder/abc/stage';
-for(const ok of ['Change my phone number to (512) 555-0142','Email me at hello@example.com','Add a New Patient Forms section','Our Patient Portal is open','How Autism is diagnosed'])assert(!hasSensitiveRequest(ok,stage),ok);
-for(const no of ['Patient John Smith came in on Monday','a patient named Sue','Maria Lopez was diagnosed with PTSD','date of birth 4/2/1990','my password is x','SSN 123-45-6789','card 4111 1111 1111 1111'])assert(hasSensitiveRequest(no,stage),no);
-for(const page of [undefined,'/inbox','/website-builder','/website-builder/abc','/website-builder/abc/stage/x'])assert(hasSensitiveRequest('Call (512) 555-0142',page)&&redact('Call (512) 555-0142',page).includes('[phone]'),String(page));
-console.log('PASS imported text, capitals and the website editor privacy filter.');
+const stage='/my-website';
+for(const ok of ['Change my phone number to (512) 555-0142','Email me at hello@example.com','Add a New Patient Forms section','Our Patient Portal is open','How Autism is diagnosed','We are accepting new patients','Now welcoming new patients in Texas','I treat patients ages 6 to 17','Care for patients who feel stuck','Every patient gets a full hour','New patient visits last 60 minutes','Patient-centered care'])assert(!hasSensitiveRequest(ok,stage),ok);
+for(const no of ['Patient John Smith came in on Monday','new patient john smith came in','My patient has PTSD','One of my patients told me she sleeps now','patients named Sue and Ann','Our patients John Smith and Mary Lee were seen today','patients like John Smith','a patient named Sue','Maria Lopez was diagnosed with PTSD','date of birth 4/2/1990','my password is x','SSN 123-45-6789','card 4111 1111 1111 1111'])assert(hasSensitiveRequest(no,stage),no);
+for(const page of [undefined,'/inbox','/my-websites'])assert(hasSensitiveRequest('Call (512) 555-0142',page)&&redact('Call (512) 555-0142',page).includes('[phone]'),String(page));
+console.log('PASS the website editor privacy filter.');
 // Links, copies and page addresses.
 import {freshIds,pageSlug,toSlug,findAnchor} from '../lib/visual-builder/types';
 assert.equal(toSlug('  Our Services! '),'our-services');assert.equal(toSlug('Niños & Café'),'ninos-cafe');assert.equal(pageSlug('About',['','about','about-2']),'about-3');assert.equal(pageSlug('!!',['']),'');

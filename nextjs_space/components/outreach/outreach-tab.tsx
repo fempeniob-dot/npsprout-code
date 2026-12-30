@@ -380,7 +380,7 @@ function SequencesPanel({ refreshKey }: { refreshKey: number }) {
                 {r.status === 'active' ? (
                   <Button size="sm" variant="outline" className="h-7 text-xs gap-1" disabled={busy === r.id} onClick={() => runAction(r.id, 'pause')}><Pause className="w-3 h-3" /> Pause</Button>
                 ) : (
-                  <Button size="sm" variant="outline" className="h-7 text-xs gap-1" disabled={busy === r.id} onClick={() => runAction(r.id, 'resume')}><Play className="w-3 h-3" /> Resume</Button>
+                  <Button size="sm" variant="outline" className="h-7 text-xs gap-1" disabled={busy === r.id} data-agent-send onClick={() => runAction(r.id, 'resume')}><Play className="w-3 h-3" /> Resume</Button>
                 )}
                 <Button size="sm" variant="ghost" className="h-7 text-xs gap-1 text-red-700 dark:text-red-300" disabled={busy === r.id} onClick={() => runAction(r.id, 'stop')}><Square className="w-3 h-3" /> Stop</Button>
               </div>

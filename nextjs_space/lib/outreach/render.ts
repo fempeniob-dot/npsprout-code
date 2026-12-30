@@ -17,7 +17,7 @@ import {
 } from '@/lib/referral-email-template';
 import type { OutreachIdentity } from '@/lib/outreach/brand';
 import type { EmailFormat, EmailLayout } from '@/lib/outreach/rules';
-import { SUBJECT_MAX, BODY_MAX_CHARS } from '@/lib/outreach/rules';
+import { SKIP_LABELS, SUBJECT_MAX, BODY_MAX_CHARS } from '@/lib/outreach/rules';
 import { cardSalutation } from '@/lib/mail/salutation';
 import { validateLetter } from '@/lib/compliance/hipaa';
 
@@ -226,7 +226,7 @@ function signatureText(id: OutreachIdentity): string {
 function complianceText(input: RenderInput): string {
   const id = input.identity;
   const lines: string[] = [];
-  lines.push(`This is a one-time professional introduction from ${[id.senderName, id.credentials].filter(Boolean).join(', ')}${id.practiceName ? ` at ${id.practiceName}` : ''}.`);
+  lines.push(id.practiceName || id.senderName);
   if (id.postalAddress) lines.push(id.postalAddress);
   if (input.trackingToken && !input.isTest) lines.push(`Prefer not to receive introductions from this practice? Opt out: ${input.baseUrl}/u/${input.trackingToken}`);
   return lines.join('\n');
@@ -234,9 +234,8 @@ function complianceText(input: RenderInput): string {
 
 function complianceHtml(input: RenderInput, color = '#94a3b8'): string {
   const id = input.identity;
-  const who = esc([id.senderName, id.credentials].filter(Boolean).join(', '));
   const parts: string[] = [];
-  parts.push(`This is a one-time professional introduction from ${who}${id.practiceName ? ` at ${esc(id.practiceName)}` : ''}.`);
+  parts.push(esc(id.practiceName || id.senderName));
   if (id.postalAddress) parts.push(esc(id.postalAddress));
   if (input.trackingToken && !input.isTest) {
     parts.push(`Prefer not to receive introductions from this practice? <a href="${esc(`${input.baseUrl}/u/${input.trackingToken}`)}" style="color:${color};text-decoration:underline;">Opt out</a>.`);
@@ -441,7 +440,8 @@ export function lintEmail(args: { subject: string; body: string; unresolved?: st
     const msg = `${issue.description}.${issue.suggestion ? ` ${issue.suggestion}` : ''}`;
     if (issue.severity === 'violation') errors.push(msg); else warnings.push(msg);
   }
-  if (!args.postalAddress) warnings.push('Your practice address is missing from Practice Info; the footer will not show a mailing address.');
+  // US email law (CAN-SPAM): every outreach email carries the sender's postal address.
+  if (!args.postalAddress) errors.push(SKIP_LABELS.no_address);
   const linkCount = (args.links || extractLinks(body)).length;
   if (linkCount > 3) warnings.push(`${linkCount} links — more than three links in a first introduction can trigger spam filters.`);
   const letters = subject.replace(/[^a-zA-Z]/g, '');
