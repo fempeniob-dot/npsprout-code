@@ -65,6 +65,9 @@ async function reviewRegressions() {
     save_restore_point: async () => 'Fixture restore point',
     build_page: async () => ({ revision: 2 }),
     set_text: async () => ({ revision: 3 }),
+    set_style_direction: async () => ({ revision: 4 }),
+    add_page: async () => { currentPage = 'about'; return { revision: 5 }; },
+    insert_section: async () => ({ revision: 6 }),
     review_page: async (device: 'desktop' | 'phone') => ({ name: currentPage, device, width: device === 'phone' ? 390 : 1280, problems, facts: [], sections: [], ...(picture ? { image: 'fixture-image' } : { pictureNote: 'Capture unavailable' }) }),
   });
   try {
@@ -81,6 +84,14 @@ async function reviewRegressions() {
     currentPage = 'home'; await run('review_page', { device: 'desktop' }); assert.equal(state.needsReview.size, 1);
     await run('set_text', { id: 'heading', text: 'Revised heading' }); assert.equal(state.needsReview.size, 2, 'Post-review edits invalidate review');
     await run('review_page', { device: 'desktop' }); await run('review_page', { device: 'phone' }); assert.equal(state.needsReview.size, 0);
+    // Small edits on a page that was not built or restyled in this task do not ask for a design score.
+    const smallState = { needsReview: new Set<string>() }, small: any = createBuilderAgentTools(host, smallState);
+    await small.set_text.execute({ id: 'heading', text: 'New phone hours' }, {}); assert.equal(smallState.needsReview.size, 0, 'A small edit needs no picture check');
+    await small.set_style_direction.execute({ gradient: true }, {}); assert.equal(smallState.needsReview.size, 2, 'A restyle needs both checks');
+    const newState = { needsReview: new Set<string>() }, added: any = createBuilderAgentTools(host, newState);
+    currentPage = 'home'; await added.add_page.execute({ name: 'About' }, {}); assert.equal(newState.needsReview.size, 0, 'An empty new page has nothing to look at');
+    await added.insert_section.execute({ design: 'Hero Clean' }, {}); assert.deepEqual([...newState.needsReview], ['/website-builder/test/stage page about (desktop)', '/website-builder/test/stage page about (phone)']);
+    currentPage = 'home';
     const readonly: any = createBuilderAgentTools({ ...host, readOnly: true }); assert(!readonly.build_page && !readonly.set_text);
     assert(!('publish' in tools));
     console.log('PASS privacy regressions and fail-closed review completion: short builds, unavailable capture/provider, weak/defective reviews, page binding, re-edit invalidation, read-only/no-publish tools. Synthetic boundaries only.');

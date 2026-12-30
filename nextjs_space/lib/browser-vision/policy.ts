@@ -62,14 +62,30 @@ const ONE_PATIENT_RE = [
   /\b(?!(?:Every|Each|Anyone|Everyone|Someone|Nobody|If|When|What|Once|Who|You|Child|Teen|Adult|Autism|Anxiety|Depression)\b)[A-Z][a-z]+(?:\s+[A-Z][a-z.]*)?\s+(?:was|has been|had been)\s+(?:\w+\s+)?diagnosed\b/,
 ];
 
+/** Everyday wording about patients in general. A name after "new patient" is not on this list, so it stays blocked. */
+const PUBLIC_PATIENT_RE = [
+  /\b(?:new\s+)?patients?\s+(?:portal|forms?|care|center|resources?|reviews?|experience|education|safety|support|information|privacy|rights|intake|login)\b/gi,
+  /\bpatient\s+(?:centered|focused|first|friendly)\b/gi,
+  /\b(?:every|each|any)\s+patient\b(?!\s*:)/gi,
+  /\b(?:new|existing|returning|established|prospective)\s+patient(?=\s*(?:[.,!?"]|$)|\s+(?:visits?|appointments?|evaluations?|consultations?|specials?|offers?|packets?|paperwork|registration|inquir(?:y|ies)|questions?|calls?|sessions?|welcome)\b)/gi,
+];
+/** "patients" in general is fine. Naming people, or telling one patient's story, is not. */
+const NAMED_PATIENTS_RE = [
+  /\bpatients,?\s+(?:named|called)\b/i,
+  /\bone of (?:my|our|her|his|their|the) patients\b/i,
+  /\b[Pp]atients(?::|,)?\s+(?:(?:like|such as|including)\s+)?[A-Z][a-z]+\s+(?:and\s+)?[A-Z][a-z]+(?:\s+(?:and\s+)?[A-Z][a-z]+)*\s*(?:[;(]|(?:is|are|was|were|has|have|had|came|started|told|said)\b)/,
+  /\b[Pp]atients\s+(?:like|such as|including)\s+[A-Z][a-z]+\s+[A-Z][a-z]+\b/,
+];
+
 export function hasSensitiveRequest(text: string, page?: string | null) {
   if (websiteEditorPage(page)) {
     // Normalize common key separators/casing before inspection, not before rendering.
     const normalized = text.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ');
-    // Permit public navigation/service wording, not arbitrary patient narratives or records.
-    const publicCopy = normalized.replace(/\b(?:new\s+)?patients?\s+(?:portal|forms?|care|center|resources?|reviews?|experience|education|safety|support|information|privacy|rights|intake|login)\b/gi, 'public service');
+    // Permit public wording about patients in general, not one person's story or records.
+    const publicCopy = PUBLIC_PATIENT_RE.reduce((copy, r) => copy.replace(r, 'public service'), normalized);
     return EDITOR_SECRET_RE.test(normalized) || /\b(?:access|refresh|auth|bearer|session)\s*token\b|\b(?:private|secret)\s*key\b|\bclient\s*secret\b/i.test(normalized) ||
-      /\bpatients?\b|\bmedical\s+records?\b|\bssn\b/i.test(publicCopy) ||
+      /\bpatient\b|\bmedical\s+records?\b|\bssn\b/i.test(publicCopy) ||
+      NAMED_PATIENTS_RE.some((r) => r.test(normalized)) ||
       ONE_PATIENT_RE.some((r) => new RegExp(r.source, 'i').test(normalized)) || redact(text, page) !== text;
   }
   return (

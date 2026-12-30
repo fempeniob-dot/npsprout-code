@@ -38,12 +38,23 @@ const look = {
   gradient: z.boolean().optional(),
 };
 
+/** Work that changes how a whole page looks. Only this asks for a new picture check. */
+const PAGE_WORK = new Set(['build_page', 'set_style_direction', 'set_design']);
+
 /** Direct builder tools. Draft edits only: publishing stays behind the existing approval gate. */
 export function createBuilderAgentTools(host: Host, state: BuilderToolState = { needsReview: new Set() }) {
   let restorePoint = false;
   let editVersion = 0;
   const reviewKey = () => `${host.page()} page ${builderTools.review_key()}`;
   const requireReview = (key: string) => { for (const device of ['desktop', 'phone']) state.needsReview.add(`${key} (${device})`); };
+  // Pages built, added or restyled in this task. Later edits on them need a fresh look;
+  // a small edit on any other page only needs its saved result checked.
+  const built = new Set<string>();
+  const markEdit = (name: string) => {
+    const key = reviewKey();
+    if (PAGE_WORK.has(name)) built.add(key);
+    if (built.has(key)) requireReview(key);
+  };
   const open = () => {
     const page = host.page();
     if (!websiteEditorPage(page)) throw new Error('Open the website in the visual builder first (/website-builder/{id}/stage).');
@@ -67,9 +78,11 @@ export function createBuilderAgentTools(host: Host, state: BuilderToolState = { 
         open();
         // Invalidate before mutation: even a failed save may leave changes on screen.
         editVersion++;
-        requireReview(reviewKey());
+        markEdit(name);
         const out = await run(input);
-        requireReview(reviewKey());
+        markEdit(name);
+        // A new page is empty. It needs a look once something is put on it.
+        if (name === 'add_page') built.add(reviewKey());
         await host.saved(name);
         return 'Saved. ' + JSON.stringify(out);
       });
