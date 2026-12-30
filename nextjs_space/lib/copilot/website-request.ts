@@ -7,10 +7,15 @@ const MAKE = '(?:make|create|cerate|creat|craete|build|design|generate|start|lau
 const SITE = '(?:web\\s?site|webpage|web page|site)';
 /** Words that may stand between the verb and "website". "Section", "page" or "for" there mean something else. */
 const BETWEEN = '(?:(?:me|us|my|our|a|an|the|y|this|new|own|whole|full|complete|entire|first|real|simple|basic|nice|calm|modern|clean|warm|professional|beautiful|good|great|brand[\\s-]new|one[\\s-]page|practice|private|clinic|business|medical|telehealth|psychiatry|psychiatric|therapy|and|practice\'s),?\\s+){0,8}';
-const ASKED = new RegExp(`\\b${MAKE}\\s+${BETWEEN}${SITE}\\b([^.!?\\n]*)`, 'i');
+/** "A light blue website": after "a", any describing words. A joining word such as "for" or "on" starts something else. */
+const DESCRIBED = "an?\\s+(?:(?!(?:for|about|on|in|to|of|from|with|that|which|at|and my|my|our|the|your)\\b)[\\w'#-]+,?\\s+){0,6}";
+const ASKED = new RegExp(`\\b${MAKE}\\s+(?:${BETWEEN}|(?:(?:me|us)\\s+)?${DESCRIBED})${SITE}\\b([^.!?\\n]*)`, 'i');
 const NEEDS = new RegExp(`\\b(?:i|we)(?:\\s+(?:need|want)|'?d like|\\s+would like)\\s+(?:to have\\s+)?(?:a|an|my own|our own)\\s+${BETWEEN}${SITE}\\b([^.!?\\n]*)`, 'i');
 /** "Make my website warmer" changes a website. "Make my website for telehealth" makes one. */
 const CHANGES_IT = /^\s*(?:'s\b|(?:look|sound|feel|say|show|work|load|live|public|private|offline|more|less|better|faster|bigger|smaller|visible|address|name|title|header|footer|menu|copy|text|content|colou?rs?|photos?|pictures?|logo|post|report|check(?:list|up)?|plan|audit|\w+er)\b)/i;
+/** After "make my website" any other word describes a change: "light blue", "all green", "a bit softer". */
+const MAKE_MINE = /^make\s+(?!.*\b(?:me|a|an|new)\b).*\b(?:my|our|the)\b/i;
+const STILL_MAKES_IT = /^\s*(?:$|[,;:(-]|(?:for|with|from|that|which|so|please|now|right now|today|using|based|and|about|again|as soon)\b)/i;
 const ONLY_A_QUESTION = /^\s*(?:(?:hi|hey|hello)[\s,]+)?(?:how|what|why|when|where|who|which|should|does|do i|did|can i|is|are|was)\b/i;
 const NOT_NOW = /\b(?:don'?t|do not|never|stop|not yet|without)\b[^.!?\n]{0,30}$/i;
 
@@ -19,7 +24,10 @@ export function asksForWebsite(words: string): boolean {
   return words.split(/(?<=[.!?])\s+|\n+/).some((line) => {
     if (ONLY_A_QUESTION.test(line)) return false;
     const found = ASKED.exec(line) || NEEDS.exec(line);
-    return !!found && !CHANGES_IT.test(found[1]) && !NOT_NOW.test(line.slice(0, found.index));
+    if (!found) return false;
+    const rest = found[1], start = found[0].slice(0, found[0].length - rest.length);
+    if (MAKE_MINE.test(start) && !STILL_MAKES_IT.test(rest)) return false;
+    return !CHANGES_IT.test(rest) && !NOT_NOW.test(line.slice(0, found.index));
   });
 }
 

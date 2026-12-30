@@ -117,13 +117,13 @@ export function checkWebsite(document: WebsiteDocument, practice: PracticeFacts 
 
   const text = all.join(' '), last = tidy(practice.ownerName || '').split(' ').pop() || '';
   const missing = new Set<RequiredPart>(), lacks = (part: RequiredPart | null, what: string) => { add('fixBeforeLive', what); if (part) missing.add(part); };
+  if (!phones.size && !emails.size) lacks('contact', form ? 'There is a contact form, but no phone number or email address.' : 'Visitors have no way to reach the practice: no phone number, no email address and no contact form.');
   if (!headline || marked.has('headline')) lacks('headline', 'The home page has no headline.');
   if (marked.has('name')) missing.add('name');
   if (last.length > 1 && !text.toLowerCase().includes(last.toLowerCase())) lacks('name', 'The name of the nurse practitioner is not on the website.');
   if (!CREDENTIALS.test(text) && !(practice.credentials || []).some(item => item && text.includes(item))) lacks('name', 'The credentials, such as PMHNP-BC, are not on the website.');
   if (!about || marked.has('about')) lacks('about', 'There is no text about the nurse practitioner.');
   if (!services || marked.has('services')) lacks('services', 'The services are not listed.');
-  if (!phones.size && !emails.size) lacks('contact', form ? 'There is a contact form, but no phone number or email address.' : 'Visitors have no way to reach the practice: no phone number, no email address and no contact form.');
 
   const tokens = document.tokens, colors: [string, string | undefined, string | undefined][] = [['The text', tokens.text, tokens.background], ['The text on the light bands', tokens.text, tokens.surface], ['The words on the buttons', tokens['on-primary'] || '#ffffff', tokens.primary]];
   for (const [what, front, back] of colors) { const ratio = contrast(front, back); if (ratio !== null && ratio < 4.5) add('fixSoon', `${what} would be hard to read (${ratio.toFixed(1)} to 1, and it needs 4.5 to 1).`); }

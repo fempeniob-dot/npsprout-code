@@ -1,3 +1,4 @@
+import {COLOR_SETTINGS,isColor} from './colors';
 /** Nine complete looks. Each one sets colors, fonts, round shapes and artwork together, so a page never mixes styles. */
 /** wash and deep: the style's own soft gradients, light to a little darker, made of neighbor colors. Styles without them are flat on purpose. */
 export type DesignStyle={id:string;name:string;fits:string;look:string;wash?:string[];deep?:string[];tokens:Record<string,string>};
@@ -41,6 +42,7 @@ const paint=(L:number,C:number,h:number):string=>{for(let c=C;;c-=0.01){const A=
 export type Pairing='opposite'|'neighbor'|'same';
 /** A button color that goes with the main color. Opposite = strong, neighbor = gentle, same = calm. Purple is skipped unless the brand is purple. */
 export function pairColor(main:string,kind:Pairing):string{const m=wheel(main);if(kind==='same')return paint(0.42,Math.max(m.c,0.04),m.h);let h=(m.h+(kind==='opposite'?180:45))%360;if(h>272&&h<345&&!(m.h>272&&m.h<345))h=h<308?258:8;/* Orange and yellow turn brown when they are dark, so they stay light and take dark words. */return h>38&&h<122?paint(0.77,0.155,h):paint(0.53,0.17,h);}
+const run=(c:string[])=>`linear-gradient(168deg, ${c[0]} 0%, ${c[1]} 52%, ${c[2]} 100%)`;
 export type Brand={main?:string;button?:string;gradient?:boolean;finish?:string};
 /** A style direction, with the practice's own colors put in when it has them. Every text color stays readable. */
 export function styleTokens(style:DesignStyle,brand:Brand={}):Record<string,string>{
@@ -52,16 +54,79 @@ export function styleTokens(style:DesignStyle,brand:Brand={}):Record<string,stri
   Object.assign(t,{secondary:deep,accent:until(m,'#000000','#FFFFFF',3.7),surface:mix(m,'#FFFFFF',0.92),tint:until(mix(m,'#FFFFFF',0.74),'#FFFFFF',deep,7),text:mix(deep,'#000000',0.35),muted:until(mix(deep,'#FFFFFF',0.28),'#000000','#FFFFFF',5.6),border:mix(m,'#FFFFFF',0.74),'on-dark':'#FFFFFF','soft-dark':until(mix(m,'#FFFFFF',0.7),'#FFFFFF',deep,6),
    'art-a':deep,'art-b':mix(deep,'#FFFFFF',0.22),'art-c':mix(m,'#FFFFFF',0.22),'art-d':mix(m,'#FFFFFF',0.6),'art-e':brand.button||style.tokens['art-e']});}
  if(brand.button){t.primary=brand.button;t['art-e']=brand.button;}
+ return dress(t,style,brand);
+}
+/** Gradients and buttons, made from the colors that were set before. */
+function dress(t:Record<string,string>,style:DesignStyle,brand:Brand):Record<string,string>{
  // Gradients are built from the page's own colors: light to a little darker, never through a muddy middle.
  const m=brand.main&&wheel(brand.main),own=brand.gradient??!!style.wash;const wash=!own?null:m?[paint(0.975,0.018,(m.h+28)%360),t.tint,mix(t.tint,m.c>0.03?paint(0.8,0.09,(m.h+345)%360):brand.main!,0.3)]:style.wash||[t.surface,t.tint,mix(t.tint,t.accent,0.16)];const deep=!own?null:!brand.main&&style.deep||[mix(t.secondary,'#000000',0.26),t.secondary,mix(t.secondary,'#FFFFFF',0.11)];
- const run=(c:string[])=>`linear-gradient(168deg, ${c[0]} 0%, ${c[1]} 52%, ${c[2]} 100%)`;
  if(wash){wash[2]=until(wash[2],'#FFFFFF',t.text,7.2);wash[1]=until(wash[1],'#FFFFFF',t.text,7.2);}if(deep)deep[2]=until(deep[2],t.secondary,t['soft-dark'],4.7);
  t.wash=wash?run(wash):t.tint;t['wash-deep']=deep?run(deep):t.secondary;
+ return buttons(t);
+}
+/** The words on buttons, and buttons on dark areas. */
+function buttons(t:Record<string,string>):Record<string,string>{
  t['on-primary']=contrast(t.primary,'#FFFFFF')>=4.5?'#FFFFFF':contrast(t.primary,t.secondary)>=4.5?t.secondary:contrast(t.primary,'#111111')>=4.5?'#111111':'#FFFFFF';
  if(contrast(t.primary,t['on-primary'])<4.5)t.primary=until(t.primary,'#000000','#FFFFFF',4.6);
  // A button needs to stand out from the dark sections too.
  const same=contrast(t.primary,t.secondary)<3;t['button-deep']=same?t['on-dark']:t.primary;t['on-button-deep']=same?t.secondary:t['on-primary'];
  return t;
+}
+
+const HEX=/^#[0-9a-f]{6}$/i,apart=(a:number,b:number)=>Math.min(Math.abs(a-b),360-Math.abs(a-b)),codes=(v='')=>v.match(/#[0-9a-f]{6}/gi)||[];
+/** When many colors are given by name and no main color, the one they are about: the strongest that belongs with the new light areas. */
+function leading(own:Record<string,string>):string|undefined{
+ if(Object.keys(own).filter(isColor).length<3)return undefined;
+ const has=(k:string)=>HEX.test(own[k]||''),soft=['tint','surface','background'].filter(has).map(k=>wheel(own[k])).find(c=>c.c>0.008);
+ if(!soft&&!has('secondary'))return undefined;
+ const strong=['secondary','accent','primary'].filter(k=>has(k)&&wheel(own[k]).c>0.03);
+ if(!soft)return strong[0]?own[strong[0]]:undefined;
+ const near=strong.map(k=>({k,far:apart(wheel(own[k]).h,soft.h)})).filter(x=>x.far<=50).sort((a,b)=>a.far-b.far)[0];
+ return near?own[near.k]:paint(0.7,0.11,soft.h);
+}
+/** Words, and what they stand on. */
+const PAIRS:[string,string][]=[['text','background'],['text','surface'],['text','tint'],['text','wash'],['muted','background'],['muted','surface'],['on-dark','secondary'],['on-dark','wash-deep'],['soft-dark','secondary'],['on-primary','primary'],['on-button-deep','button-deep']];
+export type Recolored={tokens:Record<string,string>;whole:boolean;moved:{key:string;darker:boolean}[]};
+/**
+ * New colors for a website that has a look. A main color takes the large areas, gradients and artwork with it.
+ * A color given alone changes alone and stays when the main color changes later, unless everything has to change.
+ * Words stay readable: the nearest shade that works is used, and `moved` says for which asked colors.
+ */
+export function recolor(now:Record<string,string>,next:Record<string,string>,everything=false):Recolored{
+ const {main,...own}=next,style=styleOf(now),lead=main||leading(own),kept=new Set(everything?[]:(now['own-colors']||'').split(' ').filter(Boolean)),flows=/gradient/.test(now.wash||'');
+ let t:Record<string,string>={...now,...Object.fromEntries(Object.entries(own).filter(([k])=>!isColor(k)))};
+ // What was asked for or chosen before wins. Everything else follows.
+ const hold=()=>{for(const k of COLOR_SETTINGS)if(own[k])t[k]=own[k];else if(kept.has(k)&&now[k])t[k]=now[k];};
+ if(lead){
+  const button=own.primary||(everything?pairColor(lead,'same'):HEX.test(now.primary||'')?now.primary:undefined),fresh=styleTokens(style,{main:lead,button});
+  for(const k of ['secondary','accent','surface','tint','text','muted','border','on-dark','soft-dark','art-a','art-b','art-c','art-d','art-e'])t[k]=fresh[k];
+  if(main)t.background='#FFFFFF';
+  hold();
+  if(own.secondary){if(!own['art-a']&&!kept.has('art-a'))t['art-a']=own.secondary;if(!own['art-b']&&!kept.has('art-b'))t['art-b']=mix(own.secondary,'#FFFFFF',0.22);}
+  t.primary=button||fresh.primary;
+  t=dress(t,style,{main:lead,gradient:flows});
+ }else{
+  if(own.tint)t.wash=flows?run([mix(own.tint,'#FFFFFF',0.55),own.tint,mix(own.tint,HEX.test(now.accent||'')?now.accent:'#000000',0.1)]):own.tint;
+  if(own.secondary)t['wash-deep']=/gradient/.test(now['wash-deep']||'')?run([mix(own.secondary,'#000000',0.26),own.secondary,mix(own.secondary,'#FFFFFF',0.11)]):own.secondary;
+  if(own.primary)t['art-e']=own.primary;
+  hold();
+  if(own.primary||own.secondary)buttons(t);
+ }
+ hold();
+ const moved=new Map<string,boolean>();
+ for(const [front,back] of PAIRS){
+  const words=t[front],grounds=codes(t[back]);if(!HEX.test(words||'')||!grounds.length||Math.min(...grounds.map(g=>contrast(words,g)))>=4.5)continue;
+  // The color that was asked for gives way, and of two asked colors the words do.
+  const give=own[front]||kept.has(back)&&!own[back]?front:back;
+  if(give===front)for(const g of grounds)t[front]=until(t[front],contrast(g,'#000000')>contrast(g,'#FFFFFF')?'#000000':'#FFFFFF',g,4.5);
+  else t[back]=t[back].replace(/#[0-9a-f]{6}/gi,g=>until(g,light(words)<0.18?'#FFFFFF':'#000000',words,4.5));
+  const [is]=codes(t[give]),[asked]=codes(own[give]);if(is&&asked)moved.set(give,light(is)<light(asked));
+ }
+ if(everything)delete t['own-colors'];
+ // A list of colors that is really about one main color is not a set of separate choices.
+ const alone=main||!lead?Object.keys(own).filter(isColor):[],mine=[...new Set([...kept,...alone])];
+ if(mine.length)t['own-colors']=mine.join(' ');
+ return {tokens:t,whole:!!lead,moved:[...moved].map(([key,darker])=>({key,darker}))};
 }
 
 /** Google Fonts addresses for every family a website can use. Only the families in use are loaded. */

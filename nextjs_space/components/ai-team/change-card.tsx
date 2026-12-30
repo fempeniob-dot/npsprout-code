@@ -1,6 +1,6 @@
 'use client';
 // The two cards of a team that does the work: what was done (with Undo), and what waits for one tap.
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import type { AiAgent } from '@/lib/ai-team/agents';
 import type { PublicChange } from '@/lib/ai-team/direct-changes';
@@ -51,21 +51,47 @@ export function useTurn(messageId: string | undefined, change: PublicChange, onC
   return { busy, error, turn, label: change.status === 'done' ? 'Undo' : 'Put it back' };
 }
 
-/** One job an agent already did, checked, and how to take it back. */
-export function ChangeCard({ agent, messageId, change, onChange }: { agent: AiAgent; messageId?: string; change: PublicChange; onChange: (next: PublicChange) => void }) {
+/** The reply without its list of changes when a card right below shows the same list. The saved reply keeps it, so the agent still knows. */
+export const replyWords = (text: string, changes?: PublicChange[]) => (changes?.some(change => change.kind !== 'referral' && change.lines.length) ? text.replace(/\n\n(What changed:|All \d+ changes:)\n[^]*$/, '').trim() || text : text);
+
+/** The same words changed on several pages are one line: Changed "By video" to "Evenings" on Home, Services. */
+export function joinLines(lines: string[]) {
+  const out: { what: string; pages: string[] }[] = [];
+  for (const line of lines) {
+    const [, what = line, pages] = /^(Changed "[^]*" to "[^]*") on ([^"]+)$/.exec(line) || [];
+    const same = pages && out.find(item => item.what === what && item.pages.length);
+    if (same) same.pages.push(...pages.split(', ').filter(page => !same.pages.includes(page)));
+    else out.push({ what, pages: pages ? pages.split(', ') : [] });
+  }
+  return out.map(({ what, pages }) => (pages.length ? `${what} on ${pages.join(', ')}` : what));
+}
+
+/** Up to four changes are all shown. A longer list starts with three, so the buttons stay in sight. */
+function Lines({ lines }: { lines: string[] }) {
+  const [open, setOpen] = useState(false), id = useId(), all = joinLines(lines), long = all.length > 4;
+  return <>
+    <ul id={id} className="mt-1.5 space-y-1">{(long && !open ? all.slice(0, 3) : all).map((line, i) => <li key={i} className={`[overflow-wrap:anywhere] ${long && !open ? 'line-clamp-2' : ''}`}>{line}</li>)}</ul>
+    {long && <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)} className={LINK}>{open ? 'Show fewer' : `Show all ${all.length} changes`}</button>}
+  </>;
+}
+
+/** One job an agent already did, checked, and how to take it back. `here`: the member already looks at the website. */
+export function ChangeCard({ agent, messageId, change, here = false, onChange }: { agent: AiAgent; messageId?: string; change: PublicChange; here?: boolean; onChange: (next: PublicChange) => void }) {
   const { busy, error, turn, label } = useTurn(messageId, change, onChange);
+  const website = change.kind === 'website' && !change.viewHref;
   const chip = changeChip(change), done = change.status === 'done';
   return <article data-change-card={change.status} aria-label={`${agent.name}: ${change.title}`} className={`${CARD} flex flex-col gap-3 px-[18px] py-4`}>
     <CardHead agent={agent}><Chip tone={chip.tone}>{chip.label}</Chip></CardHead>
     <div aria-live="polite" className="text-[15px] leading-relaxed text-[#2b2824]">
       {done ? <>
         <p className="font-semibold text-[#14362a]">{change.title}</p>
-        {!!change.lines.length && <ul className="mt-1.5 space-y-1">{change.lines.map((line, i) => <li key={i} className="[overflow-wrap:anywhere]">{line}</li>)}</ul>}
+        {!!change.lines.length && <Lines lines={change.lines} />}
       </> : <p className="text-[#6b655c]">{back(change)}</p>}
     </div>
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {done && website && !here && <a href={change.href} className={PILL_GO}>Open my website</a>}
       {change.canUndo && messageId && <button type="button" onClick={() => void turn()} disabled={busy} className={PILL_QUIET}>{busy && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}{label}</button>}
-      {done && <a href={change.viewHref || change.href} {...(change.viewHref ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className={LINK}>{change.viewHref ? 'See it' : change.kind === 'website' ? 'Open my website' : 'Open it'}</a>}
+      {done && !website && <a href={change.viewHref || change.href} {...(change.viewHref ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className={LINK}>{change.viewHref ? 'See it' : 'Open it'}</a>}
       {done && change.live && change.kind === 'website' && <span className="inline-flex items-center gap-1.5 text-[14px] text-[#5d574f]"><Check aria-hidden className="h-4 w-4 text-[#23864f]" />Checked: visitors see it</span>}
     </div>
     {error && <p role="alert" className="text-[14px] text-[#8a4a2e]">{error}</p>}

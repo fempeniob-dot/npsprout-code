@@ -137,12 +137,25 @@ export async function makeStart(userId: string, start: unknown, stopped: () => P
   } finally { clearInterval(timer); }
 }
 
+/** What is still open after a first draft, the most important first. */
+export type AfterDraft = { questions: string[]; canWait: string[] };
+const MOST_QUESTIONS = 3;
+/** How Webster asks for it: one short question in a reply, and never a list of questions. */
+export function afterDraft({ questions: [first, ...later], canWait }: AfterDraft): string {
+  if (!first) return 'Nothing is missing. Ask nothing.';
+  return [
+    `End your reply with only this question: ${first} Say it as one short, friendly question to the member, and say they can skip it. Use "say".`,
+    ...(later.length ? [`Do not mention these yet. Ask them one at a time in your next replies, after the member answers or skips, and leave out what is already answered: ${later.join(' | ')}`] : []),
+    ...(canWait.length ? [`Name these in one short line that starts with "Can wait:", a few words each, and never as questions: ${canWait.join(' | ')}`] : []),
+  ].join('\n');
+}
+
 /**
  * The same first draft, asked for in the chat. It uses the same facts, checks and save as the start screen,
  * so it can say nothing the Practice Information does not, and it never replaces a website.
  */
-export async function createFromChat(userId: string, raw: Record<string, unknown>, ctx: DirectContext = {}, use: Doing = REAL): Promise<{ text: string; change?: DirectChange; missing: string[] }> {
-  const no = (text: string) => ({ text, missing: [] });
+export async function createFromChat(userId: string, raw: Record<string, unknown>, ctx: DirectContext = {}, use: Doing = REAL): Promise<{ text: string; change?: DirectChange } & AfterDraft> {
+  const no = (text: string) => ({ text, questions: [], canWait: [] });
   if (await use.exists(userId)) return no('The member already has a website, so no new one was made. Read it with np_get_website and change that one.');
   if (await use.busy(userId)) return no('A first draft is already being made from the start screen. Tell the member to wait for that one.');
   const facts = await use.facts(userId);
@@ -156,8 +169,10 @@ export async function createFromChat(userId: string, raw: Record<string, unknown
   if (made.state !== 'done' || !draft) return no(made.text);
   const pages = draft.project.pages.filter(page => page.visible !== false).map(page => page.name);
   const report = checkWebsite(draft, { ownerName: facts.owner, credentials: facts.credentials, phone: facts.phone, contactEmail: facts.email, bookingLink: facts.booking });
+  // What stops the website from going live comes first.
+  const open = [...new Set([...report.fixBeforeLive.map(item => item.what), ...report.askMember])];
   return {
-    text: made.text, missing: report.fixBeforeLive.map(item => item.what).slice(0, 12),
+    text: made.text, questions: open.slice(0, MOST_QUESTIONS), canWait: open.slice(MOST_QUESTIONS, 12),
     change: { id: crypto.randomUUID(), kind: 'website', title: 'Made the first draft of your website', lines: [`Pages: ${pages.join(', ')}`], status: 'done', live: false, href: BUILDER_PATH, at: Date.now() },
   };
 }

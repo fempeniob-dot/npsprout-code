@@ -5,7 +5,7 @@ import SkillCards from './skill-cards';
 import { appendSuggestion } from '@/lib/ai-team/skill-suggestions';
 import { appendSharedDraft, type SharedDraft } from '@/lib/ai-team/shared-draft';
 import StandbyCard from './standby-card';
-import { ChangeCard, OneTapCard, PILL_QUIET, WorkingCard } from './change-card';
+import { ChangeCard, OneTapCard, PILL_QUIET, WorkingCard, replyWords } from './change-card';
 import { settleAction, teamChanged } from './team-api';
 import { refreshJobs, useJobs, useWatching } from './use-jobs';
 import { CutOffCard, WaitingCard } from './waiting-card';
@@ -999,7 +999,7 @@ function ActiveAgentChat({
           ) : (
             <Fragment key={m.id}>
             <AgentBubble agent={agent} plain={!!builder} tone={m.kind === 'ask' || m.kind === 'page_task' ? 'ask' : m.kind === 'done' ? 'done' : 'default'}>
-              <p className="whitespace-pre-wrap">{m.content}</p>
+              <p className="whitespace-pre-wrap">{replyWords(m.content, m.changes)}</p>
               {m.research && <ResearchSources evidence={m.research} executionId={m.executionId} agentId={agent.copilotAgentId} />}
               {!simple && <ShareMessage source={agent.id} text={m.content} onShare={onShareMessage} />}
               {m.attachments?.map((f) => (
@@ -1138,19 +1138,6 @@ function ActiveAgentChat({
                 </div>
               )}
               <DataWorkResults results={m.toolResults} />
-              {!simple && (!!m.tools?.length || !!m.toolResults?.length) && (
-                <p className="mt-2 text-[11px] text-[#6b7194]">
-                  Tools:{' '}
-                  {m.toolResults?.length
-                    ? m.toolResults.map((t, i) => (
-                        <span key={i}>
-                          {i ? ', ' : ''}
-                          {t.ok ? '✓' : '!'} {t.tool.replace('np_get_', '').replace(/_/g, ' ')}
-                        </span>
-                      ))
-                    : Array.from(new Set(m.tools || [])).map((t) => t.replace('np_get_', '').replace(/_/g, ' ')).join(', ')}
-                </p>
-              )}
               {m.kind === 'ask' && !m.resolved && !agent.available && <SavedForLater name={agent.name} />}
               {/* A question with ready answers is not a thing to approve. */}
               {m.kind === 'ask' && !m.resolved && agent.available && !m.answers?.length && (
@@ -1246,7 +1233,7 @@ function ActiveAgentChat({
             {m.pendingAction?.status === 'pending' && !agent.available && <SavedForLater name={agent.name} />}
             {m.pendingAction && (agent.available || m.pendingAction.status !== 'pending') && <OneTapCard agent={agent} messageId={m.messageId} action={m.pendingAction} status={m.pendingAction.status} onSettle={(decision) => void confirmServerAction(m, decision)} />}
             {m.changes?.filter((change) => change.id !== builder?.shownChangeId).map((change) => (
-              <ChangeCard key={change.id} agent={agent} messageId={m.messageId} change={change} onChange={(next) => patchMsg(m.id, (x) => ({ changes: x.changes?.map((old) => (old.id === next.id ? next : old)) }))} />
+              <ChangeCard key={change.id} here={!!builder} agent={agent} messageId={m.messageId} change={change} onChange={(next) => patchMsg(m.id, (x) => ({ changes: x.changes?.map((old) => (old.id === next.id ? next : old)) }))} />
             ))}
             </Fragment>
           )
