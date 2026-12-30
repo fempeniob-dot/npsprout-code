@@ -13,6 +13,9 @@ import { attachmentManifest } from './files';
 import { automaticTeamExecution, TEAM_EXECUTION_POLICY, type ApprovalMode } from './execution-policy';
 import type { ChatFileView } from './file-types';
 import { DEFAULT_MODEL } from '@/lib/copilot/models';
+import { asksForWebsite, HONEST, REBUILD } from '@/lib/copilot/website-request';
+import { checkAi } from '@/lib/copilot/ai-check';
+import { hasWebsite } from '@/lib/website-start/save';
 import { after } from 'next/server';
 import { AI_AGENTS, getAiAgent, type AiAgent } from './agents';
 import { allowedPage, normalizeAppPath } from '@/lib/browser-vision/policy';
@@ -372,13 +375,28 @@ async function queueReply(conversationId: string, agent: AiAgent, userMsgId: str
 async function generateReply(a: ReplyCtx): Promise<TeamReply> {
   const { agent, conversationId } = a;
   const page = a.page?.url && /^https?:\/\//.test(a.page.url) ? { url: a.page.url.slice(0, 2000), title: (a.page.title || '').slice(0, 300) } : undefined;
+  const words = a.words || a.message, wants = !a.focus && asksForWebsite(words);
+  // A draft that is there already is rebuilt only after a clear yes, so the app asks before the AI can start.
+  if (wants && usesWebsite(agent) && a.history.at(-1)?.content !== REBUILD.ask && (await prisma.visualWebsite.count({ where: { userId: a.userId } })) > 0) {
+    return generateDecisionReply(a, { decision: { type: 'ask', text: REBUILD.ask, answers: [REBUILD.yes, REBUILD.no] }, model: DEFAULT_MODEL, agentId: agent.copilotAgentId, serverToolResults: [], outsideText: !!a.outsideText });
+  }
+  const saved = () => hasWebsite(a.userId), make = wants && usesWebsite(agent) && !a.outsideText && !(await saved()) ? words : undefined;
+  if (make) {
+    // Without a real AI a website would ignore what the member asked for, so none is made and the reply says why.
+    const ai = await checkAi();
+    if (ai !== 'real') {
+      const reply = await generateDecisionReply(a, { decision: { type: 'say', text: ai === 'none' ? HONEST.noAi : HONEST.aiSilent }, model: DEFAULT_MODEL, agentId: agent.copilotAgentId, serverToolResults: [], outsideText: !!a.outsideText });
+      return ai === 'silent' ? { ...reply, failed: true } : reply;
+    }
+  }
   const [referenceContext, toolsCtx, learningCtx] = await Promise.all([
     knowledgeContext(a.userId, agent.id, a.message),
     integrationService.toolsContext(a.userId, agent.id).catch(() => ''),
     knowledgeLearning.context({ userId: a.userId, agentId: agent.id }, a.message).catch(() => ''),
   ]);
   const fullContext = [referenceContext, toolsCtx, learningCtx].filter(Boolean).join('\n\n');
-  const out = await runStep({
+  let aiFailed = false;
+  let out = await runStep({
     userId: a.userId,
     role: a.role,
     internal: false,
@@ -389,9 +407,21 @@ async function generateReply(a: ReplyCtx): Promise<TeamReply> {
     focus: a.focus,
     onWrite: a.onWrite,
     onChange: a.onChange,
+    website: { make, saved },
     referenceContext: fullContext,
     req: { agentId: agent.copilotAgentId, goal: a.message, history: a.history, mode: 'agent', stepNumber: 0, observation: page },
+  }).catch(async (e): Promise<Awaited<ReturnType<typeof runStep>>> => {
+    // The AI did not answer. Someone who asked for a website hears exactly that, once it is certain nothing was saved.
+    if (!wants || !(await a.untouched?.()) || (await saved())) throw e;
+    console.error('[ai-team/website]', e instanceof Error ? e.message : e);
+    aiFailed = true;
+    return { decision: { type: 'say', text: HONEST.failed }, model: DEFAULT_MODEL, agentId: agent.copilotAgentId, serverToolResults: [], outsideText: !!a.outsideText };
   });
+  // Only Webster makes websites. A teammate who answered instead of handing the request over hands it over now.
+  if (wants && !usesWebsite(agent) && out.decision.type !== 'delegate' && !a.delegationChain?.includes('webster') && !out.serverToolResults.some((t) => t.change || t.pendingAction || t.artifact)) {
+    aiFailed = false;
+    out = { ...out, decision: { type: 'delegate', to: 'webster', text: '' } };
+  }
   const [pendingAction, ...others] = out.serverToolResults.flatMap((t) => (t.pendingAction ? [t.pendingAction] : []));
   const changes = out.serverToolResults.flatMap((t) => (t.change ? [t.change] : []));
   const tried = out.serverToolResults.filter((t) => t.tool === 'np_change_website');
@@ -430,7 +460,7 @@ async function generateReply(a: ReplyCtx): Promise<TeamReply> {
   }
   const websiteFailed = tried.length && !changes.length && !pendingAction && reply.kind !== 'ask' ? (tried[tried.length - 1].failedCheck ? 'check' as const : 'other' as const) : undefined;
   if (!home) return reply;
-  return { ...reply, attachments, toolResults, ...(pendingAction ? { pendingAction } : {}), ...(changes.length ? { changes: changes.map(publicChange) } : {}), ...(more.length ? { more } : {}), ...(websiteFailed ? { websiteFailed } : {}), ...(broke ? { failed: true } : {}) };
+  return { ...reply, attachments, toolResults, ...(pendingAction ? { pendingAction } : {}), ...(changes.length ? { changes: changes.map(publicChange) } : {}), ...(more.length ? { more } : {}), ...(websiteFailed ? { websiteFailed } : {}), ...(broke || aiFailed ? { failed: true } : {}) };
 }
 
 async function generateDecisionReply(a: ReplyCtx, out: Awaited<ReturnType<typeof runStep>>): Promise<TeamReply> {

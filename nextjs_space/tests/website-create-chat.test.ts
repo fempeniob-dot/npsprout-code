@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { createFromChat } from '../lib/ai-team/website-start';
+import { readFileSync } from 'node:fs';
+import { afterDraft, createFromChat } from '../lib/ai-team/website-start';
 import { getAgent } from '../lib/copilot/agents';
 import { isServerTool } from '../lib/copilot/tools';
 import { factsFrom } from '../lib/website-start/facts';
@@ -15,6 +16,18 @@ console.error = () => {};
   const steps: string[] = [], good = await make({ goal: 'a calm website', look: 'quiet-page', voice: 'Warm', services: 'one' }, { onStep: (label: string) => steps.push(label) });
   assert.equal(saved, 1); assert.equal(good.change?.live, false); assert.equal(good.change?.href, '/my-website'); assert.match(good.change!.lines[0], /^Pages: Home/);
   assert.equal(asked.look, 'quiet-page'); assert.equal(asked.goal, 'a calm website'); assert.equal(asked.answers.length, 2); assert.equal(steps.length, 3);
+  // Afterwards: at most three questions, the most important first, and the rest can wait. Nothing is asked twice.
+  const bare = await make({}, {}, { facts: async () => ({ ...facts, phone: '', email: '', booking: '' }) });
+  assert.match(bare.questions[0], /no phone number|no way to reach|reach the practice/); assert.equal(bare.questions.length, 3); assert.ok(bare.canWait.length);
+  assert.equal(new Set([...bare.questions, ...bare.canWait]).size, bare.questions.length + bare.canWait.length);
+  assert.ok(good.questions.length <= 3 && !good.questions.some(item => /no phone number/.test(item)));
+  const next = afterDraft({ questions: ['one', 'two', 'three'], canWait: ['four'] });
+  assert.match(next, /only this question: one/); assert.match(next, /can skip it/); assert.match(next, /"Can wait:"[^]*four/); assert.match(next, /one at a time[^]*two \| three/);
+  assert.match(afterDraft({ questions: [], canWait: [] }), /Ask nothing/);
+  assert.match(getAgent('team-webster', null, false).instructions, /one short question at a time, three at most/);
+  // Members never see which tools were used.
+  assert.doesNotMatch(readFileSync('components/ai-team/agent-chat.tsx', 'utf8'), /Tools:/);
+
   // A look that does not exist becomes the best fit instead of a failure.
   assert.ok((await make({ look: 'neon' })).change); assert.notEqual(asked.look, 'neon');
 

@@ -1,3 +1,4 @@
+import { settingName } from './colors';
 import { children, codeRules, nodeText, ownText, sectionsOf, short, tagOf, wordsChanged } from './edit';
 import { sectionName } from './parts';
 import { stable } from './comparison';
@@ -88,8 +89,8 @@ export function draftChanges(live: WebsiteDocument, draft: WebsiteDocument): Dra
   for (const page of live.project.pages) if (!draft.project.pages.some(item => item.id === page.id)) found.push({ pages: [page.name], part: 'Whole page', kind: 'removed', notes: [`Address: /${page.slug}`] });
 
   const everywhere = (part: string, notes: string[]) => found.push({ pages: ['Every page'], part, kind: 'changed', notes });
-  const tokens = [...new Set([...Object.keys(live.tokens), ...Object.keys(draft.tokens)])].filter(key => live.tokens[key] !== draft.tokens[key]);
-  if (tokens.length) everywhere('Colours, fonts and spacing', tokens.map(key => `${key.replace(/-/g, ' ')}: ${draft.tokens[key] ?? 'none'}`));
+  const tokens = [...new Set([...Object.keys(live.tokens), ...Object.keys(draft.tokens)])].filter(key => key !== 'own-colors' && live.tokens[key] !== draft.tokens[key]);
+  if (tokens.length) everywhere('Colours, fonts and spacing', [...new Set(tokens.map(settingName))].map(name => name[0].toUpperCase() + name.slice(1)));
   // Code for one part is reported with that part; styles left behind by a removed part paint nothing.
   const shared = (document: WebsiteDocument) => stable([(document.project.styles || []).filter(rule => !/\.vb-code-\d/.test(String(rule?.selectorsAdd || ''))), document.sourceDesign ?? null]);
   if (shared(live) !== shared(draft)) everywhere('Styles', ['The look or layout changed']);

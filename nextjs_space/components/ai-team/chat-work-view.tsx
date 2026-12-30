@@ -4,8 +4,6 @@ import type { AiAgent } from '@/lib/ai-team/agents';
 import type { FeedSession } from '@/lib/browser-vision/live-feed-types';
 import { useAgentJobs, type AgentJob } from './interface-control';
 import EmbeddedLiveFeed from './embedded-live-feed';
-import WebsiteDraftPreview from './website-draft-preview';
-import { websiteIdFromPage } from '@/lib/ai-team/website-preview';
 import { optionalWorkDisplay } from '@/lib/ai-team/data-work';
 import styles from './agent-workspace.module.css';
 
@@ -22,11 +20,10 @@ export default function ChatWorkView({ agent, userId, sessions, executionId, job
   const session = selected ? own.find(s => s.executionId === selected) : undefined;
   const page = session?.page || job?.page;
   const external = session?.adapter === 'headless';
-  const websiteId = !external ? websiteIdFromPage(page) : undefined;
   const optional = optionalWorkDisplay(page, task);
-  const website = !dataResultId && (!!websiteId || (agent.area === 'website' && !external && !optional));
-  const identity = dataResultId || (job?.running ? job.id : selected) || (website ? 'saved-website' : undefined);
-  const defaultOpen = !dataResultId && (website || !optional);
+  // The website itself is never drawn here: the card under Webster's reply opens it in My Website.
+  const identity = dataResultId || (job?.running ? job.id : selected);
+  const defaultOpen = !dataResultId && !optional;
   useEffect(() => { if (identity) { setOpen(defaultOpen); setExpanded(false); } }, [identity]); // Apply the default only to a new task, never overwrite a member toggle.
   useEffect(() => {
     const change = (event: Event) => {
@@ -51,8 +48,7 @@ export default function ChatWorkView({ agent, userId, sessions, executionId, job
       {dataResultId && <p className={styles.surfaceNote} role="status">These were data operations, not browser steps. Expand the saved result in this conversation for returned records and links. Showing this view does not start a browser or repeat the task.</p>}
       {human && job && <><p role="status" className={styles.surfaceNote}>You control this work area. {job.autoResumeTakeover ? 'After 15 quiet seconds it will re-inspect and continue.' : 'Automatic resume is off. Return to agent when ready.'} <button type="button" className="font-semibold underline" onClick={() => pause(job.id)}>Keep paused</button></p><div data-takeover-slot={job.id} hidden={!visible || !open} style={{ height: 260, minWidth: 0 }} aria-label={`${agent.name} interactive work area`} /></>}
       <div hidden={human}>
-      {!dataResultId && (session || selected || job?.running || !website) && (session ? <EmbeddedLiveFeed key={selected} compact controlsOnly={controlsOnly} executionId={selected} userId={userId} agentId={agent.id} sessions={own} onAgent={() => {}} onClose={() => setOpen(false)} /> : <p className={styles.surfaceNote} role="status">{selected ? 'This work session is unavailable. No other session is being substituted.' : job?.running ? 'Opening this task’s assigned work area. Screenshots appear when its session is ready.' : 'No work session is selected. Ask for a task in this conversation; your chat stays here.'}</p>)}
-      {website && <WebsiteDraftPreview key={`${userId}:${websiteId || 'owned'}:${job?.id || 'idle'}`} websiteId={websiteId} taskId={job?.id} active={visible && open && !human} />}
+      {!dataResultId && (session ? <EmbeddedLiveFeed key={selected} compact controlsOnly={controlsOnly} executionId={selected} userId={userId} agentId={agent.id} sessions={own} onAgent={() => {}} onClose={() => setOpen(false)} /> : <p className={styles.surfaceNote} role="status">{selected ? 'This work session is unavailable. No other session is being substituted.' : job?.running ? 'Opening this task’s assigned work area. Screenshots appear when its session is ready.' : 'No work session is selected. Ask for a task in this conversation; your chat stays here.'}</p>)}
       </div>
     </div>
   </section>;
