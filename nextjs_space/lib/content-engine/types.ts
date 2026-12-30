@@ -66,6 +66,8 @@ export interface EngineReport {
   finishedAt?: string;
   error?: string;
   note?: string;
+  // For the member only: shown beside the draft, never part of the copied text.
+  postingNotes?: string[];
 }
 
 export interface EnginePost { text: string; category: string; hook: string; bestTime: string; engagementTip: string }

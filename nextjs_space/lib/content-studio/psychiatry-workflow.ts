@@ -104,18 +104,14 @@ ${rubricBlock(variant)}
 Return JSON ONLY in exactly this shape: {"posts":[{"text":"the full ${variant === 'blog' ? 'blog post' : 'profile statement'} copy","category":"${variant}","hook":"a short internal title (not shown to patients)","bestTime":"Score: 10/10 (draft N)","engagementTip":"hook type used + any missing required inputs the clinician must fill"}]}. Put ONLY the patient-facing copy in "text". Do not add the field checklist or the score inside "text".`;
 }
 
-// Packaging (Step 9): append the rubric line, and for profiles the field
-// checklist, to the copy so the clinician sees the full deliverable in-review.
-export function packagePsychiatryPost(post: { text: string; bestTime: string; engagementTip: string }, variant: PsychiatryVariant) {
-  const score = (post.bestTime || '').trim() || 'Score: not reported';
+// Packaging (Step 9): the field checklist, the writer's score and its note, for the
+// clinician. Kept beside the draft and never inside it: Copy and Export use the
+// draft text exactly as it is saved.
+export function profilePostingNotes(post: { bestTime: string; engagementTip: string }): string[] {
   const note = (post.engagementTip || '').trim();
-  const parts = [post.text.trim(), '', '---'];
-  if (variant === 'profile') {
-    parts.push('Profile field checklist (fill these on Psychology Today — the copy alone does not win page 1):');
-    for (const item of PROFILE_FIELD_CHECKLIST) parts.push(`- [ ] ${item}`);
-    parts.push('');
-  }
-  parts.push(score);
-  if (note) parts.push(`Notes: ${note}`);
-  return parts.join('\n');
+  return [
+    `Also fill in on Psychology Today: ${PROFILE_FIELD_CHECKLIST.join('; ')}.`,
+    (post.bestTime || '').trim() || 'Score: not reported',
+    ...(note ? [`Notes: ${note}`] : []),
+  ];
 }

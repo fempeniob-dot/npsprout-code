@@ -16,6 +16,7 @@ import { EngineBadge, EnginePanel } from './engine-review';
 import { CHANNEL_META, STATUS_META, type ContentItem, type Flag } from '@/lib/advanced/content';
 import type { PracticeFacts } from '@/lib/advanced/mock-data';
 import { channels, ptVariants } from '@/lib/content-studio/contracts';
+import { rewriteVariant } from '@/components/studio/plain';
 
 type Item = ContentItem & { archived: boolean; flags: Flag[]; factsChanged: boolean };
 type Tab = 'queue' | 'create' | 'planner' | 'library' | 'setup';
@@ -99,7 +100,7 @@ export function ContentStudioLive() {
     if (generating) return;
     setGenerating(true); setError(''); controller.current = new AbortController();
     const briefChannel = rewrite?.channel || channel;
-    const brief = { topic: note || topic, channel: briefChannel, count: rewrite ? 1 : count, ...(briefChannel === 'psychology_today' ? { variant } : {}), ...(rewrite ? { rewriteId: rewrite.id, expectedVersion: rewrite.version } : {}) };
+    const brief = { topic: note || topic, channel: briefChannel, count: rewrite ? 1 : count, ...(briefChannel === 'psychology_today' ? { variant: rewrite ? rewriteVariant(rewrite) : variant } : {}), ...(rewrite ? { rewriteId: rewrite.id, expectedVersion: rewrite.version } : {}) };
     const signature = JSON.stringify(brief);
     if (request.current?.signature !== signature) request.current = { signature, id: crypto.randomUUID() };
     try {

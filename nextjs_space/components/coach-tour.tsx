@@ -516,8 +516,8 @@ export const COACH_TOURS: Record<string, CoachTourConfig> = {
     mode: 'guide', hidden: true, audience: 'team', label: 'Use Content Studio',
     href: '/admin/future-roadmaps/content-studio/workspace',
     steps: [
-      { selector: '[data-coach="cs-live-workspace"]', href: '/admin/future-roadmaps/content-studio/workspace', title: 'Real drafts, manual posting', body: 'This admin pilot saves your own drafts. It never connects a social account or publishes automatically. Use Create to write or generate a bounded batch.', advanceOn: 'manual' },
-      { selector: '[data-coach="cs-live-tabs"]', title: 'Create, review and keep history', body: 'Review uses the existing checks and clinician attestation. Library retains revisions and manual-post records. Planner lets you copy legacy calendar text into review without altering the original. Back returns to your previous tab.', advanceOn: 'manual' },
+      { selector: '[data-coach="cs-live-workspace"]', href: '/admin/future-roadmaps/content-studio/workspace', title: 'You approve it, you post it', body: 'Revi writes drafts, or you write your own. Every draft is checked and waits for your OK. Nothing is posted for you: copy the approved text and post it yourself.', advanceOn: 'manual' },
+      { selector: '[data-coach="cs-live-workspace"]', title: 'Two ways to work', body: 'Agents lets you talk to Revi. Manual gives you your list of drafts. Both show the same work. All posts, older calendar posts and your voice are under More.', advanceOn: 'manual' },
     ],
   },
   'content-review-guide': {

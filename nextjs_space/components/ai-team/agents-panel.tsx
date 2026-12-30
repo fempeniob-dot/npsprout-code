@@ -1,6 +1,7 @@
 'use client';
 // The Agents way of working: the team on the left, one conversation, and the live website beside it.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AI_AGENTS, STATUS_LABEL, getAiAgent, type AiAgent, type AiAgentStatus } from '@/lib/ai-team/agents';
 import { parseAgentsHref, safeReminderHref } from '@/lib/ai-team/reminder-ui';
@@ -71,6 +72,12 @@ export default function AgentsPanel({ userId, firstName }: { userId: string; fir
           <span className={`whitespace-nowrap text-[12px] leading-tight ${TONE[status] || 'text-[#5d574f]'}`}>{item.id === 'sage' && status === 'ready' ? 'Team lead' : STATUS_LABEL[status]}</span>
         </button>;
       })}
+      {/* Ava works in the Inbox, not in this conversation. */}
+      <Link href="/inbox?view=agents" className="flex min-w-[84px] flex-1 flex-col items-center gap-0.5 rounded-2xl px-1 py-2 text-[#14362a] transition hover:bg-[#f2f6f2] focus:outline-none focus-visible:ring-[3px] focus-visible:ring-[#7db794] lg:flex-none lg:py-2.5">
+        <AgentAvatar agent={getAiAgent('ava')} size={46} className="max-lg:!h-9 max-lg:!w-9" />
+        <span className="text-[14px] font-semibold leading-tight">Ava</span>
+        <span className="whitespace-nowrap text-[12px] leading-tight text-[#5d574f]">Inbox</span>
+      </Link>
     </nav>
     {!split && <div role="group" aria-label="What to show" className="flex shrink-0 gap-1 border-b border-[#e7e1d6] bg-white p-1.5">
       {([['Conversation', false], ['Your website', true]] as const).map(([label, value]) => <button key={label} type="button" aria-pressed={showSite === value} onClick={() => setShowSite(value)} className={`min-h-[44px] flex-1 rounded-full text-[15px] font-medium transition ${showSite === value ? 'bg-[#14362a] text-white' : 'text-[#14362a] hover:bg-[#f2f6f2]'}`}>{label}</button>)}
