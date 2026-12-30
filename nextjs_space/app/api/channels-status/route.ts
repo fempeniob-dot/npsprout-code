@@ -4,6 +4,8 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/db';
+import { agentChatOpen } from '@/lib/feature-access';
+import { REVIEW_BUTTON, REVIEW_CHAT_HREF, REVIEW_STEP_ACTIONS, REVIEW_TASKS } from '@/lib/task-links';
 
 /**
  * GET /api/channels-status
@@ -28,12 +30,14 @@ export async function GET() {
     const profile = user.practiceProfile;
 
     // Pull the signals in parallel, each guarded so one failure can't sink the rest.
-    const [milestoneRows, referringCount, website, gbp, liveListings] = await Promise.all([
+    const [milestoneRows, referringCount, website, gbp, liveListings, reviewTasksDone, chat] = await Promise.all([
       prisma.userMilestone.findMany({ where: { userId: user.id }, select: { milestone: true } }).catch(() => []),
       prisma.referralContact.count({ where: { userId: user.id } }).catch(() => 0),
       prisma.websiteSettings.findUnique({ where: { userId: user.id }, select: { published: true } }).catch(() => null),
       prisma.gbpAutopilot.findUnique({ where: { userId: user.id }, select: { enabled: true } }).catch(() => null),
       prisma.listingStatus.count({ where: { userId: user.id, status: 'live' } }).catch(() => 0),
+      prisma.actionLog.count({ where: { userId: user.id, completed: true, actionType: { in: REVIEW_STEP_ACTIONS } } }).catch(() => 0),
+      agentChatOpen(user.id).catch(() => false),
     ]);
 
     const m = new Set((milestoneRows as { milestone: string }[]).map((r) => r.milestone));
@@ -41,8 +45,8 @@ export async function GET() {
     const ptActive = m.has('pt_profile_optimized') || m.has('first_bio_generated') || !!profile?.ptProfileUrl || (profile?.topSpecialties || []).length >= 3;
     const gbpActive = !!gbp?.enabled || m.has('gbp_autopilot_enabled') || m.has('first_gbp_post') || m.has('gbp_post_approved');
     const referralActive = (referringCount || 0) > 0 || m.has('first_referral_added');
-    const websiteActive = !!website?.published || m.has('website_published') || m.has('website_generated');
-    const reviewsActive = m.has('first_review_request') || m.has('review_request') || m.has('review_respond');
+    const websiteActive = !!website?.published; // "Active" says the site is live, so only the saved setting counts
+    const reviewsActive = m.has('first_review_request') || m.has('review_request') || m.has('review_respond') || reviewTasksDone > 0;
     const directoriesActive = (liveListings || 0) > 0 || m.has('first_listing_live');
 
     const channels = [
@@ -74,16 +78,16 @@ export async function GET() {
         id: 'website',
         label: 'Practice Website',
         blurb: 'A professional site patients can find and book from.',
-        cta: 'Generate my website',
-        href: '/website-builder#easy-start',
+        cta: 'Open My Website',
+        href: '/my-website',
         active: websiteActive,
       },
       {
         id: 'reviews',
         label: 'Reviews',
-        blurb: 'Patient reviews that build trust and rankings.',
-        cta: 'Request reviews',
-        href: '/reviews',
+        blurb: REVIEW_TASKS.review_request.text,
+        cta: chat ? REVIEW_BUTTON : 'Open the course',
+        href: chat ? REVIEW_CHAT_HREF : '/learning/getting-reviews',
         active: reviewsActive,
       },
       {

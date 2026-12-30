@@ -35,16 +35,17 @@ async function main(){
  user='member-a';exists=false;await status('expired/deleted session',execution.POST(req('/api/agent/execution',{})),401);exists=true;
  await status('cross-origin',execution.POST(req('/api/agent/execution',{}, {origin:'https://evil.test'})),403);
  await status('referrer mismatch',execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect chart',page:'/workspace',agentId:'general'},{referer:'https://np.test/inbox'})),403);
- for(const page of ['/auth','/admin','/unknown'])await status('protected '+page,execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect chart',page,agentId:'general'},{referer:'https://np.test'+page})),403);
+ for(const page of ['/auth','/admin','/unknown','/my-website','/website-builder'])await status('protected '+page,execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect chart',page,agentId:'general'},{referer:'https://np.test'+page})),403);
  for(const agentId of ['qa','support','team-desi','unknown'])await status('agent denied '+agentId,execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect chart',page:'/workspace',agentId})),403);
  locked=true;await status('feature boundary',execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect chart',page:'/workspace',agentId:'general'})),403);locked=false;
  journeyLocked=true;await status('journey boundary',execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect chart',page:'/workspace',agentId:'general'})),403);journeyLocked=false;
- for(const page of ['/website','/website-builder','/practice-info','/settings','/inbox','/referrals/outreach','/reviews','/listings'])await status('member screen '+page,execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect visible controls',page,agentId:'team-webster'},{referer:'https://np.test'+page})),200);
+ for(const page of ['/practice-info','/settings','/inbox','/referrals/outreach','/reviews','/listings'])await status('member screen '+page,execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect visible controls',page,agentId:'team-webster'},{referer:'https://np.test'+page})),200);
  const eligible=browserAgentsFor('member',false);assert(eligible.every((a:any)=>a.instructions.includes('look_at_screen')));assert(!eligible.some((a:any)=>a.id==='team-desi'));passed++;
  for(const agentId of ['team-sage','team-webster','content-writer']){
  const e=await start(agentId);const body={executionId:e.executionId,page:'/workspace',question:'What is visible?',reason:'Understand the chart',scope:'viewport',image:png};
  for(const scope of ['viewport','full_page'])await status(agentId+' '+scope,vision.POST(req('/api/agent/vision',{...body,scope})),200);
- await status('third screenshot rejected',vision.POST(req('/api/agent/vision',body)),429);
+ for(let i=2;i<VISION_POLICY.maxScreenshots;i++)await status(agentId+' shot '+(i+1),vision.POST(req('/api/agent/vision',body)),200);
+ await status('over-budget screenshot rejected',vision.POST(req('/api/agent/vision',body)),429);
  user='member-b';await status('ownership boundary',vision.POST(req('/api/agent/vision',body)),404);user='member-a';
  }
  const e=await start('general');const body={executionId:e.executionId,page:'/workspace',question:'What is visible?',reason:'Inspect chart',scope:'element',selector:'#chart',image:png};
@@ -66,15 +67,15 @@ async function main(){
  await status('stop',execution.PATCH(req('/api/agent/execution',{executionId:e.executionId,agentId:'general',page:'/workspace',event:'stopped'}, {},'PATCH')),200);
  await status('stopped execution rejected',vision.POST(req('/api/agent/vision',body)),409);
  const moving=await start('team-webster');
- const move={executionId:moving.executionId,agentId:'team-webster',page:'/workspace',event:'navigate',destination:'/website-builder'};
+ const move={executionId:moving.executionId,agentId:'team-webster',page:'/workspace',event:'navigate',destination:'/practice-info'};
  user='member-b';await status('navigation owner boundary',execution.PATCH(req('/api/agent/execution',move,{},'PATCH')),404);user='member-a';
  await status('protected navigation denied',execution.PATCH(req('/api/agent/execution',{...move,destination:'/admin'},{},'PATCH')),403);
  locked=true;await status('navigation feature permission',execution.PATCH(req('/api/agent/execution',move,{},'PATCH')),403);locked=false;
- await status('authorized website navigation',execution.PATCH(req('/api/agent/execution',move,{},'PATCH')),200);
+ await status('authorized navigation',execution.PATCH(req('/api/agent/execution',move,{},'PATCH')),200);
  await status('old page no longer bound',llm.POST(req('/api/agent/llm',{messages:[{role:'user',content:'Inspect'}]}, {'x-browser-execution':moving.executionId,'x-browser-page':'/workspace'})),403);
- await status('destination model continuation',llm.POST(req('/api/agent/llm',{messages:[{role:'user',content:'Inspect'}]}, {referer:'https://np.test/website-builder','x-browser-execution':moving.executionId,'x-browser-page':'/website-builder'})),200);
- await status('stop at destination',execution.PATCH(req('/api/agent/execution',{executionId:moving.executionId,agentId:'team-webster',page:'/website-builder',event:'stopped'},{referer:'https://np.test/website-builder'},'PATCH')),200);
- await status('stopped task cannot navigate',execution.PATCH(req('/api/agent/execution',{...move,page:'/website-builder',destination:'/workspace'},{referer:'https://np.test/website-builder'},'PATCH')),409);
+ await status('destination model continuation',llm.POST(req('/api/agent/llm',{messages:[{role:'user',content:'Inspect'}]}, {referer:'https://np.test/practice-info','x-browser-execution':moving.executionId,'x-browser-page':'/practice-info'})),200);
+ await status('stop at destination',execution.PATCH(req('/api/agent/execution',{executionId:moving.executionId,agentId:'team-webster',page:'/practice-info',event:'stopped'},{referer:'https://np.test/practice-info'},'PATCH')),200);
+ await status('stopped task cannot navigate',execution.PATCH(req('/api/agent/execution',{...move,page:'/practice-info',destination:'/workspace'},{referer:'https://np.test/practice-info'},'PATCH')),409);
  console.log(JSON.stringify({passed,providerCalls:calls.length,activityEvents:events.length,realDatabaseWrites:0,realProviderCalls:0}));
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

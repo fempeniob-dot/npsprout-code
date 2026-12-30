@@ -55,14 +55,14 @@ const GOAL_PLANS: Record<string, GoalPlan> = {
   brand: {
     id: 'brand',
     eyebrow: 'Your fastest win',
-    title: 'Generate your practice website',
-    systemDoes: 'From a few quick answers we’ll write your whole site — home, about, services and contact — with a professional theme, ready to preview and publish.',
+    title: 'Make your practice website',
+    systemDoes: 'Pick a look and answer a few short questions. Webster makes the first draft, and nothing goes live until you say so.',
     forecast: 'A live, findable site turns local searches into booked consultations.',
     time: 'About 5 minutes',
     icon: Wand2,
     accent: 'from-primary/15 to-violet-500/10',
-    href: '/website-builder#easy-start',
-    ctaLabel: 'Generate my website',
+    href: '/my-website',
+    ctaLabel: 'Open My Website',
   },
   patients: {
     id: 'patients',

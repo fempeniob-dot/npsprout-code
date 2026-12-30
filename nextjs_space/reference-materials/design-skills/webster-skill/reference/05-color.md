@@ -13,4 +13,4 @@ A palette gives each color one job: page, soft area, bold area, dark area, words
 - Warm colors feel close and lively. Cool colors feel calm and clean. A cool page likes one warm detail.
 - Text contrast 4.5 to 1 or more. Never explain something with color alone.
 
-Tool: set_style_direction takes brand_color, and button_color "opposite", "neighbor" or "same". It keeps every word readable.
+Tool: set_look with primary, secondary and accent. Check that every word stays readable.

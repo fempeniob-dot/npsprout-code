@@ -51,7 +51,7 @@ const CONCIERGE_BOOKING_EMBED_URL = 'https://calendar.google.com/calendar/appoin
 
 // Focused release: one build-it-yourself website track, plus a done-for-you option.
 const FOCUSED_TRACKS = [
-  { id: 'website', label: 'Build my practice website', icon: Globe, desc: 'A clean, HIPAA-aware site drafted from these answers. Live in about 5 minutes, edit any time.', feature: 'My Website' },
+  { id: 'website', label: 'Build my practice website', icon: Globe, desc: 'Webster drafts it from these answers. You change it by telling Webster what you want, and you decide when it goes live.', feature: 'My Website' },
   { id: 'website-concierge', label: 'We build it for you — free', icon: Sparkles, desc: 'Book a quick call with our Client Success Manager and we’ll build your website for you, at no cost.', feature: 'Done-For-You Website' },
 ];
 
@@ -402,7 +402,7 @@ export function OnboardingClient() {
     const phoneError = phoneValidationError(form.phone);
     if (phoneError) { toast.error(phoneError); setStep(1); return; }
     const routeMap: Record<string, string> = {
-      referrals: '/referrals', visibility: '/get-found-on-google', patients: '/dashboard', brand: '/bio-generator', website: '/website-builder', 'website-concierge': '/dashboard',
+      referrals: '/referrals', visibility: '/get-found-on-google', patients: '/dashboard', brand: '/bio-generator', website: '/my-website', 'website-concierge': '/dashboard',
     };
     // Hand the drafted bio to the Bio Generator so the user can refine it there
     if (!isAcademy && !isWebsite && form.preferredGoal === 'brand' && instantWin && typeof window !== 'undefined') {
@@ -423,7 +423,7 @@ export function OnboardingClient() {
       }).catch(() => {});
     }
     // Academy users go straight to the Academy; website-intent users land in the builder
-    let destination = isAcademy ? '/learning' : isWebsite ? '/website-builder' : (routeMap[form.preferredGoal] || '/dashboard');
+    let destination = isAcademy ? '/learning' : isWebsite ? '/my-website' : (routeMap[form.preferredGoal] || '/dashboard');
     setFinishing(true);
     try {
       const profileResponse = await fetch('/api/profile', {
@@ -452,7 +452,7 @@ export function OnboardingClient() {
       }
       const savedProfile = await profileResponse.json();
       const informationComplete = practiceInformationComplete(savedProfile.profile);
-      if (!isAcademy && journey) destination = informationComplete ? '/website-builder' : '/practice-info';
+      if (!isAcademy && journey) destination = informationComplete ? '/my-website' : '/practice-info';
       await refreshJourney(0, informationComplete ? 'profile' : undefined);
       // Also track the milestone
       await fetch('/api/milestones', {
@@ -550,16 +550,16 @@ export function OnboardingClient() {
                         <PartyPopper className="w-4 h-4" /> Welcome, {signupFullName || signupFirstName}!
                       </p>
                     )}
-                    <p className="text-sm sm:text-base text-muted-foreground mt-1">{isWebsite ? '2 quick questions, then your practice website is ready to customize.' : isAcademy ? '3 quick questions, then your learning path is ready.' : websiteFirst ? 'Every directory and referral partner checks your website first, so it comes first. 3 quick questions, then we build it.' : '4 quick questions, then your personalized marketing plan is ready.'}</p>
+                    <p className="text-sm sm:text-base text-muted-foreground mt-1">{isWebsite ? '2 quick questions, then you can start your practice website.' : isAcademy ? '3 quick questions, then your learning path is ready.' : websiteFirst ? 'Every directory and referral partner checks your website first, so it comes first. 3 quick questions, then we build it.' : '4 quick questions, then your personalized marketing plan is ready.'}</p>
                   </div>
 
                   {/* What you'll get - concrete value preview */}
                   <div className="grid sm:grid-cols-2 gap-3 mb-6">
                     {(isWebsite ? [
                       { icon: Globe, text: 'A clean, professional practice website', detail: 'Your services, bio, and booking link in one place' },
-                      { icon: Zap, text: 'Live in about 5 minutes', detail: 'No design skills or developers needed' },
+                      { icon: Zap, text: 'You decide when it goes live', detail: 'No design skills or developers needed' },
                       { icon: FileText, text: 'Auto-filled with your practice details', detail: 'We draft the first version from your answers' },
-                      { icon: Sparkles, text: 'Edit and publish any time', detail: 'Update your site whenever your practice changes' },
+                      { icon: Sparkles, text: 'Change it any time', detail: 'Tell Webster what you want whenever your practice changes' },
                     ] : isAcademy ? [
                       { icon: Award, text: 'Curated course recommendations', detail: 'Courses matched to your specialty and practice stage' },
                       { icon: Target, text: 'Hands-on marketing skills', detail: 'Learn referral-building, reviews, branding, and more' },

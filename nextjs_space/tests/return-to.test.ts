@@ -29,7 +29,7 @@ ok('rejects non-slash path', !isSafeInternalPath('referrals'));
 // --- routeIsLocked ---
 // Fresh user (stage 1): website-builder, listings, referrals, etc. all locked.
 const fresh = buildJourney(false);
-ok('website-builder locked for fresh user', routeIsLocked('/website-builder', fresh));
+ok('my-website locked for fresh user', routeIsLocked('/my-website', fresh));
 ok('listings locked for fresh user', routeIsLocked('/listings', fresh));
 ok('referrals locked for fresh user', routeIsLocked('/referrals', fresh));
 ok('practice-info never locked', !routeIsLocked('/practice-info', fresh));

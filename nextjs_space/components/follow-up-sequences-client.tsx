@@ -320,7 +320,7 @@ export function FollowUpSequencesClient({ showGuide = false }: { showGuide?: boo
                         </div>
                       )}
                       {run.status === 'paused' && (
-                        <Button size="sm" onClick={() => updateRun(run.id, 'resume')} className="w-full text-xs">
+                        <Button size="sm" data-agent-send onClick={() => updateRun(run.id, 'resume')} className="w-full text-xs">
                           <Play className="h-3 w-3 mr-1" /> Resume
                         </Button>
                       )}
@@ -398,6 +398,7 @@ export function FollowUpSequencesClient({ showGuide = false }: { showGuide?: boo
                     ))}
                   </div>
                   <Button
+                    data-agent-send
                     onClick={enrollContacts}
                     disabled={selectedContacts.length === 0 || enrolling}
                     className="w-full"

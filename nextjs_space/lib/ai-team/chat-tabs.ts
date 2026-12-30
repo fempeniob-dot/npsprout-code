@@ -21,7 +21,7 @@ export type ChatTabActivity = { label: string; detail: string; tone: 'quiet' | '
 export function chatTabActivity(agent: AiAgent, stored: AiAgentStatus, jobs: TabJob[], sessions: FeedSession[], busy: boolean): ChatTabActivity {
   const status = bubbleStatus(agent, stored, jobs, sessions, busy);
   if (status === 'standby') return { label: 'Standby', detail: 'Resting — no tasks assigned', tone: 'quiet' };
-  if (status === 'unavailable') return { label: 'Unavailable', detail: 'Not available yet', tone: 'quiet' };
+  if (status === 'unavailable') return { label: 'Coming soon', detail: 'Not available yet', tone: 'quiet' };
   if (status === 'paused') return { label: 'Needs you', detail: 'Paused — resume when you’re ready', tone: 'attention' };
   if (status === 'needs_approval') return { label: 'Needs you', detail: 'Waiting for your response', tone: 'attention' };
   if (status === 'working') {

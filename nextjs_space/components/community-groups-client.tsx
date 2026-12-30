@@ -993,7 +993,7 @@ export function CommunityGroupsClient() {
                           </div>
                         </div>
                         <div className="flex gap-2">
-                          <Button onClick={schedulePost} disabled={scheduling} className="flex-1">
+                          <Button data-agent-send onClick={schedulePost} disabled={scheduling} className="flex-1">
                             {scheduling ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Scheduling...</> : <><CalendarPlus className="w-4 h-4 mr-2" /> Add to Planner</>}
                           </Button>
                           <Button variant="ghost" onClick={() => setShowSchedule(false)}>Cancel</Button>

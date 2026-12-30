@@ -4,7 +4,9 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/db';
-import { getMvpMode, isComingSoonHref } from '@/lib/feature-access';
+import { reviewStepDone, reviewStepMoveId, reviewTasksDone } from '@/lib/member-tasks';
+import { REVIEW_BUTTON, REVIEW_CHAT_HREF, REVIEW_TASKS } from '@/lib/task-links';
+import { agentChatOpen, getMvpMode, isComingSoonHref } from '@/lib/feature-access';
 
 /**
  * GET /api/growth-os
@@ -45,16 +47,16 @@ const PILLARS = [
   {
     id: 'website',
     label: 'Practice Website',
-    toolHref: '/website-builder#easy-start',
-    toolLabel: 'Website Builder',
+    toolHref: '/my-website',
+    toolLabel: 'My Website',
     courseSlug: 'practice-website',
     courseTitle: 'Your Practice Website: What Matters',
   },
   {
     id: 'reviews',
     label: 'Reviews',
-    toolHref: '/reviews',
-    toolLabel: 'Review Booster',
+    toolHref: REVIEW_CHAT_HREF,
+    toolLabel: 'a chat with Sprout',
     courseSlug: 'getting-reviews',
     courseTitle: 'Getting Reviews Without Being Awkward',
   },
@@ -92,7 +94,7 @@ export async function GET() {
 
     const profile = user.practiceProfile;
 
-    const [milestoneRows, referringCount, website, gbp, courses, completedLessons, recentLogs] = await Promise.all([
+    const [milestoneRows, referringCount, website, gbp, courses, completedLessons, recentLogs, reviewsDone, reviewMoveId, chat] = await Promise.all([
       prisma.userMilestone.findMany({ where: { userId: user.id }, select: { milestone: true } }).catch(() => []),
       prisma.referralContact.count({ where: { userId: user.id } }).catch(() => 0),
       prisma.websiteSettings.findUnique({ where: { userId: user.id }, select: { published: true } }).catch(() => null),
@@ -103,6 +105,9 @@ export async function GET() {
       }).catch(() => [] as any[]),
       prisma.userLessonProgress.findMany({ where: { userId: user.id, completed: true }, select: { lessonId: true } }).catch(() => []),
       prisma.actionLog.findMany({ where: { userId: user.id, completed: true }, orderBy: { completedAt: 'desc' }, select: { completedAt: true }, take: 100 }).catch(() => []),
+      reviewTasksDone(user.id).catch(() => 0),
+      reviewStepMoveId(user.plan).catch(() => null),
+      agentChatOpen(user.id).catch(() => false),
     ]);
 
     const m = new Set((milestoneRows as { milestone: string }[]).map((r) => r.milestone));
@@ -122,14 +127,16 @@ export async function GET() {
       courseProgress[course.slug] = { completed: c, total: course.lessons.length };
     }
 
-    // ACT signals (mirror /api/channels-status)
+    // ACT signals. A website that was made keeps counting as done, so nobody drops back a step.
     const acted: Record<string, boolean> = {
       psych_today: m.has('pt_profile_optimized') || m.has('first_bio_generated') || !!profile?.ptProfileUrl || (profile?.topSpecialties || []).length >= 3,
       google: !!gbp?.enabled || m.has('gbp_autopilot_enabled') || m.has('first_gbp_post') || m.has('gbp_post_approved'),
       referrals: (referringCount || 0) > 0 || m.has('first_referral_added'),
       website: !!website?.published || m.has('website_published') || m.has('website_generated'),
-      reviews: m.has('first_review_request') || m.has('review_request') || m.has('review_respond'),
+      reviews: reviewStepDone(m, reviewsDone), // no tool makes this happen: the member marks the task as done
     };
+    // Nothing may be called live on a milestone alone: that reads the saved website setting.
+    const websiteOffline = !website?.published;
 
     // Compute streak (unique consecutive days of completed actions).
     let streak = 0;
@@ -160,6 +167,7 @@ export async function GET() {
       const learned = cp.total > 0 && cp.completed >= cp.total;
       const inProgress = cp.completed > 0 && !learned;
       const isActed = !!acted[p.id];
+      const notLive = p.id === 'website' && isActed && websiteOffline;
 
       let state: 'mastered' | 'apply' | 'level_up' | 'start';
       let ctaLabel: string;
@@ -172,7 +180,7 @@ export async function GET() {
         ctaLabel = 'Review';
         ctaHref = p.toolHref;
         ctaKind = 'done';
-        hint = 'Learned and live — keep it fresh.';
+        hint = notLive ? 'Learned. Your website is not live right now.' : 'Learned and live — keep it fresh.';
       } else if (learned && !isActed) {
         state = 'apply';
         ctaLabel = `Put it live`;
@@ -184,7 +192,7 @@ export async function GET() {
         ctaLabel = 'Level up';
         ctaHref = `/academy/${p.courseSlug}`;
         ctaKind = 'learn';
-        hint = 'You are doing this — the course makes it noticeably better.';
+        hint = notLive ? 'You made a website, but it is not live right now.' : 'You are doing this — the course makes it noticeably better.';
       } else {
         state = 'start';
         ctaLabel = 'Start here';
@@ -193,10 +201,19 @@ export async function GET() {
         hint = 'Get your first win, then the lesson deepens it.';
       }
 
+      // The review step is a task to do on Google. Its button opens Sprout's chat, if this member has that chat.
+      const isTask = p.id === 'reviews';
+      const toolHref = isTask && !chat ? `/academy/${p.courseSlug}` : p.toolHref;
+      if (isTask) {
+        if (state === 'apply' || state === 'start') { ctaLabel = REVIEW_BUTTON; hint = REVIEW_TASKS.review_request.text; }
+        if (state === 'mastered') hint = 'Learned and done. Keep asking every patient the same way.';
+        if (ctaKind !== 'learn') ctaHref = toolHref;
+      }
+
       return {
         id: p.id,
         label: p.label,
-        toolHref: p.toolHref,
+        toolHref,
         toolLabel: p.toolLabel,
         courseSlug: p.courseSlug,
         courseTitle: p.courseTitle,
@@ -204,11 +221,14 @@ export async function GET() {
         learned,
         inProgress,
         acted: isActed,
+        live: isActed && !notLive,
         lessonsCompleted: cp.completed,
         lessonsTotal: cp.total,
         state,
         cta: { label: ctaLabel, href: ctaHref, kind: ctaKind },
         hint,
+        // What the member can mark as done on the Grow page, with the same route as on Home.
+        task: isTask ? { moveId: isActed ? null : reviewMoveId, text: REVIEW_TASKS.review_request.text, chat } : null,
       };
     });
 
@@ -267,8 +287,8 @@ export async function GET() {
           mode: 'do',
           eyebrow: "This week's focus: take action",
           title: `Work on ${focusPillar.label}`,
-          subtitle: `Open the ${focusPillar.toolLabel} and make one concrete move.`,
-          ctaLabel: `Open ${focusPillar.toolLabel}`,
+          subtitle: focusPillar.task?.text ?? `Open ${focusPillar.toolLabel} and make one concrete move.`,
+          ctaLabel: !focusPillar.task ? `Open ${focusPillar.toolLabel}` : chat ? REVIEW_BUTTON : 'Do this lesson',
           href: focusPillar.toolHref,
         };
       }
@@ -307,8 +327,8 @@ export async function GET() {
         nextStep = {
           pillarId: found.id,
           title: titleMap[wanted],
-          subtitle: subMap[wanted],
-          ctaLabel: found.cta.label,
+          subtitle: found.task && wanted !== 'level_up' ? found.task.text : subMap[wanted],
+          ctaLabel: found.task && !chat ? 'Do this lesson' : found.cta.label,
           href: found.cta.href,
           kind: found.cta.kind,
         };
@@ -320,7 +340,7 @@ export async function GET() {
       // Everything mastered — point at the Academy endgame / certificate.
       nextStep = {
         pillarId: 'academy',
-        title: 'All five pillars mastered',
+        title: `All ${pillars.length} pillars mastered`,
         subtitle: 'Go for your Master NP Marketing Strategist certificate and share it where your peers can see it.',
         ctaLabel: 'Open the Academy',
         href: '/academy',

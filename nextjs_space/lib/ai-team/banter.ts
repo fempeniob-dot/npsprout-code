@@ -55,7 +55,7 @@ export function blocksBanter(context: Safety): boolean {
     context.statuses.some(status => ['working', 'needs_approval', 'paused'].includes(status)) ||
     context.jobs.some(job => job.running || !!job.question || ['failed', 'blocked', 'unverified'].includes(job.outcome || '')) ||
     context.sessions.some(session => !['finished', 'stopped'].includes(session.state)) ||
-    /^\/(website-builder|inbox|settings|admin|billing|checkout|practice-information)(\/|$)/.test(context.pathname) ||
+    /^\/(website-builder|my-website|inbox|settings|admin|billing|checkout|practice-information)(\/|$)/.test(context.pathname) ||
     (context.chatOpen && !['ava', 'desi'].includes(context.selected));
 }
 export const DAILY_MOVE_BANTER_EVENT = 'np:daily-move-confirmed';

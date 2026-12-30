@@ -42,8 +42,6 @@ export function assertRequestPage(req: Request, page: unknown) {
 }
 export async function checkPage(p: Principal, page: string) {
   if (!allowedPage(page)) return fail(403, 'This page is protected or has not been approved for browser inspection');
-  const visualId = /^\/website-builder\/([A-Za-z0-9_-]+)\/stage$/.exec(page)?.[1];
-  if (visualId && !await prisma.websiteSettings.findFirst({ where: { id: visualId, userId: p.userId }, select: { id: true } })) return fail(403, 'This website does not belong to your account');
   // Match the existing feature gate on parent routes too (visual editor, referral subpages).
   let parent = normalizeAppPath(page);
   let feature = routeToFeature(parent);

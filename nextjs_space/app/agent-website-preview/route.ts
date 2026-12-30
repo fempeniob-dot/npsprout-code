@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
-import { agentWebsite } from '@/lib/ai-team/website-authority';
+import { agentWebsite, publishedWebsite } from '@/lib/ai-team/website-authority';
 import { renderDocument } from '@/lib/visual-builder/render';
 export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'private, no-store' };
@@ -15,6 +15,15 @@ export async function GET(request: Request) {
   // Read-only: do not use the builder GET, which may initialize revision history.
   const site = await agentWebsite(session.user.id);
   if (!site?.document || (query.has('websiteId') && query.get('websiteId') !== site.id)) return failure('The selected visual-builder draft is unavailable. No other website is being substituted.', 404);
+  // view=live: exactly what visitors see. A site that was never put online falls back to its saved draft, and says so.
+  if (json && query.get('view') === 'live') {
+    const live = await publishedWebsite(session.user.id);
+    const document = live?.document || site.document, pages = document.project.pages.filter(page => page.visible !== false);
+    const page = pages.find(item => item.id === query.get('pageId')) || pages.find(item => item.id === document.homePage) || document.project.pages[0];
+    const identity = { websiteId: site.id, pageId: page.id, live: !!live, stamp: live ? `live-${live.versionId}` : `draft-${site.revision}`, unpublished: !!live && JSON.stringify(live.document) !== JSON.stringify(site.document), publicPath: site.publicPath, editorUrl: site.editorUrl };
+    if (query.get('since') === `${identity.stamp}:${page.id}`) return NextResponse.json({ ...identity, unchanged: true }, { headers });
+    return NextResponse.json({ ...identity, pages: pages.map(({ id, name }) => ({ id, name })), html: renderDocument(document, page.id, site.slug, true) }, { headers });
+  }
   const pageId = query.get('pageId') || site.document.homePage;
   if (!site.document.project.pages.some(page => page.id === pageId)) return failure('This page is not in the saved draft. Save it in the visual builder or choose another saved page.', 404);
   if (json) {

@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { CheckCircle2, Loader2, Mail, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SafeDate } from '@/components/safe-format';
+import { AllowAgainDialog } from './allow-again/allow-again-dialog';
 import { TierChip, EmailStatusChip, savePrimaryEmail } from './contact-handoff';
 import type { EmailOption } from '@/lib/lead-search/found-contacts';
 
@@ -13,6 +14,7 @@ interface HistoryItem {
 }
 interface PanelData {
   email: string | null;
+  optedOut: boolean;
   emailOptions: EmailOption[];
   lastEmailedAt: string | null;
   lastEmailStatus: string | null;
@@ -38,6 +40,7 @@ export function ContactEmailPanel({ contactId, isSample, onChanged }: { contactI
   const [data, setData] = useState<PanelData | null>(null);
   const [loading, setLoading] = useState(false);
   const [switching, setSwitching] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -66,6 +69,15 @@ export function ContactEmailPanel({ contactId, isSample, onChanged }: { contactI
 
   return (
     <div className="space-y-4">
+      {data?.optedOut && (
+        // data-agent-private: only the member opens this, never an agent.
+        <div data-agent-private className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-line bg-white px-3 py-2 text-sm dark:bg-background">
+          <span>Opted out of your emails</span>
+          <Button size="sm" variant="outline" className="min-h-[44px] rounded-full px-4" onClick={() => setAsking(true)}>Allow emails again</Button>
+        </div>
+      )}
+      {/* Outside the box above: it stays on its last screen after the opt-out is lifted. */}
+      <AllowAgainDialog contactId={contactId} open={asking} onClose={() => setAsking(false)} onAllowed={() => { void load(); onChanged?.(); }} />
       <div>
         <div className="mb-2 flex items-center justify-between">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Email addresses</h4>

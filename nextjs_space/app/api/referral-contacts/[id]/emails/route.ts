@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/db';
+import { addressOptedOut, contactsOptedOut } from '@/lib/outreach/send';
 import { contactHandoffState } from '@/lib/lead-search/found-contacts';
 
 export type EmailHistoryOutcome = 'scheduled' | 'sent' | 'delivered' | 'opened' | 'clicked' | 'replied' | 'bounced';
@@ -31,7 +32,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const contact = await prisma.referralContact.findFirst({ where: { id, userId: user.id }, select: { id: true, email: true, phone: true } });
   if (!contact) return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
 
-  const [state, rows] = await Promise.all([
+  const [optedOut, state, rows] = await Promise.all([
+    contactsOptedOut([id]).then((yes) => yes || (contact.email ? addressOptedOut(user.id, contact.email) : false)),
     contactHandoffState([id]),
     prisma.outreachEmail.findMany({
       where: { contactId: id, userId: user.id, isTest: false, status: { notIn: ['skipped', 'failed', 'queued'] } },
@@ -54,5 +56,5 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       sentAt: iso(e.sentAt), deliveredAt: iso(e.deliveredAt), openedAt: iso(e.openedAt), repliedAt: iso(e.repliedAt), bouncedAt: iso(e.bouncedAt), bounceReason: e.bounceReason, openCount: e.openCount,
     };
   });
-  return NextResponse.json({ id, email: contact.email, phone: contact.phone, ...state[id], history });
+  return NextResponse.json({ id, email: contact.email, phone: contact.phone, optedOut, ...state[id], history });
 }

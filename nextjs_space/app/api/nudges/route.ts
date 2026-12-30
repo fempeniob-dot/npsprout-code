@@ -3,6 +3,8 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
+import { agentChatOpen } from '@/lib/feature-access';
+import { currentNudge } from '@/lib/task-links';
 import { prisma } from '@/lib/db';
 
 /**
@@ -46,7 +48,8 @@ export async function GET() {
       },
     });
 
-    return NextResponse.json({ nudges });
+    const chat = await agentChatOpen(session.user.id);
+    return NextResponse.json({ nudges: nudges.map((n) => currentNudge(n, chat)) });
   } catch (error) {
     console.error('Fetch nudges error:', error);
     return NextResponse.json({ nudges: [] });

@@ -119,6 +119,7 @@ ${FILLS}
 .vbd-index li{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,6fr);gap:12px 72px;align-items:baseline;padding:30px 0;border-top:1px solid var(--v-line)}
 .vbd-index h3{font-size:clamp(28px,3.7vw,48px);line-height:1.08}
 .vbd-index li p{margin-top:0;color:var(--v-soft)}
+.vbd-index li a.vbd-link{grid-column:2;justify-self:start}
 .vbd.vbd-layers{padding-left:0;padding-right:0;padding-bottom:0}
 .vbd-layers .vbd-in{padding:0 32px;max-width:calc(var(--content-width) + 64px)}
 .vbd-layers ul{margin-top:64px}
@@ -320,7 +321,7 @@ ${FILLS}
 .vbd.vbd-facts{padding-top:38px;padding-bottom:calc(38px + var(--v-lap))}.vbd-facts ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 20px}.vbd-facts .vbd-type{font-size:19px}.vbd-facts p{font-size:16px}
 .vbd-signs .vbd-in,.vbd-qs .vbd-in,.vbd-details .vbd-in{gap:34px}.vbd-signs li{padding:22px 0}
 .vbd-mosaic ul{display:flex;flex-direction:column;gap:12px;margin-top:36px}.vbd-mosaic li:nth-child(n):nth-last-child(n){min-height:0;padding:26px 24px}.vbd-mosaic li:nth-child(1):nth-last-child(n){padding:0;min-height:430px}.vbd-mosaic li:nth-child(1) .vbd-words{padding:26px 24px 30px}
-.vbd-index ul,.vbd-steps ol,.vbd-qo ul{margin-top:36px}.vbd-index li{padding:24px 0;gap:6px}
+.vbd-index ul,.vbd-steps ol,.vbd-qo ul{margin-top:36px}.vbd-index li{padding:24px 0;gap:6px}.vbd-index li a.vbd-link{grid-column:auto}
 .vbd.vbd-layers{padding-left:0;padding-right:0;padding-bottom:0}.vbd-layers .vbd-in{padding:0 20px}.vbd-layers ul{margin-top:40px}.vbd-layers li{padding:34px 0 calc(34px + var(--r))}.vbd-layers li:last-child{padding-bottom:calc(48px + var(--v-lap))}.vbd-layers li p{font-size:18px}
 .vbd-portrait .vbd-in{gap:52px}.vbd-portrait .vbd-pic{min-height:0;height:400px;margin:0 0 0 16px}.vbd-portrait .vbd-pic::before{inset:16px 16px -16px -16px}.vbd-portrait li{grid-template-columns:minmax(0,1fr);gap:0}
 .vbd-overlap .vbd-in{display:block}.vbd-overlap .vbd-pic{min-height:0;height:380px;margin:0}.vbd-overlap .vbd-card{margin:-56px 0 0;padding:32px 22px}

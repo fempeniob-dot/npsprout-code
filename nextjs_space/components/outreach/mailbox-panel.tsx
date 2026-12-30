@@ -177,7 +177,7 @@ export function MailboxPanel({
               ) : (
                 <span className="mt-1 block text-[12.5px] text-ink-muted">
                   Connect a domain to your website first.{' '}
-                  <Link href="/website-builder?view=domain" className="inline-flex items-center gap-0.5 text-forest underline-offset-4 hover:underline" onClick={(e) => e.stopPropagation()}>
+                  <Link href="/my-website/settings" className="inline-flex items-center gap-0.5 text-forest underline-offset-4 hover:underline" onClick={(e) => e.stopPropagation()}>
                     Domain <ArrowUpRight className="h-3 w-3" />
                   </Link>
                 </span>

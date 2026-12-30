@@ -25,8 +25,10 @@ type UserLike = {
     logoUrl?: string | null;
     brandColor?: string | null;
     streetAddress?: string | null;
-    city?: string | null;
-    state?: string | null;
+    suite?: string | null;
+    /** The office city and state are the first of each list, as on mailed cards. */
+    serviceCities?: string[] | null;
+    states?: string[] | null;
     officeZip?: string | null;
     zipCode?: string | null;
     insurances?: string[] | null;
@@ -58,8 +60,10 @@ export function loadOutreachIdentity(user: UserLike, appUrl?: string): OutreachI
   const senderName = (user.name || [user.firstName, user.lastName].filter(Boolean).join(' ') || 'Your Provider').trim();
   const specialtyList = (p?.specialties && p.specialties.length ? p.specialties : p?.topSpecialties) || [];
   const zip = p?.officeZip || p?.zipCode || '';
-  const addressParts = [p?.streetAddress, [p?.city, [p?.state, zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter((s) => s && String(s).trim());
-  const postalAddress = p?.streetAddress && p?.city && p?.state && zip ? addressParts.join(', ') : null;
+  const street = p?.streetAddress?.trim();
+  const city = p?.serviceCities?.[0]?.trim();
+  const state = p?.states?.[0]?.trim();
+  const postalAddress = street && city && state && zip ? `${[street, p?.suite?.trim()].filter(Boolean).join(', ')}, ${city}, ${state} ${zip}` : null;
   const practiceSite = w?.slug && w?.published && appUrl ? `${appUrl.replace(/\/$/, '')}/practice/${w.slug}` : '';
   const missing: OutreachIdentity['missing'] = [];
   if (!p?.logoUrl) missing.push('logo');

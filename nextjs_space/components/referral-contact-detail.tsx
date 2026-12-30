@@ -992,6 +992,7 @@ export function ReferralContactDetail({
           <DialogFooter>
             <Button variant="outline" onClick={() => setTemplateEmailDialog({ open: false, template: null })}>Cancel</Button>
             <Button
+              data-agent-send
               onClick={sendTemplateEmail}
               disabled={sendingTemplateEmail || !templateEmailForm.recipientEmail || !templateEmailForm.message}
             >

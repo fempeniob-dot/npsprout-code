@@ -59,11 +59,11 @@ export function SiteMapClient() {
       links: [
         { href: '/dashboard', label: 'Dashboard & Daily Moves', description: 'Your personalized daily marketing routine' },
         { href: '/referrals', label: 'Referral Builder', description: 'CRM for clinical referral partnerships' },
-        { href: '/reviews', label: 'Review Booster', description: 'HIPAA-safe review request generator' },
+        { href: '/reviews', label: 'Reviews', description: 'Coming soon' },
         { href: '/psych-today', label: 'PT Optimizer', description: 'Psychology Today profile builder' },
         { href: '/community-groups', label: 'Community Groups', description: 'Local group discovery tool' },
         { href: '/bio-generator', label: 'AI Bio Generator', description: 'Platform-specific bio writer' },
-        { href: '/website-builder', label: 'Website Builder', description: 'One-page practice site builder' },
+        { href: '/my-website', label: 'My Website', description: 'Make and change your practice website' },
         { href: '/analytics', label: 'Analytics Dashboard', description: 'Marketing performance tracker' },
         { href: '/templates', label: 'Template Library', description: 'Outreach and communication templates' },
         { href: '/market-intelligence', label: 'Market Intelligence', description: 'Local market analysis (Pro)' },

@@ -3,12 +3,18 @@ import { prisma } from '@/lib/db';
 import { freeUserPreviewActive } from '@/lib/preview-actor';
 import { sproutBuilderStageEnabled } from '@/lib/sprout-builder-stage';
 import { NextRequest, NextResponse } from 'next/server';
-export async function authorizeBuilder(req:NextRequest,id:string){
+/** The signed-in member, never someone looking at a preview of an account, asking from this app. */
+export async function authorizeMember(req:NextRequest){
  if(!sproutBuilderStageEnabled(req.headers))throw new BuilderError('Not found',404);
  const session=await auth();if(!session?.user?.email)throw new BuilderError('Sign in to continue.',401);
  if(freeUserPreviewActive(session))throw new BuilderError('Editing is unavailable during account preview.',403);
  const origin=req.headers.get('origin'); if(origin&&new URL(origin).host!==(req.headers.get('x-forwarded-host')||req.headers.get('host')))throw new BuilderError('Invalid request origin.',403);
  const user=await prisma.user.findUnique({where:{email:session.user.email},select:{id:true,name:true}});if(!user)throw new BuilderError('Not found',404);
+ return user;
+}
+/** The same, and the website is theirs. */
+export async function authorizeBuilder(req:NextRequest,id:string){
+ const user=await authorizeMember(req);
  const website=await prisma.websiteSettings.findUnique({where:{id,userId:user.id},include:{user:{select:{practiceProfile:true}}}});if(!website)throw new BuilderError('Not found',404);
  return {user,website};
 }

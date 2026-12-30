@@ -186,7 +186,7 @@ function destination(s: RemoteBrowser, raw: string) {
   if (
     (u.hostname === 'npsprout.com' || u.hostname.endsWith('.npsprout.com') || u.hostname.endsWith('.abacusai.app')) &&
     (!allowedPage(u.pathname) ||
-      ['/website', '/website-builder', '/inbox', '/referrals', '/reviews', '/practice-info', '/settings', '/onboarding', '/listings/handover'].some(
+      ['/website', '/website-builder', '/my-website', '/inbox', '/referrals', '/reviews', '/practice-info', '/settings', '/onboarding', '/listings/handover'].some(
         (root) => u.pathname === root || u.pathname.startsWith(root + '/')
       ))
   ) {

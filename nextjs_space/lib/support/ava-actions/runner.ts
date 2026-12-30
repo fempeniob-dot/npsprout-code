@@ -166,7 +166,7 @@ async function runTool(actor: AvaActor, cap: AvaCapability, params: Record<strin
     case 'email.cancel': return cancelEmail(actor);
     case 'email.prepare': return prepareEmail(actor, params as EmailPrepareParams);
     case 'email.send': return pendingId ? sendPreparedEmail(actor, emailSendSchema.parse(params), pendingId) : { status: 'failed', summary: 'Prepare and confirm an email preview first.' };
-    case 'website.edit': return websiteEdit(actor, params as { instruction: string });
+    case 'website.edit': return websiteEdit(params as { instruction: string });
     case 'app.navigate': return appNavigate(actor, params as { path: string; label?: string });
     case 'settings.read': return settingsRead(actor, params as { key?: string; category?: string });
     case 'settings.update': return settingsUpdate(actor, params as { key: string; value: unknown });
@@ -337,7 +337,7 @@ export async function undoLast(actor: AvaActor): Promise<StepOutcome> {
       if (actor.audience === 'admin') {
         await logAdminAction({ id: actor.userId, email: actor.email, name: actor.name }, { action: 'ava.undo', targetType: s.tool, targetId: run.id, summary, meta: { runId: run.id, step: i } });
       }
-      return { status: 'done', summary, navigate: s.tool === 'website.edit' ? { path: '/website-builder', label: 'See it in My Website' } : null, target: { type: s.tool, id: run.id } };
+      return { status: 'done', summary, navigate: s.tool === 'website.edit' ? { path: '/my-website', label: 'See it in My Website' } : null, target: { type: s.tool, id: run.id } };
     }
   }
   return { status: 'skipped', summary: 'There is nothing of mine to undo yet.' };

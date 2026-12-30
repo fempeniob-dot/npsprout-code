@@ -5,9 +5,17 @@ const loader=Module as any, original=loader._load;
 let website:any={id:'qa-site',slug:'qa'};
 let params:any={task:'Set the About section to the approved biography and save the draft.',path:'/website'};
 let remoteCalls=0;const saved:any[]=[];
-const db={visualWebsite:{findFirst:async()=>null},agentKnowledgeChunk:{findMany:async()=>[]},websiteSettings:{findUnique:async()=>website},copilotConversation:{create:async()=>({id:'qa-conversation'}),update:async()=>({})},copilotMessage:{findFirst:async()=>null,findMany:async()=>[],create:async({data}:any)=>{saved.push(data);return {id:'qa-'+saved.length,...data}}}};
+let visual:any=null;
+const db={visualWebsite:{findFirst:async()=>visual},agentKnowledgeChunk:{findMany:async()=>[]},websiteSettings:{findUnique:async()=>website},copilotConversation:{create:async()=>({id:'qa-conversation'}),update:async()=>({})},copilotMessage:{findFirst:async()=>null,findUnique:async({where}:any)=>({id:where.id,...saved[+where.id.slice(3)-1],conversation:{userId:'qa',agentId:'team-webster'}}),findMany:async()=>[],create:async({data}:any)=>{saved.push(data);return {id:'qa-'+saved.length,...data}}}};
+// One request at a time: its own test covers the line itself.
+function memoryJobs(){
+ return {advance:async()=>{const row=saved.at(-1);if(row?.role!=='user')return null;row.meta.job.state='running';return 'qa-'+saved.length},
+  changeJob:async(id:string,change:any)=>{const meta=saved[+id.slice(3)-1].meta,next=change(meta.job,meta);if(next)meta.job=next;return next},
+  markMessage:async()=>{},cutOffText:()=>'',ownJob:async()=>true,runningMessage:async()=>null};
+}
 const stubs:any={
  '@/lib/db':{prisma:db},
+ './job-store':memoryJobs(),
  './execution-ledger':{saveTeamMessage:async(args:any)=>db.copilotMessage.create(args),appendExecutionEvent:async()=>({}),appendExecutionEvents:async()=>[]},
  './knowledge-learning':{knowledgeLearning:{context:async()=>''}},
  '@/lib/copilot/step':{runStep:async()=>({decision:{type:'action',tool:'page_task',params,text:'I will edit your draft.'},serverToolResults:[],model:'test-model'})},
@@ -23,17 +31,19 @@ const {runServerTool}=require('../lib/copilot/tools');
 const {teamTurn}=require('../lib/ai-team/engine');
 loader._load=original;
 async function main(){
- let out=await runServerTool('qa','np_get_website',{});assert.equal(out.website.editorUrl,'/website-builder/qa-site/stage');
+ let out=await runServerTool('qa','np_get_website',{});assert.equal(out.website.editorUrl,'/my-website');
  out=await runServerTool('qa','np_edit_website_draft',{heroTitle:'Forbidden'});assert.equal(out.changed,false);
- website=null;out=await runServerTool('qa','np_get_website',{});assert(out.note.includes('Never use the basic editor'));
+ website=null;out=await runServerTool('qa','np_get_website',{});assert.equal(out.website,null);assert(out.note);
  website={id:'qa-site',slug:'qa'};
  const input={userId:'qa',agentId:'webster',message:'Go ahead',page:{url:'https://np.test/dashboard'}};
- out=await teamTurn(input);assert.equal(out.kind,'page_task');assert.equal(out.path,'/website-builder/qa-site/stage');assert.equal(saved.at(-1).meta.path,'/website-builder/qa-site/stage');
+ // The website is changed on the server, never by clicking on the member's screen.
+ out=await teamTurn({...input,role:'user'});assert.equal(out.kind,'say');assert.match(out.text,/older editor/);
+ visual={id:'qa-site'};out=await teamTurn({...input,role:'user'});assert.equal(out.kind,'say');assert.match(out.text,/put it in your draft/);
  params={...params,path:undefined,url:'https://np.test/website'};
- out=await teamTurn(input);assert.equal(out.kind,'page_task');assert.equal(out.path,'/website-builder/qa-site/stage');
+ out=await teamTurn({...input,role:'user'});assert.equal(out.kind,'say');
  for(const path of ['/practice-info','/settings','/inbox','/referrals/outreach','/reviews','/listings']){
-  params={...params,path,url:undefined};out=await teamTurn(input);assert.equal(out.kind,'page_task',path);assert.equal(out.path,path);
+  params={...params,path,url:undefined};out=await teamTurn({...input,role:'user'});assert.equal(out.kind,'page_task',path);assert.equal(out.path,path);
  }
- assert.equal(remoteCalls,0);console.log('PASS: website data lookup, legacy /website task, same-app URL and six member screens stay in the signed-in tab. No database writes.');
+ assert.equal(remoteCalls,0);console.log('PASS: website data lookup, website tasks stay off the screen and six member screens stay in the signed-in tab. No database writes.');
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,6 +1,8 @@
 // NP Marketing Academy — Full Course Content
 // All content is PMHNP-specific, addressing real pain points and promoting platform tools
 
+import { REVIEW_CHAT_HREF } from '@/lib/task-links';
+
 export interface ContentSection {
   type: 'intro' | 'heading' | 'text' | 'tip' | 'example' | 'warning' | 'list' | 'key_point' | 'reference' | 'scenario' | 'stat_callout' | 'choose_approach' | 'steps' | 'image' | 'knowledge_check' | 'takeaways';
   content: string;
@@ -307,8 +309,8 @@ export const ALL_COURSES: CourseData[] = [
           { type: 'tip', title: 'Your First Review Milestone', content: '80% of patients need at least 6 reviews to trust a provider, and nearly half need 11 or more. But going from zero reviews to even 3–5 eliminates the "empty profile" problem that causes patients to skip over you entirely. Your first goal: get past zero.' },
           { type: 'reference', content: '', references: ['Software Advice. "Patient Perspectives on Online Reviews." Annual Consumer Survey, 2023.', 'BrightLocal. "Local Consumer Review Survey." 2024. brightlocal.com/research/local-consumer-review-survey.', 'Press Ganey. "The Impact of Online Reputation on Patient Acquisition." 2022.'] },
         ],
-        toolSpotlight: '/reviews',
-        toolName: 'Review Booster',
+        toolSpotlight: REVIEW_CHAT_HREF,
+        toolName: 'Sprout',
         keyTakeaway: '94% of patients check reviews before choosing a provider, and 80% need at least 6 reviews to feel trust. Your first milestone: get past zero.',
         quizQuestions: [
           { question: 'What percentage of patients read online reviews before choosing a healthcare provider?', options: ['About 50%', 'About 72%', 'About 94%', 'About 100%'], correctIndex: 2, explanation: 'Software Advice found that 94% of patients use online reviews as the first step in evaluating a new healthcare provider.' },
@@ -336,8 +338,8 @@ export const ALL_COURSES: CourseData[] = [
           ]},
           { type: 'reference', content: '', references: ['U.S. Department of Health & Human Services. "HIPAA Privacy Rule and Online Reviews FAQ." HHS.gov, 2022.', 'Federal Trade Commission. "Health Products Compliance Guidance: Reviews and Endorsements." FTC.gov, 2023.'] },
         ],
-        toolSpotlight: '/reviews',
-        toolName: 'Review Booster',
+        toolSpotlight: REVIEW_CHAT_HREF,
+        toolName: 'Sprout',
         keyTakeaway: 'You CAN ask for reviews — just never reference specific treatments, diagnose patients in responses, or offer incentives.',
         quizQuestions: [
           { question: 'Can you ask a patient to leave a review?', options: ['No — it\'s a HIPAA violation', 'Yes — as long as you don\'t reference their treatment', 'Only if they\'ve completed treatment', 'Only through a third-party service'], correctIndex: 1, explanation: 'Asking for reviews is perfectly legal. The key is never referencing specific treatments, diagnoses, or confirming someone is your patient.' },
@@ -358,8 +360,8 @@ export const ALL_COURSES: CourseData[] = [
           { type: 'example', title: 'Email Follow-Up Script', content: '"Hi [First Name], Thank you for your visit today. If you\'ve had a positive experience at our practice, a brief review helps others in our community find care. Here\'s the link: [link]. Thank you — it truly makes a difference."' },
           { type: 'tip', title: 'One Follow-Up Maximum', content: 'If you send a review link by email after the visit, you get one follow-up reminder — max. More than that feels pushy and can damage the therapeutic relationship.' },
         ],
-        toolSpotlight: '/reviews',
-        toolName: 'Review Booster',
+        toolSpotlight: REVIEW_CHAT_HREF,
+        toolName: 'Sprout',
         keyTakeaway: 'Ask during the peak positive moment (when patients express progress), keep it brief and genuine, and limit follow-ups to one.',
         quizQuestions: [
           { question: 'When is the best time to ask a patient for a review?', options: ['At their first appointment', 'When they express satisfaction or progress', 'On their birthday', 'When they\'ve been a patient for a year'], correctIndex: 1, explanation: 'The "peak positive moment" — when a patient reports improvement or expresses gratitude — is when they\'re most willing and motivated to leave a positive review.' },
@@ -380,8 +382,8 @@ export const ALL_COURSES: CourseData[] = [
           { type: 'warning', title: 'Never Do This', content: 'Never argue with a reviewer publicly, never share any clinical information even if they did, and never have staff post fake reviews. These actions destroy trust and can have legal consequences.' },
           { type: 'reference', content: '', references: ['ReviewTrackers. "Online Reviews and Healthcare Trust." Annual Report, 2023.', 'MGMA. "Best Practices for Managing Online Provider Reputation." Medical Group Management Association, 2022.'] },
         ],
-        toolSpotlight: '/reviews',
-        toolName: 'Review Booster',
+        toolSpotlight: REVIEW_CHAT_HREF,
+        toolName: 'Sprout',
         keyTakeaway: 'Respond to all reviews — warmly for positive, gracefully for negative. Never confirm treatment details, never argue publicly, and never fake reviews.',
         quizQuestions: [
           { question: 'A patient leaves a negative review saying their medication caused side effects. How should you respond?', options: ['Explain that side effects are normal and not your fault', '"We take all feedback seriously. Please contact our office so we can address your concerns directly."', 'Don\'t respond — it\'ll blow over', '"I\'m sorry your Lexapro caused issues. Let\'s discuss alternatives at your next visit."'], correctIndex: 1, explanation: 'Acknowledge the concern, invite offline resolution, and never reference any specific treatment or medication — even if the patient mentioned it.' },
@@ -1008,8 +1010,8 @@ export const ALL_COURSES: CourseData[] = [
           { type: 'example', title: 'Good vs. Bad First Impression', content: 'Bad: Large photo of a sunset, tiny text, no clear CTA, specialty mentioned on page 3.\n\nGood: "[Your name], Psychiatric NP | ADHD & Anxiety Specialist | Telehealth Across [State] | [Book an Appointment] button"' },
           { type: 'warning', title: 'Auto-Playing Music or Videos', content: 'Nothing drives patients away faster than audio that starts playing without consent. Ever. Don\'t do it.' },
         ],
-        toolSpotlight: '/website-builder',
-        toolName: 'Website Builder',
+        toolSpotlight: '/my-website',
+        toolName: 'My Website',
         keyTakeaway: 'In 3 seconds, patients need to see: your location, what you treat, and how to contact you. Everything above the fold. Everything else is secondary.',
         quizQuestions: [
           { question: 'What are the three things patients scan for in the first 3 seconds on your website?', options: ['Your credentials, your photo, your insurance list', 'Your location, your specialty, and how to contact you', 'Your blog, your testimonials, your office photos', 'Your education, your experience, your awards'], correctIndex: 1, explanation: 'Patients need three things immediately: Am I near them? Do they treat my problem? How do I reach them? Everything else is secondary.' },
@@ -1065,8 +1067,8 @@ export const ALL_COURSES: CourseData[] = [
           { type: 'tip', title: 'The Phone Number Shortcut', content: 'Some patients (especially older ones) just want to call. Make your phone number clickable on mobile and visible on every page. A "Click to Call" button can be more effective than a fancy booking system.' },
           { type: 'text', content: 'If you use Calendly, SimplePractice, or another scheduling tool, embed it directly on your website rather than linking out. Every time a patient leaves your site, there\'s a chance they don\'t come back.' },
         ],
-        toolSpotlight: '/website-builder',
-        toolName: 'Website Builder — Booking Setup',
+        toolSpotlight: '/my-website',
+        toolName: 'My Website',
         keyTakeaway: 'Each extra step in booking loses 20–30% of potential patients. Put the CTA above the fold, minimize form fields, and send intake forms AFTER booking.',
         quizQuestions: [
           { question: 'How much does each additional step in a booking process reduce completion rates?', options: ['5–10%', '20–30%', '50–60%', 'It doesn\'t affect completion'], correctIndex: 1, explanation: 'Each additional step or click reduces booking completion by 20–30%. This is why minimizing friction in the booking flow is so critical.' },
@@ -1094,8 +1096,8 @@ export const ALL_COURSES: CourseData[] = [
           ] },
           { type: 'tip', title: 'The About Page Secret', content: 'Your About page is usually the second most-visited page (after homepage). Patients want to know who you are as a person, not just a clinician. Share why you chose this specialty. Be human.' },
         ],
-        toolSpotlight: '/website-builder',
-        toolName: 'Website Builder — AI Content',
+        toolSpotlight: '/my-website',
+        toolName: 'My Website',
         keyTakeaway: 'Four pages matter most: Homepage, About, Services, Contact. Write for patients (emotions, outcomes), not peers (diagnoses, jargon). Your About page builds trust.',
         quizQuestions: [
           { question: 'What is typically the second most-visited page on a provider\'s website?', options: ['Services page', 'Blog', 'About page', 'Insurance/Billing page'], correctIndex: 2, explanation: 'The About page is usually the second most-visited because patients want to know who you are as a person before trusting you with their mental health.' },
@@ -1123,8 +1125,8 @@ export const ALL_COURSES: CourseData[] = [
           { type: 'key_point', content: 'Technical excellence doesn\'t need to be complicated. Fast, mobile-friendly, HTTPS, and working contact forms cover 95% of what matters technically.' },
           { type: 'reference', content: '', references: ['Google. "Think with Google: Mobile Speed Benchmarks." 2023.', 'Fogg, B.J. et al. "Stanford-Makovsky Web Credibility Study 2002: Investigating What Makes Web Sites Credible Today." Stanford Persuasive Technology Lab, 2002.', 'Baymard Institute. "Mobile UX Benchmarks for Healthcare Websites." 2023.'] },
         ],
-        toolSpotlight: '/website-builder',
-        toolName: 'Website Builder',
+        toolSpotlight: '/my-website',
+        toolName: 'My Website',
         keyTakeaway: '70%+ of patients visit on mobile. Your site must load in under 3 seconds, work on phones, use HTTPS, and have a working contact form. That covers 95% of technical requirements.',
         quizQuestions: [
           { question: 'What percentage of patients visit healthcare provider websites on their phone?', options: ['About 30%', 'About 50%', 'Over 70%', 'Under 20%'], correctIndex: 2, explanation: 'Over 70% of patients browse on mobile devices, making mobile optimization not optional — it\'s the primary way people will experience your website.' },
@@ -1312,8 +1314,8 @@ export const ALL_COURSES: CourseData[] = [
           { type: 'key_point', content: 'The PMHNPs who market telehealth NOW will own these keywords before the competition catches up. First-mover advantage in SEO is real and compounding.' },
           { type: 'reference', content: '', references: ['AMA Physician Practice Benchmarking Survey. "Telehealth Adoption in Psychiatry." 2024.', 'American Telemedicine Association. "State of Telemental Health Report." 2025.'] },
         ],
-        toolSpotlight: '/website-builder',
-        toolName: 'Website Builder',
+        toolSpotlight: '/my-website',
+        toolName: 'My Website',
         keyTakeaway: 'Telehealth is not a temporary trend — it\'s the dominant delivery model for psychiatric care. Marketing it effectively means owning telehealth-specific keywords before your competitors do.',
         quizQuestions: [
           { question: 'What percentage of psychiatrists now conduct telehealth visits weekly?', options: ['15%', '32%', '57%', '75%'], correctIndex: 2, explanation: 'According to AMA data, 57% of psychiatrists now conduct telehealth visits weekly, making it the dominant delivery model in mental health.' },
@@ -1334,8 +1336,8 @@ export const ALL_COURSES: CourseData[] = [
           { type: 'key_point', content: 'Telehealth SEO is about state-level targeting, not city-level. One optimized page can attract patients from an entire state.' },
           { type: 'reference', content: '', references: ['Moz. "Local Search Ranking Factors for Telehealth." 2025.', 'BrightLocal. "Telehealth Consumer Survey." 2025.'] },
         ],
-        toolSpotlight: '/website-builder',
-        toolName: 'Website Builder',
+        toolSpotlight: '/my-website',
+        toolName: 'My Website',
         keyTakeaway: 'Telehealth SEO operates at the state level, not city level. One well-optimized telehealth page can attract patients from your entire service area.',
         quizQuestions: [
           { question: 'How does telehealth SEO differ from traditional local SEO?', options: ['It\'s the same', 'It targets state-level keywords instead of city-level', 'It doesn\'t use Google', 'It only works with paid ads'], correctIndex: 1, explanation: 'Telehealth SEO targets state-level keywords like "online psychiatrist in Texas" rather than city-level "psychiatrist near me."' },
@@ -1355,8 +1357,8 @@ export const ALL_COURSES: CourseData[] = [
           { type: 'key_point', content: 'Each state-specific page you create is like opening a new office — but without the rent.' },
           { type: 'reference', content: '', references: ['American Association of Nurse Practitioners. "State Practice Environment Map." 2025.', 'National Council of State Boards of Nursing. "NLC Implementation Guide." 2025.'] },
         ],
-        toolSpotlight: '/website-builder',
-        toolName: 'Website Builder',
+        toolSpotlight: '/my-website',
+        toolName: 'My Website',
         keyTakeaway: 'Each state license is a new market. Create state-specific landing pages and join local professional groups to build referral networks in each state.',
         quizQuestions: [
           { question: 'What\'s the most effective telehealth marketing strategy for a new state?', options: ['Facebook ads targeting that state', 'Create a state-specific landing page with local keywords', 'Wait for patients to find you', 'Only use Psychology Today'], correctIndex: 1, explanation: 'A state-specific landing page (e.g., "Online Psychiatric Care in Florida") targets state-level search terms and builds local SEO authority.' },
@@ -1486,8 +1488,8 @@ export const ALL_COURSES: CourseData[] = [
           { type: 'key_point', content: 'Patient experience is your most powerful — and most overlooked — marketing channel. Fix the drop-off points and growth compounds automatically.' },
           { type: 'reference', content: '', references: ['Press Ganey. "The Patient Experience Imperative." 2025.', 'MGMA. "No-Show Rates in Mental Health Practices." 2025.'] },
         ],
-        toolSpotlight: '/reviews',
-        toolName: 'Review Booster',
+        toolSpotlight: REVIEW_CHAT_HREF,
+        toolName: 'Sprout',
         keyTakeaway: 'Patient experience drives a flywheel: better experience → more reviews → higher ranking → more patients. Fix the drop-off points and growth compounds.',
         quizQuestions: [
           { question: 'What percentage of patients won\'t book with a provider rated below 4 stars on Google?', options: ['25%', '50%', '84%', '95%'], correctIndex: 2, explanation: 'Research shows 84% of patients won\'t consider a healthcare provider rated below 4 stars, making your Google rating one of the most important marketing metrics.' },
@@ -1531,8 +1533,8 @@ export const ALL_COURSES: CourseData[] = [
           { type: 'key_point', content: 'Happy patients are your best marketers. Make it easy for them to leave reviews and refer others — they want to, they just need a nudge.' },
           { type: 'reference', content: '', references: ['BrightLocal. "Consumer Review Survey." 2025.', 'Journal of Healthcare Management. "Patient Referral Behaviors." 2025.'] },
         ],
-        toolSpotlight: '/reviews',
-        toolName: 'Review Booster',
+        toolSpotlight: REVIEW_CHAT_HREF,
+        toolName: 'Sprout',
         keyTakeaway: 'Your best marketing team is your existing patients. Make it easy for them to leave reviews (2-hour window post-session) and refer friends.',
         quizQuestions: [
           { question: 'When is the best time to request a Google review?', options: ['At checkout', '1-2 hours after a positive session', 'A week later', 'At the next appointment'], correctIndex: 1, explanation: 'The 2-hour window after a positive session is when patients are most motivated to share their experience.' },

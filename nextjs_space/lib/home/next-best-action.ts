@@ -124,8 +124,8 @@ export async function computeNextBestAction(userId: string, opts?: { empty?: boo
     !websitePublished ? {
       key: 'website',
       label: 'Publish your practice website',
-      detail: 'A simple, professional site gives referrers and patients somewhere to land. One click builds it.',
-      href: '/website-builder', actionLabel: 'Build it', iconKey: 'globe', tone: 'green',
+      detail: 'A simple, professional site gives referrers and patients somewhere to land. Webster makes the first draft with you.',
+      href: '/my-website', actionLabel: 'Open My Website', iconKey: 'globe', tone: 'green',
     } : null,
     contactCount > 0 && contactCount < 5 ? {
       key: 'grow_pipeline',

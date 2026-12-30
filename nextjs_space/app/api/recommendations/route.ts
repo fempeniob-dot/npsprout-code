@@ -3,6 +3,8 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
+import { agentChatOpen } from '@/lib/feature-access';
+import { REVIEW_CHAT_HREF } from '@/lib/task-links';
 import { prisma } from '@/lib/db';
 
 /**
@@ -25,7 +27,8 @@ export async function GET() {
       orderBy: [{ score: 'desc' }, { createdAt: 'desc' }],
       take: 8,
     });
-    return NextResponse.json({ recommendations: recs });
+    const chat = recs.some((rec) => rec.targetId === 'reviews') ? await agentChatOpen(session.user.id) : true;
+    return NextResponse.json({ recommendations: recs.map((rec) => currentRecommendation(rec, chat)) });
   } catch {
     return NextResponse.json({ recommendations: [] });
   }
@@ -155,13 +158,20 @@ interface RecContext {
 
 /** All available features the user can be pointed to.
  *  goalAlignment values match onboarding preferredGoal: referrals, visibility, patients, brand */
+/** A tip saved with an older address, as it should open today. Without the agents' chat a review tip opens the course. Nothing saved changes. */
+function currentRecommendation<T extends { targetId: string | null; targetLabel: string; reason: string; metadata: string | null }>(rec: T, chat: boolean): T {
+  const feature = FEATURE_MAP.find((f) => f.slug === rec.targetId && ['reviews', 'website-builder'].includes(f.slug));
+  if (!feature) return rec;
+  return { ...rec, targetLabel: feature.label, reason: rec.reason.split(rec.targetLabel).join(feature.label), metadata: JSON.stringify({ url: feature.slug === 'reviews' && !chat ? '/learning/getting-reviews' : feature.url }) };
+}
+
 const FEATURE_MAP: Array<{ slug: string; label: string; url: string; goalAlignment: string[] }> = [
   { slug: 'bio-generator', label: 'AI Bio Generator', url: '/bio-generator', goalAlignment: ['visibility', 'brand'] },
   { slug: 'referrals', label: 'Referral Builder', url: '/referrals', goalAlignment: ['referrals'] },
   { slug: 'social-content', label: 'Content Studio', url: '/social-content', goalAlignment: ['visibility', 'brand'] },
-  { slug: 'reviews', label: 'Review Booster', url: '/reviews', goalAlignment: ['patients', 'visibility'] },
+  { slug: 'reviews', label: 'Google reviews with Sprout', url: REVIEW_CHAT_HREF, goalAlignment: ['patients', 'visibility'] },
   { slug: 'card-creator', label: 'Handwritten Cards', url: '/tools/card-creator', goalAlignment: ['referrals'] },
-  { slug: 'website-builder', label: 'Website Builder', url: '/website-builder', goalAlignment: ['visibility', 'brand', 'patients'] },
+  { slug: 'website-builder', label: 'My Website', url: '/my-website', goalAlignment: ['visibility', 'brand', 'patients'] },
   { slug: 'market-intelligence', label: 'Market Intel', url: '/market-intelligence', goalAlignment: ['referrals', 'patients'] },
   { slug: 'psych-today', label: 'PT Optimizer', url: '/psych-today', goalAlignment: ['visibility', 'patients'] },
   { slug: 'community-groups', label: 'Community Groups', url: '/community-groups', goalAlignment: ['referrals', 'patients', 'visibility'] },
@@ -199,7 +209,7 @@ function generateRecommendations(ctx: RecContext) {
 
   // 2. Feature recommendations based on usage gaps + health score
   const unusedFeatures = FEATURE_MAP.filter(f => {
-    const hasVisited = Array.from(visitedUrls).some(u => u && u.includes(f.slug));
+    const hasVisited = Array.from(visitedUrls).some(u => u && (u.includes(f.slug) || (f.slug === 'website-builder' && u.includes(f.url))));
     return !hasVisited;
   });
 

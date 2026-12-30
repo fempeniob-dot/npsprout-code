@@ -39,6 +39,8 @@ import { InboxBell } from './np-inbox/inbox-bell';
 import { previewReviewCount } from '@/lib/advanced/content-store';
 import { PREVIEW_EVENT } from '@/lib/advanced/store';
 import ChatSidebar from '@/components/ai-team/chat-sidebar';
+import FinishedNotice from '@/components/ai-team/finished-notice';
+import { ModeSwitch, OkPill, modeFor, useRememberedMode } from '@/components/ai-team/mode-switch';
 
 // badge: shows the Content Studio "waiting for your review" count (preview data).
 type NavItem = { href: string; label: string; icon: any; feature: string; badge?: boolean; subItems?: { href: string; label: string }[] };
@@ -52,6 +54,8 @@ type NavItem = { href: string; label: string; icon: any; feature: string; badge?
 // components are untouched; to bring it back, restore this entry (and import Rocket from lucide-react):
 //   { href: '/launch', label: 'Go Live', icon: Rocket, feature: 'settings' },
 const advancedItems: NavItem[] = [];
+
+const websiteSubItems = [{ href: '/practice-brand-kit', label: 'Brand Kit' }, { href: '/my-website/settings', label: 'Website settings' }];
 
 // Starter navigation: a short, plain-English list of the 7 things a PMHNP
 // actually does to grow a practice. Power tools live under the collapsible
@@ -71,7 +75,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     items: [
       ...advancedItems,
       { href: '/psych-today', label: 'Psychology Today', icon: Star, feature: 'psych-today' },
-      { href: '/website-builder', label: 'Website', icon: Globe, feature: 'website-builder', subItems: [{ href: '/practice-brand-kit', label: 'Brand Kit' }] },
+      { href: '/my-website', label: 'Website', icon: Globe, feature: 'website-builder', subItems: websiteSubItems },
       { href: '/listings', label: 'Directory Listings', icon: ListChecks, feature: 'listings' },
       { href: '/referrals', label: 'Referrals', icon: Users, feature: 'referrals', subItems: [{ href: '/referrals/discover', label: 'Discover' }, { href: '/referrals/pipeline', label: 'Pipeline' }, { href: '/referrals/outreach', label: 'Mail Outreach' }] },
       { href: '/inbox', label: 'Inbox', icon: InboxIcon, feature: 'settings' },
@@ -102,35 +106,25 @@ const moreTools: NavItem[] = [
 // is reachable from ⌘K, where it opens its coming-soon screen.
 const focusedNavGroups: { label: string; items: NavItem[] }[] = [
   {
-    label: 'Home',
+    label: '',
     items: [
       { href: '/dashboard', label: 'Home', icon: LayoutDashboard, feature: 'dashboard' },
-      { href: '/workspace', label: 'AI Workspace', icon: Sparkles, feature: 'dashboard' },
-    ],
-  },
-  {
-    label: 'Grow your practice',
-    items: [
-      ...advancedItems,
-      { href: '/website-builder', label: 'My Website', icon: Globe, feature: 'website-builder', subItems: [{ href: '/practice-brand-kit', label: 'Brand Kit' }] },
-      { href: '/listings', label: 'Directory Listings', icon: ListChecks, feature: 'listings' },
-      { href: '/referrals', label: 'My Referral Network', icon: Users, feature: 'referrals', subItems: [{ href: '/referrals/discover', label: 'Discover' }, { href: '/referrals/pipeline', label: 'Pipeline' }, { href: '/referrals/outreach', label: 'Mail Outreach' }] },
+      { href: '/my-website', label: 'Website', icon: Globe, feature: 'website-builder', subItems: websiteSubItems },
+      { href: '/listings', label: 'Listings', icon: ListChecks, feature: 'listings' },
+      { href: '/referrals', label: 'Referrals', icon: Users, feature: 'referrals', subItems: [{ href: '/referrals/discover', label: 'Discover' }, { href: '/referrals/pipeline', label: 'Pipeline' }, { href: '/referrals/outreach', label: 'Mail Outreach' }] },
       { href: '/inbox', label: 'Inbox', icon: InboxIcon, feature: 'settings' },
+      ...advancedItems,
+      { href: '/settings', label: 'Settings', icon: Settings, feature: 'settings' },
     ],
   },
   // Reviews, Measure (Where Patients Come From, Market Intelligence) and Learn (Growth Academy)
   // moved to Admin Hub → Future roadmaps (Oct 2026). Routes are untouched.
-  {
-    label: 'Account',
-    items: [
-      { href: '/settings', label: 'Settings', icon: Settings, feature: 'settings' },
-    ],
-  },
 ];
 
-// Focused release: everything that is not one of the eight core links lives
+// Focused release: everything that is not one of the core links lives
 // behind a collapsed "More" expander (closed by default, remembered per browser).
 const focusedMore: NavItem[] = [
+  { href: '/workspace', label: 'AI Workspace', icon: Sparkles, feature: 'dashboard' },
   { href: '/guides', label: 'Guides', icon: MousePointerClick, feature: 'settings' },
   { href: '/release-notes', label: 'Release Notes', icon: FileText, feature: 'settings' },
 ];
@@ -179,15 +173,16 @@ const getNavForUser = (isAcademy: boolean, completedCount: number, unlockedFeatu
 // feature gate on the page; the inner shell and its children read it via context.
 // Focus mode: a page (e.g. the website builder's editor) can hide the app sidebar
 // and top header to become a full-page-width, distraction-free workspace.
-interface BuilderFocusValue { focus: boolean; setFocus: (v: boolean) => void; }
-const BuilderFocusContext = createContext<BuilderFocusValue>({ focus: false, setFocus: () => {} });
+// `bare`: the page brings its own header, with a button that opens the menu (np:open-menu).
+interface BuilderFocusValue { focus: boolean; setFocus: (v: boolean) => void; bare: boolean; setBare: (v: boolean) => void; }
+const BuilderFocusContext = createContext<BuilderFocusValue>({ focus: false, setFocus: () => {}, bare: false, setBare: () => {} });
 export function useBuilderFocus() { return useContext(BuilderFocusContext); }
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
-  const [focus, setFocus] = useState(false);
+  const [focus, setFocus] = useState(false), [bare, setBare] = useState(false);
   return (
     <HomeDataProvider>
-      <BuilderFocusContext.Provider value={{ focus, setFocus }}>
+      <BuilderFocusContext.Provider value={{ focus, setFocus, bare, setBare }}>
         <DashboardShellInner>{children}</DashboardShellInner>
         <DeferredBuildHelp />
       </BuilderFocusContext.Provider>
@@ -200,8 +195,16 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const isOnboarding = pathname?.startsWith('/onboarding') ?? false;
-  const { focus } = useBuilderFocus();
+  const { focus, bare } = useBuilderFocus();
+  // Fills the window, with the menu behind a button.
+  const agentsMode = modeFor(pathname) === 'agents' || bare;
+  useRememberedMode();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  useEffect(() => {
+    const open = () => setSidebarOpen(true);
+    window.addEventListener('np:open-menu', open);
+    return () => window.removeEventListener('np:open-menu', open);
+  }, []);
   const navScrollRef = useRef<HTMLDivElement>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   // Accordion state for parent nav items with sub-items: only one section open at
@@ -463,12 +466,13 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       </div>
       {/* Mobile overlay */}
       {sidebarOpen && !isOnboarding && (
-        <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={() => setSidebarOpen(false)} />
+        <div className={cn('fixed inset-0 z-40 bg-black/50', !agentsMode && 'lg:hidden')} onClick={() => setSidebarOpen(false)} />
       )}
 
       {/* Sidebar */}
       <ChatSidebar userId={session?.user?.id || ''} className={cn(
-        'fixed inset-y-0 left-0 z-50 w-64 glass-sidebar transform transition-transform lg:translate-x-0 flex flex-col',
+        'fixed inset-y-0 left-0 z-50 w-64 glass-sidebar transform transition-transform flex flex-col',
+        !agentsMode && 'lg:translate-x-0',
         sidebarOpen ? 'translate-x-0' : '-translate-x-full',
         (isOnboarding || focus) && 'hidden'
       )}>
@@ -476,7 +480,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           <Link href={isAcademyUser ? '/learning' : '/dashboard'} className="brand-hover flex min-h-[44px] items-center" aria-label="NP Sprout home">
             <BrandLogo animated className="h-7 w-auto" />
           </Link>
-          <Button variant="ghost" size="icon" className="lg:hidden h-11 w-11 flex-shrink-0" aria-label="Close navigation" onClick={() => setSidebarOpen(false)}>
+          <Button variant="ghost" size="icon" className={cn('h-11 w-11 flex-shrink-0', !agentsMode && 'lg:hidden')} aria-label="Close navigation" onClick={() => setSidebarOpen(false)}>
             <X className="w-4 h-4" />
           </Button>
         </div>
@@ -485,8 +489,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         <TooltipProvider delayDuration={100}>
         <div ref={navScrollRef} className="group/nav relative isolate flex-1 overflow-y-auto p-3 space-y-4">
           {groups.map((group) => (
-            <div key={group.label}>
-              <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-[0.18em] px-3 mb-1">{group.label}</p>
+            <div key={group.label || 'main'}>
+              {group.label && <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-[0.18em] px-3 mb-1">{group.label}</p>}
               <div className="space-y-0.5">
                 {group.items.map(renderItem)}
               </div>
@@ -623,14 +627,17 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       </ChatSidebar>
 
       {/* Main */}
-      <div className={cn('min-w-0 w-full overflow-x-hidden', !isOnboarding && !focus && 'lg:pl-64')}>
-        {!focus && <header data-member-header className="sticky top-0 z-30 h-14 glass-nav flex items-center px-4 gap-3">
+      <div className={cn('min-w-0 w-full overflow-x-hidden', !isOnboarding && !focus && !agentsMode && 'lg:pl-64', agentsMode && 'flex h-[100dvh] flex-col')}>
+        {!focus && !bare && <header data-member-header className="sticky top-0 z-30 flex-shrink-0 glass-nav">
+          <div className="relative flex h-14 items-center gap-3 px-4">
           {!isOnboarding && (
-            <Button variant="ghost" size="icon" className="lg:hidden h-11 w-11 flex-shrink-0 -ml-2" aria-label="Open navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}>
+            <Button variant="ghost" size="icon" className={cn('h-11 w-11 flex-shrink-0 -ml-2', !agentsMode && 'lg:hidden')} aria-label="Open navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}>
               <Menu className="w-5 h-5" />
             </Button>
           )}
-          {!isOnboarding && <BackButton forceHref={!!journey && journey.stage < JOURNEY_DONE_STAGE ? '/dashboard' : undefined} />}
+          {!isOnboarding && agentsMode && <Link href="/agents" className="flex min-h-[44px] flex-shrink-0 items-center" aria-label="NP Sprout"><BrandLogo className="h-7 w-auto" /></Link>}
+          {!isAcademyUser && !isOnboarding && <div className="hidden md:block"><ModeSwitch /></div>}
+          {!isOnboarding && !agentsMode && <BackButton className="shrink-0 max-sm:w-11 max-sm:justify-center max-sm:gap-0 max-sm:px-0 max-sm:[&>span]:sr-only" forceHref={!!journey && journey.stage < JOURNEY_DONE_STAGE ? '/dashboard' : undefined} />}
           {isOnboarding && (
             <Link
               href="/practice-info"
@@ -640,21 +647,25 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
               <ArrowRight className="w-3.5 h-3.5 text-muted-foreground" />
             </Link>
           )}
-          {!isAcademyUser && !isOnboarding && <div data-header-search><CommandSearch /></div>}
+          {!isAcademyUser && !isOnboarding && <div data-header-search className={cn(agentsMode && 'hidden')}><CommandSearch /></div>}
           <div className="flex-1" />
           <div className="flex items-center gap-2">
-            {!isAcademyUser && !isOnboarding && <InboxBell />}
+            {!isAcademyUser && !isOnboarding && <OkPill />}
+            {!isAcademyUser && !isOnboarding && <span className="shrink-0 [&>*]:shrink-0"><InboxBell /></span>}
             {userPlan === 'pro' && (
-              <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs font-medium">
+              <div className="hidden items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs font-medium sm:flex">
                 <Crown className="w-3 h-3" /> Pro
               </div>
             )}
           </div>
+          </div>
+          {!isAcademyUser && !isOnboarding && <div className="px-3 pb-2 md:hidden"><ModeSwitch wide /></div>}
         </header>}
-        <main className={cn('min-w-0 overflow-x-hidden', focus ? 'p-0' : 'p-3 sm:p-4 md:p-6 max-w-6xl mx-auto')}>
+        <main className={cn('min-w-0 overflow-x-hidden', agentsMode ? 'min-h-0 flex-1' : focus ? 'p-0' : 'p-3 sm:p-4 md:p-6 max-w-6xl mx-auto')}>
           {children}
         </main>
       </div>
+      {!isOnboarding && <FinishedNotice />}
       <GuideDrawer />
     </div>
   );

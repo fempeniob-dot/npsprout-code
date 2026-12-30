@@ -5,8 +5,11 @@ import { prisma } from '@/lib/db';
 import { BROWSER_EVENT_LABELS } from '@/lib/browser-vision/skill';
 import { browserAgentsFor } from '@/lib/copilot/agents';
 import { AI_AGENTS, getAiAgent, type AiAgent, type AiAgentStatus } from './agents';
+import { busyAgents } from './job-store';
 
 const TEAM_IDS = AI_AGENTS.map((a) => a.copilotAgentId);
+/** Teammates that can take work today. Questions saved by the others stay in their chat, but wait for nobody. */
+const ACTIVE_IDS = AI_AGENTS.filter((a) => a.available).map((a) => a.copilotAgentId);
 
 export function teamAgentFromCopilotId(copilotAgentId: string): AiAgent | null {
   return AI_AGENTS.find((a) => a.copilotAgentId === copilotAgentId) || null;
@@ -27,6 +30,11 @@ export type PlanItem = { id: string; title: string; done: boolean; category: str
 export type WeeklyPlan = { items: PlanItem[]; done: number; total: number };
 
 function agentForCategory(category: string | null): AiAgent['id'] {
+  const owner = categoryOwner(category);
+  return getAiAgent(owner).available ? owner : 'sage';
+}
+
+function categoryOwner(category: string | null): AiAgent['id'] {
   const c = (category || '').toLowerCase();
   if (/web|seo|site|google|content/.test(c)) return 'webster';
   if (/referr|outreach|email|mail/.test(c)) return 'maildred';
@@ -48,31 +56,48 @@ export async function weeklyPlan(userId: string): Promise<WeeklyPlan> {
   return { items, done: done.length, total: items.length };
 }
 
-export type Approval = { messageId: string; conversationId: string; agentId: AiAgent['id']; text: string; createdAt: string };
+export type Approval = {
+  messageId: string; conversationId: string; agentId: AiAgent['id']; text: string; createdAt: string;
+  /** Set when one tap carries something out (send, put live...). Without it, the agent asked a question. */
+  action?: { tool: string; title: string; summary: string; preview: Record<string, unknown> };
+};
 
-/** Unanswered "ask" turns from team agents (the member has not said Go ahead / Not now yet). */
+/** Everything only the member can settle: unanswered questions, and work that is ready but waits for one tap. */
 export async function pendingApprovals(userId: string): Promise<Approval[]> {
   const rows = await prisma.copilotMessage.findMany({
-    where: { role: 'assistant', conversation: { userId, agentId: { in: TEAM_IDS } }, meta: { path: ['kind'], equals: 'ask' } },
+    where: { role: 'assistant', conversation: { userId, agentId: { in: ACTIVE_IDS } }, OR: [{ meta: { path: ['kind'], equals: 'ask' } }, { meta: { path: ['pendingAction', 'status'], equals: 'pending' } }] },
     orderBy: { createdAt: 'desc' },
     take: 40,
     select: { id: true, content: true, createdAt: true, meta: true, conversation: { select: { id: true, agentId: true } } },
   });
   return rows
-    .filter((r) => !(r.meta as { resolved?: boolean } | null)?.resolved)
-    .map((r) => ({ messageId: r.id, conversationId: r.conversation.id, agentId: (teamAgentFromCopilotId(r.conversation.agentId) || AI_AGENTS[0]).id, text: r.content, createdAt: r.createdAt.toISOString() }));
+    .filter((r) => { const meta = r.meta as { resolved?: boolean; pendingAction?: { status?: string } } | null; return meta?.pendingAction?.status === 'pending' || !meta?.resolved; })
+    .map((r) => ({ ...waitingAction(r.meta), messageId: r.id, conversationId: r.conversation.id, agentId: (teamAgentFromCopilotId(r.conversation.agentId) || AI_AGENTS[0]).id, text: r.content, createdAt: r.createdAt.toISOString() }));
+}
+
+function waitingAction(meta: unknown): Pick<Approval, 'action'> {
+  const action = (meta as { pendingAction?: Record<string, unknown> } | null)?.pendingAction;
+  if (!action || action.status !== 'pending') return {};
+  return { action: { tool: String(action.tool), title: String(action.title || ''), summary: String(action.summary || ''), preview: (action.preview && typeof action.preview === 'object' ? action.preview : {}) as Record<string, unknown> } };
 }
 
 export async function agentStatuses(userId: string, approvals?: Approval[]): Promise<Record<AiAgent['id'], AiAgentStatus>> {
   const pending = approvals ?? (await pendingApprovals(userId));
-  const recent = await prisma.copilotConversation.findMany({ where: { userId, agentId: { in: TEAM_IDS }, updatedAt: { gte: new Date(Date.now() - 90_000) } }, select: { agentId: true } });
-  const working = new Set(recent.map((r) => r.agentId));
+  // Working means a job that still shows signs of life, or one on screen or in a browser that hasn't reported back.
+  const [working, recent] = await Promise.all([busyAgents(userId), prisma.copilotConversation.findMany({
+    where: { userId, agentId: { in: TEAM_IDS }, updatedAt: { gte: new Date(Date.now() - 5 * 60_000) } },
+    select: { agentId: true, messages: { orderBy: { createdAt: 'desc' }, take: 1, select: { meta: true } } },
+  })]);
+  for (const { agentId, messages: [last] } of recent) {
+    const meta = last?.meta as { kind?: string; status?: string } | null;
+    if (['page_task', 'browser'].includes(meta?.kind || '') && ['pending', 'running'].includes(meta?.status || '')) working.add(agentId);
+  }
   const out = {} as Record<AiAgent['id'], AiAgentStatus>;
   for (const a of AI_AGENTS) {
     if (a.standby) out[a.id] = 'standby';
     else if (!a.available) out[a.id] = 'unavailable';
-    else if (pending.some((p) => p.agentId === a.id)) out[a.id] = 'needs_approval';
     else if (working.has(a.copilotAgentId)) out[a.id] = 'working';
+    else if (pending.some((p) => p.agentId === a.id)) out[a.id] = 'needs_approval';
     else out[a.id] = 'ready';
   }
   return out;
@@ -103,9 +128,9 @@ export async function results(userId: string): Promise<ResultCard[]> {
   const liveListings = listings.filter((l) => /live|verified|claimed|complete/.test(l.status)).length;
   return [
     { agentId: 'sage', title: 'Actions done this week', value: String(tasksDone), note: tasksDone ? 'Completed from your plan' : 'Nothing checked off yet this week', href: '/dashboard#daily-moves', connected: true },
-    { agentId: 'webster', title: 'Website', value: website ? (website.published ? 'Live' : 'Draft') : '—', note: website ? `Last edited ${website.updatedAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}` : 'Not connected yet', href: '/website-builder', connected: !!website },
+    { agentId: 'webster', title: 'Website', value: website ? (website.published ? 'Live' : 'Draft') : '—', note: website ? `Last edited ${website.updatedAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}` : 'Not connected yet', href: '/my-website', connected: !!website },
     { agentId: 'webster', title: 'Directory listings', value: listings.length ? `${liveListings} of ${listings.length}` : '—', note: listings.length ? 'Listings live or verified' : 'Not connected yet', href: '/listings', connected: listings.length > 0 },
     { agentId: 'maildred', title: 'Referral contacts', value: referrals ? String(referrals) : '—', note: referrals ? `${dueFollowUps} follow-up${dueFollowUps === 1 ? '' : 's'} due this week` : 'Not connected yet', href: '/referrals', connected: referrals > 0 },
-    { agentId: 'revi', title: 'Reviews', value: reviews ? String(reviews) : '—', note: reviews || requests ? `${requests} request${requests === 1 ? '' : 's'} sent this week` : 'Not connected yet', href: '/reviews', connected: reviews > 0 || requests > 0 },
+    { agentId: getAiAgent('revi').available ? 'revi' : 'sage', title: 'Reviews', value: reviews ? String(reviews) : '—', note: reviews || requests ? `${requests} request${requests === 1 ? '' : 's'} sent this week` : 'Not connected yet', href: '/reviews', connected: reviews > 0 || requests > 0 },
   ];
 }

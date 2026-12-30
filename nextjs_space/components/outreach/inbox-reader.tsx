@@ -8,7 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import {
   ArrowLeft, Archive, ArchiveRestore, Ban, CalendarPlus, CheckCircle2, ChevronDown, ExternalLink, Flame, Link2, Loader2, MailOpen,
-  MoreHorizontal, OctagonX, Reply, ShieldAlert, StickyNote, UserRound, BellOff, Bell, FlaskConical, Bot, Eye, EyeOff, CornerDownRight,
+  MoreHorizontal, OctagonX, Reply, ShieldAlert, StickyNote, UserRound, BellOff, FlaskConical, Bot, Eye, EyeOff, CornerDownRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { ComposerContact } from './email-composer';
@@ -138,10 +138,7 @@ export function InboxReader({
   };
   const ignore = async () => { if (await act('ignore')) after('Moved out of your Inbox', { removed: true, undo: 'unarchive' }); };
   const unread = async () => { if (await act('mark_unread')) { onChanged(); onBack(); toast.success('Marked as unread'); } };
-  const toggleStop = async () => {
-    const r = await act(suppressed ? 'allow_emails' : 'stop_emails');
-    if (r) after(suppressed ? 'Emails to this address are allowed again' : 'Emails to this address are paused');
-  };
+  const stopEmails = async () => { if (await act('stop_emails')) after('Emails to this person are blocked'); };
 
   const menu = (
     <DropdownMenu>
@@ -156,7 +153,7 @@ export function InboxReader({
         {!contact && <DropdownMenuItem onClick={() => setDlg('link')}><Link2 className="w-4 h-4 mr-2" /> Link to contact</DropdownMenuItem>}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={unread}><MailOpen className="w-4 h-4 mr-2" /> Mark as unread</DropdownMenuItem>
-        <DropdownMenuItem onClick={toggleStop}>{suppressed ? <><Bell className="w-4 h-4 mr-2" /> Allow emails again</> : <><BellOff className="w-4 h-4 mr-2" /> Stop emailing this address</>}</DropdownMenuItem>
+        {!suppressed && <DropdownMenuItem onClick={stopEmails}><BellOff className="w-4 h-4 mr-2" /> Stop emailing this person</DropdownMenuItem>}
         {!reply.ignoredAt && <DropdownMenuItem onClick={ignore}><Ban className="w-4 h-4 mr-2" /> Not a reply / Spam</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -201,7 +198,7 @@ export function InboxReader({
           )}
           {reply.intent === 'opt_out' && (
             <Notice tone="rose" icon={<BellOff className="w-4 h-4" />}>
-              They asked not to be emailed again. {suppressed ? 'Follow-ups to this address are paused.' : 'You allowed emails to this address again.'}
+              They asked not to be emailed again.{suppressed ? ' No more emails will go to them from your account.' : ''}
             </Notice>
           )}
           {unknown && (
@@ -225,7 +222,7 @@ export function InboxReader({
           )}
           {suppressed && reply.intent !== 'opt_out' && (
             <Notice tone="slate" icon={<BellOff className="w-4 h-4" />}>
-              Emails to this address are paused. <button type="button" className="underline underline-offset-2 font-medium" onClick={toggleStop}>Allow emails again</button>
+              Emails to this person are blocked.
             </Notice>
           )}
 
@@ -337,7 +334,7 @@ export function InboxReader({
 
       {/* Action bar */}
       <div className={cn('border-t bg-background/95 backdrop-blur px-3 sm:px-6 py-3 flex items-center gap-2', variant === 'sheet' && 'pb-[max(0.75rem,env(safe-area-inset-bottom))]')}>
-        <Button onClick={startReply} disabled={!!busy || (suppressed && !!contact)} title={suppressed && contact ? 'Emails to this address are paused' : undefined} className={cn('gap-1.5', variant === 'sheet' && 'flex-1')}>
+        <Button onClick={startReply} disabled={!!busy || (suppressed && !!contact)} title={suppressed && contact ? 'Emails to this person are blocked' : undefined} className={cn('gap-1.5', variant === 'sheet' && 'flex-1')}>
           <Reply className="w-4 h-4" /> Reply
         </Button>
         {canWarm && (

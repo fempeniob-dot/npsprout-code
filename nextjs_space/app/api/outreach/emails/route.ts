@@ -47,6 +47,8 @@ export async function DELETE(req: NextRequest) {
   const row = await prisma.outreachEmail.findFirst({ where: { id, userId: user.id } });
   if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   if (row.status !== 'scheduled') return NextResponse.json({ error: 'Only scheduled emails can be cancelled.' }, { status: 409 });
-  await prisma.outreachEmail.update({ where: { id }, data: { status: 'cancelled', scheduledFor: null } });
+  // Only while it is still waiting: if the sending job took it a moment ago, say so instead of claiming it was cancelled.
+  const cancelled = await prisma.outreachEmail.updateMany({ where: { id, status: 'scheduled' }, data: { status: 'cancelled', scheduledFor: null } });
+  if (!cancelled.count) return NextResponse.json({ error: 'This email is already being sent.' }, { status: 409 });
   return NextResponse.json({ ok: true });
 }

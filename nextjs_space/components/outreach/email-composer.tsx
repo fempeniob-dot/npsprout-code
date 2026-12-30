@@ -683,7 +683,7 @@ export function EmailComposer({ open, onClose, contacts, initialContactIds, init
                     {preview.lint.errors.length === 0 && <p className="flex gap-1.5 text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-px" /> Compliance checks passed. Replies go to {preview.identity.replyTo}.</p>}
                   </div>
                 )}
-                <Button variant="outline" size="sm" className="w-full gap-1.5" onClick={sendTest} disabled={testing || !subject || !body}>
+                <Button variant="outline" size="sm" className="w-full gap-1.5" data-agent-send onClick={sendTest} disabled={testing || !subject || !body}>
                   {testing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FlaskConical className="w-3.5 h-3.5" />} Send a test to me
                 </Button>
               </div>
@@ -715,7 +715,7 @@ export function EmailComposer({ open, onClose, contacts, initialContactIds, init
                   { v: 'schedule', icon: CalendarClock, title: 'Schedule', desc: 'Pick a date and time.' },
                   { v: 'sequence', icon: ListOrdered, title: 'Start a sequence', desc: 'Intro plus gentle follow-ups; stops on reply.' },
                 ] as Array<{ v: Mode; icon: typeof Send; title: string; desc: string }>).map((o) => (
-                  <button key={o.v} type="button" onClick={() => setMode(o.v)} className={`text-left rounded-lg border p-3 transition-colors ${mode === o.v ? 'border-violet-500 bg-violet-50/60 dark:bg-violet-950/30' : 'hover:bg-muted/40'}`}>
+                  <button key={o.v} type="button" data-agent-send="choice-only" onClick={() => setMode(o.v)} className={`text-left rounded-lg border p-3 transition-colors ${mode === o.v ? 'border-violet-500 bg-violet-50/60 dark:bg-violet-950/30' : 'hover:bg-muted/40'}`}>
                     <span className="text-sm font-medium flex items-center gap-1.5"><o.icon className="w-4 h-4" /> {o.title}</span>
                     <span className="block text-xs text-muted-foreground mt-0.5">{o.desc}</span>
                   </button>
@@ -810,7 +810,7 @@ export function EmailComposer({ open, onClose, contacts, initialContactIds, init
                 {step < 4 ? (
                   <Button data-coach="ec-next" onClick={() => setStep((s) => flow[Math.min(flow.length - 1, flow.indexOf(s) + 1)])} disabled={!canNext} className="gap-1">Next <ChevronRight className="w-4 h-4" /></Button>
                 ) : (
-                  <Button data-coach="ec-send" onClick={doSend} disabled={!confirmed || sending} className="gap-1.5">
+                  <Button data-coach="ec-send" data-agent-send onClick={doSend} disabled={!confirmed || sending} className="gap-1.5">
                     {sending ? <><Loader2 className="w-4 h-4 animate-spin" /> Sending…</> : <><Send className="w-4 h-4" /> {replyContext ? 'Send reply' : mode === 'now' ? 'Send' : mode === 'schedule' ? 'Schedule' : 'Start sequence'}</>}
                   </Button>
                 )}

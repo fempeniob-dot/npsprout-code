@@ -1,0 +1,4 @@
+{
+  "error": "browserType.launch: Failed to launch chromium because executable doesn't exist at /usr/bin/google-chrome",
+  "results": []
+}

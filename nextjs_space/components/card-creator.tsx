@@ -733,6 +733,7 @@ export function CardCreator({ contacts, initialContactId, initialCardType, compa
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => { setStep(3); setDeliveryMethod(null); }}>Back</Button>
               <Button
+                data-agent-send
                 onClick={submitHandwrittenOrder}
                 disabled={isSubmitting || credits < 1}
                 className={`gap-2 flex-1 sm:flex-none ${

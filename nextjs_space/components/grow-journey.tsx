@@ -31,6 +31,8 @@ interface Pillar {
   state: 'mastered' | 'apply' | 'level_up' | 'start';
   cta: { label: string; href: string; kind: 'act' | 'learn' | 'done' };
   hint: string;
+  live: boolean;
+  task: { moveId: string | null; text: string; chat: boolean } | null;
   position: number;
   status: 'done' | 'current' | 'upcoming';
 }
@@ -325,7 +327,7 @@ export function GrowJourney() {
             <div className="absolute left-[19px] top-3 bottom-3 w-px bg-border" aria-hidden />
             <div className="space-y-2.5">
               {journey.map((p) => (
-                <JourneyStep key={p.id} pillar={p} />
+                <JourneyStep key={p.id} pillar={p} onDone={load} />
               ))}
             </div>
           </div>
@@ -335,13 +337,35 @@ export function GrowJourney() {
   );
 }
 
-function JourneyStep({ pillar }: { pillar: Pillar }) {
+/** Marks the task behind a step as done, with the same route as on Home, and says so only once it is read back. */
+function MarkDone({ moveId, onDone }: { moveId: string; onDone: () => Promise<void> }) {
+  const [saving, setSaving] = useState(false);
+  const mark = async () => {
+    setSaving(true);
+    try {
+      const res = await fetch('/api/daily-moves/complete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ moveId }) });
+      if (!res.ok || !(await res.json()).success) throw new Error('not saved');
+      await onDone();
+    } catch {
+      toast.error('This was not saved. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Button size="sm" variant="outline" disabled={saving} onClick={mark} className="gap-1.5 h-10 mt-3 w-full sm:w-auto sm:ml-2 px-5">
+      {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Mark as done
+    </Button>
+  );
+}
+
+function JourneyStep({ pillar, onDone }: { pillar: Pillar; onDone: () => Promise<void> }) {
   if (pillar.status === 'current') {
     const secondary =
       pillar.cta.kind === 'act'
         ? { label: `Or learn it first: ${pillar.courseTitle}`, href: pillar.courseHref, icon: 'learn' as const }
         : pillar.cta.kind === 'learn'
-          ? { label: `Skip ahead to the ${pillar.toolLabel}`, href: pillar.toolHref, icon: 'act' as const }
+          ? pillar.task && !pillar.task.chat ? null : { label: pillar.task ? `Open ${pillar.toolLabel}` : `Skip ahead to the ${pillar.toolLabel}`, href: pillar.toolHref, icon: 'act' as const }
           : null;
     return (
       <div className="relative pl-11">
@@ -367,13 +391,13 @@ function JourneyStep({ pillar }: { pillar: Pillar }) {
               <span className="text-muted-foreground/30">•</span>
               <div className="flex items-center gap-1.5 text-xs">
                 {pillar.acted ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <Circle className="w-4 h-4 text-muted-foreground/40" />}
-                <span className={pillar.acted ? 'font-medium' : 'text-muted-foreground'}>{pillar.acted ? 'Live' : 'Act'}</span>
+                <span className={pillar.acted ? 'font-medium' : 'text-muted-foreground'}>{!pillar.acted ? 'Act' : pillar.task ? 'Done' : pillar.live ? 'Live' : 'Not live'}</span>
               </div>
             </div>
 
             <p className="mt-2 text-sm text-muted-foreground leading-snug">{pillar.hint}</p>
 
-            <Link href={pillar.cta.href} className="inline-block mt-3 w-full sm:w-auto">
+            {(!pillar.task || pillar.task.chat || pillar.cta.kind === 'learn') && <Link href={pillar.cta.href} className="inline-block mt-3 w-full sm:w-auto">
               <Button size="sm" className="gap-1.5 h-10 w-full sm:w-auto px-5">
                 {pillar.cta.kind === 'learn' && <GraduationCap className="w-4 h-4" />}
                 {pillar.cta.kind === 'act' && <Rocket className="w-4 h-4" />}
@@ -381,7 +405,8 @@ function JourneyStep({ pillar }: { pillar: Pillar }) {
                 {pillar.cta.label}
                 <ArrowRight className="w-4 h-4" />
               </Button>
-            </Link>
+            </Link>}
+            {pillar.task?.moveId && <MarkDone moveId={pillar.task.moveId} onDone={onDone} />}
             {secondary && (
               <Link href={secondary.href} className="block mt-2">
                 <span className="text-xs font-medium text-primary hover:underline inline-flex items-center gap-1">

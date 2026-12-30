@@ -4558,16 +4558,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/backbone@npm:1.4.15":
-  version: 1.4.15
-  resolution: "@types/backbone@npm:1.4.15"
-  dependencies:
-    "@types/jquery": "npm:*"
-    "@types/underscore": "npm:*"
-  checksum: 10c0/46449a28e50e37e8fd425166289010c73c9436fb2cc77d11e0e71b521da604ea6a686d535bb55d747552bdbc40fb47ddd5ceb8408f27e148849751c51f9a2e98
-  languageName: node
-  linkType: hard
-
 "@types/bcryptjs@npm:2.4.6":
   version: 2.4.6
   resolution: "@types/bcryptjs@npm:2.4.6"
@@ -4709,13 +4699,6 @@ __metadata:
   peerDependencies:
     "@types/react": "*"
   checksum: 10c0/ed8f4e88338f7d021d0f956adf6089d2a12b2e254a03c05292324f2e986d2376eb9efdb8a4f04596823e8fca88c9d06361d20dab4a2a00dc935fb36ac911de55
-  languageName: node
-  linkType: hard
-
-"@types/jquery@npm:*":
-  version: 4.0.1
-  resolution: "@types/jquery@npm:4.0.1"
-  checksum: 10c0/8cacbee3ec548cca54079212ef0722882df53fa5e47ee7b082ed541d288487fd830faf6fb535b996d4c3e9b99e7ffa6bbc463da1b7f9e22a9b95005c55aba862
   languageName: node
   linkType: hard
 
@@ -4945,13 +4928,6 @@ __metadata:
     fflate: "npm:~0.8.2"
     meshoptimizer: "npm:~0.22.0"
   checksum: 10c0/3578a4c847a750922545410ae54b0a785a0695da28916a0009e659d1f79b5351a3b74b1665ae538ebba812add8d758c745148a131079fd10d770b487242da857
-  languageName: node
-  linkType: hard
-
-"@types/underscore@npm:*":
-  version: 1.13.0
-  resolution: "@types/underscore@npm:1.13.0"
-  checksum: 10c0/240d3f36f694e177b1896c464b1254249e64b51a2afc703a1dda61f0c544d6e3b081ac4d955fb057e873982a62a7ba78e3a0aaa252c9d766f6cbe5e85283bc04
   languageName: node
   linkType: hard
 
@@ -5861,7 +5837,6 @@ __metadata:
     eslint-plugin-react-hooks: "npm:4.6.0"
     formik: "npm:2.4.5"
     framer-motion: "npm:10.18.0"
-    grapesjs: "npm:0.23.9"
     gray-matter: "npm:4.0.3"
     input-otp: "npm:1.2.4"
     ipaddr.js: "npm:2.2.0"
@@ -6195,15 +6170,6 @@ __metadata:
     cosmiconfig: "npm:^7.0.0"
     resolve: "npm:^1.19.0"
   checksum: 10c0/c6dfb15de96f67871d95bd2e8c58b0c81edc08b9b087dc16755e7157f357dc1090a8dc60ebab955e92587a9101f02eba07e730adc253a1e4cf593ca3ebd3839c
-  languageName: node
-  linkType: hard
-
-"backbone@npm:1.4.1":
-  version: 1.4.1
-  resolution: "backbone@npm:1.4.1"
-  dependencies:
-    underscore: "npm:>=1.8.3"
-  checksum: 10c0/a31f35b1c7716678f4d4028397a8516374950b7d350c5ee16f1d04b6062d500dc9def4a37b942c667a3f588faa39a084b6fd10949536dc696f4d4703364de813
   languageName: node
   linkType: hard
 
@@ -6657,20 +6623,6 @@ __metadata:
     react: ^18.0.0
     react-dom: ^18.0.0
   checksum: 10c0/bf1c9cfce46f2f507ab95735fa08c9aa27e76ecdff87720cc51ae89dbf4814b7559668458f66ff4c3932a88a6b9d8817be05c3cc4ff98bc40c3645acf4a97376
-  languageName: node
-  linkType: hard
-
-"codemirror-formatting@npm:1.0.0":
-  version: 1.0.0
-  resolution: "codemirror-formatting@npm:1.0.0"
-  checksum: 10c0/c390c960d736f8d647776b999e51a5b51c6f2958da9e893f079d0a35ef1e82ad50de27b614ab071765bec5fbc0496477b19e5e6b5e66659da09cf090820c6350
-  languageName: node
-  linkType: hard
-
-"codemirror@npm:5.63.0":
-  version: 5.63.0
-  resolution: "codemirror@npm:5.63.0"
-  checksum: 10c0/bb7d1bbd776386843f452561c0996c53e268e481639de46807134da9f576147aea0dad417e450b126e19cac6d4442e14f492411bfe3c046eb5d64342d9cc4a6f
   languageName: node
   linkType: hard
 
@@ -9437,19 +9389,6 @@ __metadata:
   version: 4.2.11
   resolution: "graceful-fs@npm:4.2.11"
   checksum: 10c0/386d011a553e02bc594ac2ca0bd6d9e4c22d7fa8cfbfc448a6d148c59ea881b092db9dbe3547ae4b88e55f1b01f7c4a2ecc53b310c042793e63aa44cf6c257f2
-  languageName: node
-  linkType: hard
-
-"grapesjs@npm:0.23.9":
-  version: 0.23.9
-  resolution: "grapesjs@npm:0.23.9"
-  dependencies:
-    "@types/backbone": "npm:1.4.15"
-    backbone: "npm:1.4.1"
-    codemirror: "npm:5.63.0"
-    codemirror-formatting: "npm:1.0.0"
-    underscore: "npm:1.13.8"
-  checksum: 10c0/a9d551ce1e959f246508946803a8786ac7251320a8b90738909562b586a7d98a8cde522055de5286f46669f7fa89519c6d73ab5e80fc7ef8e9f7a6cbb7c93a38
   languageName: node
   linkType: hard
 
@@ -14302,14 +14241,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"underscore@npm:1.13.8":
-  version: 1.13.8
-  resolution: "underscore@npm:1.13.8"
-  checksum: 10c0/6677688daeda30484823e77c0b89ce4dcf29964a77d5a06f37299c007ab4bb1c66a0ff75e0d274620b62a1fe2a6ba29879f8214533ca611d71a1ae504f2bfc9b
-  languageName: node
-  linkType: hard
-
-"underscore@npm:>=1.8.3, underscore@npm:^1.13.1":
+"underscore@npm:^1.13.1":
   version: 1.13.9
   resolution: "underscore@npm:1.13.9"
   checksum: 10c0/269e6cd7351e1cdb679d9888cd042cc0b4e8777b02c18e0d614fdab1703a79e499eed705faf64e2aeed65f3225735dfb4a7bb4ec453c36cb7e990ce073d29678

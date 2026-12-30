@@ -20,10 +20,12 @@ import {
   type EmailLayout,
 } from '@/lib/outreach/rules';
 import { renderOutreachEmail, lintEmail, type RenderedEmail } from '@/lib/outreach/render';
-import { replyToFor, taggedAddress } from '@/lib/outreach/reply-address';
+import { inboundMailLive, replyToFor, taggedAddress } from '@/lib/outreach/reply-address';
+import { getNpMailbox } from '@/lib/np-inbox/mailbox';
 import { resolveSendingDomainForUser } from '@/lib/outreach-mailbox/provision';
 import { sendMailgunMessage, formatFrom } from '@/lib/outreach-mailbox/send-mailgun';
 import { verifyEmailForSend } from '@/lib/coref/verify';
+import { isAllowedAgain } from '@/lib/outreach/allow-again';
 
 export const SANDBOX_KEY = 'email_outreach_sandbox';
 
@@ -108,8 +110,36 @@ export async function sentTodayCount(userId: string): Promise<number> {
 
 export async function isSuppressed(userId: string, email: string): Promise<boolean> {
   const hash = emailHash(email);
-  const row = await prisma.emailSuppression.findFirst({ where: { emailHash: hash, OR: [{ userId }, { userId: null }] }, select: { id: true } });
-  return Boolean(row);
+  // Blocked for every member: a partner's request to one member does not lift it.
+  if (await prisma.emailSuppression.findFirst({ where: { emailHash: hash, userId: null }, select: { id: true } })) return true;
+  const own = await prisma.emailSuppression.findFirst({ where: { emailHash: hash, userId }, select: { id: true } });
+  return Boolean(own) && !(await isAllowedAgain({ userId, email }));
+}
+
+/**
+ * True once any of these partners opted out, by link or by reply. The opt-out belongs to the person, so it
+ * holds when their saved address changes later or when they wrote from another one. A saved written request lifts it.
+ */
+export async function contactsOptedOut(contactIds: string[]): Promise<boolean> {
+  if (!contactIds.length) return false;
+  const byLink = await prisma.outreachEmail.findFirst({ where: { contactId: { in: contactIds }, unsubscribedAt: { not: null }, isTest: false }, select: { id: true } });
+  if (byLink) return !(await isAllowedAgain({ contactIds }));
+  const byReply = await prisma.outreachReply.findMany({
+    where: { contactId: { in: contactIds }, intent: 'opt_out', source: { not: 'demo' } },
+    select: { outreachEmail: { select: { isTest: true } } },
+  });
+  return byReply.some((r) => !r.outreachEmail?.isTest) && !(await isAllowedAgain({ contactIds }));
+}
+
+/** For mail written by hand: true when this address, or the partner it belongs to, opted out of this member's email. */
+export async function addressOptedOut(userId: string, email: string): Promise<boolean> {
+  // A past bounce is not an opt-out: answering someone who just wrote stays possible.
+  const hash = emailHash(email);
+  if (await prisma.emailSuppression.findFirst({ where: { emailHash: hash, userId: null, reason: { not: 'bounce' } }, select: { id: true } })) return true;
+  const own = await prisma.emailSuppression.findFirst({ where: { emailHash: hash, userId, reason: { not: 'bounce' } }, select: { id: true } });
+  if (own && !(await isAllowedAgain({ userId, email }))) return true;
+  const contacts = await prisma.referralContact.findMany({ where: { userId, email: { equals: normalizeEmail(email), mode: 'insensitive' } }, select: { id: true } });
+  return contactsOptedOut(contacts.map((c) => c.id));
 }
 
 export async function contactEmailState(contactId: string, email: string): Promise<{ hardBounced: boolean; lastEmailedAt: Date | null }> {
@@ -226,6 +256,14 @@ export interface DeliverArgs {
   reuseEmailId?: string | null;
   /** Inbox: this email answers a stored doctor reply. */
   inReplyToReplyId?: string | null;
+  /** Approved follow-ups: send only when a reply comes back to the app, because a reply must stop the rest. */
+  requireAppReply?: boolean;
+}
+
+/** True when a reply to this member's outreach email arrives in the app, not only in the member's own mail. */
+export async function appReplyReady(userId: string): Promise<boolean> {
+  if ((await resolveSendingDomainForUser(userId)).ok) return Boolean((await getNpMailbox(userId))?.live);
+  return inboundMailLive();
 }
 
 export type DeliverOutcome =
@@ -254,7 +292,7 @@ export async function deliverToContact(a: DeliverArgs): Promise<DeliverOutcome> 
   if (contact.isSample) return { kind: 'skipped', reason: 'invalid_email', detail: 'Sample contacts cannot be emailed.' };
 
   // Eligibility (§7.2)
-  const suppressed = email ? await isSuppressed(user.id, email) : false;
+  const suppressed = email ? (await isSuppressed(user.id, email)) || (await contactsOptedOut([contact.id])) : false;
   const state = email ? await contactEmailState(contact.id, email) : { hardBounced: false, lastEmailedAt: null };
   const skip = checkEligibility({
     email,
@@ -265,6 +303,8 @@ export async function deliverToContact(a: DeliverArgs): Promise<DeliverOutcome> 
     overrideRecent: a.overrideRecent,
   });
   if (skip) return { kind: 'skipped', reason: skip };
+  if (!a.identity.postalAddress) return { kind: 'skipped', reason: 'no_address' };
+  if (a.requireAppReply && !(await appReplyReady(user.id))) return { kind: 'skipped', reason: 'no_reply_address' };
   if (await emailDomainCannotReceive(contact.id, email)) {
     return { kind: 'skipped', reason: 'invalid_email', detail: 'This email’s domain cannot receive mail. Check the address and try again.' };
   }
@@ -336,12 +376,28 @@ export async function deliverToContact(a: DeliverArgs): Promise<DeliverOutcome> 
       const duplicate = await tx.outreachEmail.findFirst({ where: { userId: user.id, requestId: a.requestId, contactId: contact.id, status: { notIn: ['failed', 'skipped'] }, ...(a.reuseEmailId ? { id: { not: a.reuseEmailId } } : {}) } });
       if (duplicate) return 'duplicate' as const;
     }
-    return a.reuseEmailId
-      ? tx.outreachEmail.update({ where: { id: a.reuseEmailId }, data: { ...recordData, createdAt: new Date() } })
-      : tx.outreachEmail.create({ data: recordData });
+    // Last look before the email leaves: the checks above can take seconds, and the member may have pressed
+    // Stop, Pause or Cancel meanwhile.
+    if (a.sequenceRunId) {
+      const run = await tx.followUpSequenceRun.findUnique({ where: { id: a.sequenceRunId }, select: { status: true } });
+      if (run?.status !== 'active') return 'stopped' as const;
+    }
+    if (a.reuseEmailId) {
+      const claimed = await tx.outreachEmail.updateMany({ where: { id: a.reuseEmailId, status: 'scheduled' }, data: { ...recordData, createdAt: new Date() } });
+      return claimed.count ? { id: a.reuseEmailId } : ('stopped' as const);
+    }
+    return tx.outreachEmail.create({ data: recordData });
   });
+  if (record === 'stopped') return { kind: 'skipped', reason: 'stopped' };
   if (record === 'duplicate') return { kind: 'skipped', reason: 'duplicate' };
   if (!record) return { kind: 'skipped', reason: 'monthly_cap', detail: 'Your branded email credits reset next month. Choose plain email or upgrade to Pro.' };
+
+  const viaPlatform = async (): Promise<{ ok: boolean; error?: string; disabled?: boolean }> => {
+    const own = user.outreachPreference?.replyToEmail || user.email;
+    const replyTo = await replyToFor(user.id, record.id, own);
+    if (a.requireAppReply && replyTo === own) return { ok: false, error: 'No reply address in the app.' };
+    return sendViaPlatform({ to, subject: rendered.subject, html: rendered.html, replyTo, alias: a.identity.senderName, baseUrl: a.baseUrl });
+  };
 
   // Prefer the member's OWN provisioned Mailgun mailbox when active: the email
   // is sent FROM their real address and Reply-To is tagged with this email's id
@@ -375,24 +431,10 @@ export async function deliverToContact(a: DeliverArgs): Promise<DeliverOutcome> 
       // Mailgun send failed — fall back to the platform transport so the message
       // still goes out (reply routing then uses the legacy reply address).
       console.error('[outreach] mailgun send failed, falling back to platform', mgRes.error);
-      result = await sendViaPlatform({
-        to,
-        subject: rendered.subject,
-        html: rendered.html,
-        replyTo: await replyToFor(user.id, record.id, user.outreachPreference?.replyToEmail || user.email),
-        alias: a.identity.senderName,
-        baseUrl: a.baseUrl,
-      });
+      result = await viaPlatform();
     }
   } else {
-    result = await sendViaPlatform({
-      to,
-      subject: rendered.subject,
-      html: rendered.html,
-      replyTo: await replyToFor(user.id, record.id, user.outreachPreference?.replyToEmail || user.email),
-      alias: a.identity.senderName,
-      baseUrl: a.baseUrl,
-    });
+    result = await viaPlatform();
   }
 
   if (!result.ok) {

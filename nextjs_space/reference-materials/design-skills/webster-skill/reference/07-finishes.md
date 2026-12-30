@@ -1,7 +1,7 @@
 # 7. Finishes and design trends
 Use for: clean, minimal, minimalist, minimalistic, frosted, glass, glassmorphism, neumorphism, clay, claymorphism, brutalism, flat, material, bento, trend, trends.
 
-The finish is how cards and buttons feel. One per website. Tool: set_style_direction, finish.
+The finish is how cards and buttons feel. One per website. Tool: set_look, radius for the corners, and set_code for a card of its own.
 
 - minimal: clean. White space, thin lines, one color. Private pay, calm brands.
 - flat: solid colors, no shadows. Clear and fast. Works everywhere.

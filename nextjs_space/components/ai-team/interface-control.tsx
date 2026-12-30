@@ -120,6 +120,14 @@ export function InterfaceControlProvider({
   const runtimes = useRef(new Map<string, Runtime>());
   const [child, setChild] = useState(false);
   const [jobs, setJobs] = useState<Job[]>([]);
+  // Work on the member's own screen ends with the page. Everything else goes on without it and needs no warning.
+  const onScreen = jobs.some((job) => job.running);
+  useEffect(() => {
+    if (!onScreen) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [onScreen]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [expanded, setExpanded] = useState(false);
   const [dockOpen, setDockOpen] = useState(false);

@@ -82,7 +82,7 @@ export async function computeActivation(userId: string, opts?: { empty?: boolean
       label: 'Generate your practice website',
       detail: 'A first draft takes about a minute. You can polish it any time.',
       done: Boolean(website),
-      href: '/website-builder',
+      href: '/my-website',
       cta: 'Build my website',
     },
     {

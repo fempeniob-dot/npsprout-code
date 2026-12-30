@@ -3,8 +3,8 @@ import { automaticTeamExecution, canAutoStartTask } from '../lib/ai-team/executi
 import { getAgent } from '../lib/copilot/agents';
 import { routineNavigation, routineTarget, type RoutineTarget } from '../lib/browser-vision/routine-browsing';
 import { needsApproval } from '../lib/browser-vision/remote-browser';
-for (const id of ['team-sage','team-webster','team-maildred','team-revi']) {
-  const a=getAgent(id,'user',false); assert(automaticTeamExecution(id)); assert(a.tools.includes('page_task')); assert(!a.approvalTools.includes('page_task')); assert(a.instructions.includes('Start in-app navigation')); assert(!a.instructions.includes('Use it ONLY after'));
+for (const id of ['team-sage','team-webster','team-maildred']) {
+  const a=getAgent(id,'user',false); assert(automaticTeamExecution(id)); assert(a.tools.includes('page_task')); assert(!a.approvalTools.includes('page_task')); assert(a.instructions.includes('A REQUEST IS THE APPROVAL')); assert(!a.instructions.includes('Use it ONLY after'));
 }
 assert(!automaticTeamExecution('team-desi')); assert(!automaticTeamExecution('general'));
 const task={kind:'page_task',taskStatus:'pending',autoRun:true,autoRunUntil:200};

@@ -6,7 +6,7 @@ import { GatedPage } from '@/components/gated-page';
 import { CoachTour } from '@/components/coach-tour';
 import { HomeGuideRow } from '@/components/home-guide-row';
 import { PractitionerLeaderboard } from '@/components/practitioner-leaderboard';
-import HomeTeamCard from '@/components/ai-team/home-team-card';
+import StandardHome from '@/components/ai-team/standard-home';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,8 +14,8 @@ export default function DashboardPage() {
   return (
     <GatedPage feature="dashboard">
       <div className="space-y-6">
+        <StandardHome />
         <HomeGuideRow />
-        <HomeTeamCard />
         <PracticePulseHero />
         <div id="brand-kit" className="scroll-mt-24">
           <PracticeAssetsHub />

@@ -5,16 +5,25 @@ import SkillCards from './skill-cards';
 import { appendSuggestion } from '@/lib/ai-team/skill-suggestions';
 import { appendSharedDraft, type SharedDraft } from '@/lib/ai-team/shared-draft';
 import StandbyCard from './standby-card';
+import { ChangeCard, OneTapCard, PILL_QUIET, WorkingCard } from './change-card';
+import { settleAction, teamChanged } from './team-api';
+import { refreshJobs, useJobs, useWatching } from './use-jobs';
+import { CutOffCard, WaitingCard } from './waiting-card';
+import { BUILDER, JOBS, PHOTO } from '@/lib/ai-team/builder-words';
+import type { JobState } from '@/lib/ai-team/jobs';
+import type { Focus } from '@/lib/visual-builder/focus';
+import type { PublicChange } from '@/lib/ai-team/direct-changes';
+import type { StepEvent } from '@/lib/ai-team/live-steps';
 
 // Every team message stays in the tool-capable conversation engine, including
 // questions and short follow-ups. Product support is a separate explicit surface.
 // Never route approvals to a stateless help answerer based on keyword matching.
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ArrowRight, Check, ExternalLink, FileText, Globe, Headset, Loader2, Monitor,
-  MousePointerClick, Pause, Play, Plus, RotateCcw, Send, ShieldAlert,
-  Square, ThumbsDown, ThumbsUp, Upload, X,
+  MousePointerClick, Pause, PenLine, Play, Plus, RotateCcw, Send, ShieldAlert,
+  Square, ThumbsDown, ThumbsUp, Upload, X, Image as ImageIcon,
 } from 'lucide-react';
 import {
   canAutoStartTask,
@@ -22,11 +31,11 @@ import {
   writeApprovalMode,
   type ApprovalMode,
 } from '@/lib/ai-team/execution-policy';
-import { readApiResponse } from '@/lib/api-response';
+import { AnsweredError, readApiResponse } from '@/lib/api-response';
 import { markChatBusy } from '@/lib/ai-team/chat-presence';
 import { AttachmentCard, ChatAttachmentPanel, uploadChatFiles, type AttachmentPanel } from './chat-attachments';
 import type { ChatFileView } from '@/lib/ai-team/file-types';
-import { AI_AGENTS, type AiAgent } from '@/lib/ai-team/agents';
+import { AI_AGENTS, getAiAgent, type AiAgent } from '@/lib/ai-team/agents';
 import { type PageTaskHandle } from '@/lib/ai-team/page-agent-client';
 import type { ActionApprovalDecision, ActionApprovalRequest } from '@/lib/browser-vision/runtime';
 import { useAgentJobs, useInterfaceControl } from './interface-control';
@@ -58,6 +67,8 @@ export type ChatMsg = {
   autoRunUntil?: number;
   activity?: string[];
   messageId?: string;
+  /** On the member's own message: how far that request got. */
+  jobState?: JobState;
   turnId?: string;
   link?: { path: string; label: string } | null;
   offerHuman?: boolean;
@@ -67,6 +78,10 @@ export type ChatMsg = {
   tools?: string[];
   attachments?: ChatFileView[];
   toolResults?: TeamToolResult[];
+  /** What the agent already did in this turn, each with its own Undo. */
+  changes?: PublicChange[];
+  /** Ready answers to a question Webster asked. */
+  answers?: string[];
   pendingAction?: {
     id: string;
     tool: string;
@@ -75,6 +90,8 @@ export type ChatMsg = {
     summary: string;
     preview: Record<string, unknown>;
     status: 'pending' | 'executing' | 'executed' | 'cancelled' | 'failed';
+    /** Follow-up emails that were started: where their progress is read. */
+    runId?: string;
   };
   at: string;
 };
@@ -159,6 +176,27 @@ export function handleChatKeyDown(event: KeyboardEvent<HTMLTextAreaElement>, sen
   if (!event.repeat) send();
 }
 
+/** What the website builder adds to the conversation. Every agent gets its plain box; the rest is only for Webster. */
+export type BuilderChat = {
+  greeting?: string | null;
+  /** Fill the box. Nothing is sent by pressing one. */
+  starters?: readonly string[];
+  placeholder?: string;
+  disabled?: boolean;
+  /** Phone: the website takes the screen, so only the box stays, with an answer above it when there is one. */
+  barOnly?: boolean;
+  /** The one answer to show above the box. */
+  replyId?: string;
+  focus?: Pick<Focus, 'websiteId' | 'ref' | 'revision'>;
+  circle?: { on: boolean; disabled: boolean; press: () => void };
+  /** Phone: "Add photo" beside the box. */
+  photo?: { disabled: boolean; press: () => void };
+  command?: { id: number; type: 'focus' | 'words' | 'taken'; text?: string } | null;
+  /** Already shown beside the preview, so not a second time here. */
+  shownChangeId?: string; hideWorking?: boolean; hideCutOff?: boolean;
+  onSent?: () => void;
+};
+
 interface Props {
   userId: string;
   firstName: string;
@@ -175,6 +213,9 @@ interface Props {
   visible?: boolean;
   showLiveFeed?: boolean;
   controlsOnly?: boolean;
+  /** The Agents panel: just the conversation, the work and one box. No tool names, modes or browser bar. */
+  simple?: boolean;
+  builder?: BuilderChat;
 }
 
 export default function AgentChat(props: Props) {
@@ -198,6 +239,8 @@ function ActiveAgentChat({
   visible = true,
   showLiveFeed = true,
   controlsOnly = false,
+  simple = false,
+  builder,
 }: Props) {
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -210,9 +253,25 @@ function ActiveAgentChat({
   const [dropActive, setDropActive] = useState(false);
   const dragDepth = useRef(0);
   const [busy, setBusy] = useState<null | 'thinking' | 'reading' | 'acting'>(null);
-  const [sending, setSending] = useState(false);
-  const sendingRef = useRef(false);
-  const isChatBusy = busy !== null || sending;
+  // Webster can be given the next request while he works, so this counts instead of being on or off.
+  const [sendingCount, setSendingCount] = useState(0);
+  const sending = sendingCount > 0;
+  const sendingRef = useRef(0);
+  const countSending = (by: 1 | -1) => { sendingRef.current += by; setSendingCount(sendingRef.current); };
+  const linesUp = agent.id === 'webster';
+  const [steps, setSteps] = useState<string[]>([]);
+  const [worker, setWorker] = useState<AiAgent['id'] | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const [canceled, setCanceled] = useState(false);
+  const teamJobs = useJobs();
+  const mine = teamJobs.filter((job) => job.agentId === agent.id);
+  const running = mine.find((job) => job.state === 'running');
+  const waiting = mine.filter((job) => job.state === 'waiting');
+  const jobsKey = mine.map((job) => `${job.id}:${job.state}`).join();
+  useWatching(agent.id, visible && !builder?.barOnly);
+  useEffect(() => { setStopping(false); }, [running?.id]);
+  const isChatBusy = busy !== null || sending || !!running;
+  const cantSend = !linesUp && (sending || !!running);
   useEffect(() => {
     if (isChatBusy) return markChatBusy(userId, agent.id);
   }, [isChatBusy, userId, agent.id]);
@@ -253,6 +312,7 @@ function ActiveAgentChat({
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const loadedFor = useRef<string | null>(null);
+  const reload = useRef<() => Promise<ChatMsg[] | null>>(async () => null);
 
   useEffect(() => {
     setServerLoaded(false);
@@ -268,21 +328,25 @@ function ActiveAgentChat({
     setLiveExecution(local.messages.find((m) => m.kind === 'browser' && m.taskStatus === 'running' && m.executionId)?.executionId ?? null);
     loadedFor.current = agent.id;
     let cancelled = false;
-    const loadConversation = () =>
+    const loadConversation = (): Promise<ChatMsg[] | null> =>
       fetch(`/api/ai-team/conversation?agent=${agent.id}`, { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
-          if (cancelled || !d) return;
+          if (cancelled || !d) return null;
           setServerLoaded(true);
           setConversationId(d.conversationId ?? null);
-          if (Array.isArray(d.messages) && d.messages.length) {
+          if (!Array.isArray(d.messages)) return null;
+          if (d.messages.length) {
             const loaded: ChatMsg[] = d.messages.map((m: any) => ({
               attachments: m.attachments,
               toolResults: m.toolResults,
               pendingAction: m.pendingAction,
+              changes: m.changes,
+              answers: m.answers,
               research: m.research,
               id: m.id,
               messageId: m.id,
+              jobState: m.jobState,
               role: m.role,
               content: m.content,
               kind: m.kind,
@@ -299,9 +363,12 @@ function ActiveAgentChat({
             setMessages(loaded);
             const live = loaded.find((m) => m.kind === 'browser' && m.taskStatus === 'running' && m.executionId);
             if (live?.executionId) setLiveExecution(live.executionId);
+            return loaded;
           }
+          return [];
         })
-        .catch((e) => console.error('[ai-team/conversation]', e));
+        .catch((e) => { console.error('[ai-team/conversation]', e); return null; });
+    reload.current = loadConversation;
     void loadConversation();
     const refreshed = (event: Event) => {
       if ((event as CustomEvent).detail?.agentId === agent.id) void loadConversation();
@@ -316,6 +383,22 @@ function ActiveAgentChat({
   useEffect(() => {
     if (loadedFor.current === agent.id) writeLocal(userId, agent.id, { messages, conversationId });
   }, [userId, agent.id, messages, conversationId]);
+
+  // A request started, ended or was taken back, maybe while this page was closed or by another screen.
+  const readFor = useRef('');
+  useEffect(() => {
+    if (sending || busy || runRef.current || readFor.current === jobsKey) return;
+    readFor.current = jobsKey;
+    void reload.current();
+  }, [jobsKey, sending, busy]);
+
+  const command = builder?.command;
+  useEffect(() => {
+    if (!command) return;
+    if (command.type === 'words') setInput((value) => value.trim() ? value : command.text || '');
+    else if (command.type === 'taken') setInput((value) => (value === command.text ? '' : value));
+    else inputRef.current?.focus();
+  }, [command?.id]);
 
   useEffect(() => {
     if (draft) {
@@ -334,15 +417,31 @@ function ActiveAgentChat({
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [messages, busy, pendingApproval]);
+  }, [messages, busy, sending, steps, pendingApproval, jobsKey, running?.steps.length]);
 
   const push = useCallback(
-    (m: Omit<ChatMsg, 'id' | 'at'>) => setMessages((p) => [...p, { ...m, id: uid(), at: new Date().toISOString() }]),
+    // The same reply can also arrive with the saved conversation.
+    (m: Omit<ChatMsg, 'id' | 'at'>) => setMessages((p) => (m.messageId && p.some((x) => x.messageId === m.messageId) ? p : [...p, { ...m, id: uid(), at: new Date().toISOString() }])),
     []
   );
 
+  function startSteps() { setSteps([]); setWorker(null); setStopping(false); }
+  const onStep = (event: StepEvent) => {
+    if (event?.type !== 'step' || !event.label) return;
+    if (event.agentId) setWorker(getAiAgent(event.agentId).id);
+    setSteps(list => (list.at(-1) === event.label ? list : [...list, event.label].slice(-6)));
+  };
+  async function stopTurn() {
+    if (stopping) return;
+    setStopping(true);
+    try {
+      const response = await fetch('/api/ai-team/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: agent.id }) });
+      if (!response.ok) setStopping(false);
+    } catch { setStopping(false); }
+  }
+
   async function send(raw: string) {
-    if (uploading || !agent.available || sendingRef.current) return;
+    if (uploading || !agent.available || builder?.disabled || (!pendingAsk && !linesUp && (sendingRef.current || running))) return;
     const text = raw.trim() || (attachments.length ? 'Read these attachments and tell me what they contain.' : '');
     if (!text) return;
     if (pendingAsk) {
@@ -358,7 +457,8 @@ function ActiveAgentChat({
         push({ role: 'assistant', kind: 'say', content: 'Resolve the pending approval first. Task corrections are text-only; attachments stay in your draft.' });
         return;
       }
-      sendingRef.current = true; setSending(true);
+      if (sendingRef.current) return;
+      countSending(1);
       try {
         if (activeJob) {
           if (!runRef.current?.redirect) throw new Error('This task cannot accept a correction right now. Pause or Stop it first.');
@@ -374,7 +474,7 @@ function ActiveAgentChat({
       } catch (error) {
         console.error('[agent/correction]', error);
         push({ role: 'assistant', kind: 'say', content: error instanceof Error ? error.message : 'Correction was not confirmed. Your draft was kept; no retry was sent.' });
-      } finally { sendingRef.current = false; setSending(false); }
+      } finally { countSending(-1); }
       return;
     }
     setInput('');
@@ -393,8 +493,11 @@ function ActiveAgentChat({
       await runTask(lastReply);
       return;
     }
-    sendingRef.current = true;
-    setSending(true);
+    if (!sendingRef.current) startSteps();
+    setCanceled(false);
+    countSending(1);
+    const known = new Set(messages.map((m) => m.messageId)), focus = builder?.focus;
+    builder?.onSent?.();
     try {
       const r = await fetch('/api/ai-team/step', {
         method: 'POST',
@@ -406,34 +509,38 @@ function ActiveAgentChat({
           fileIds: sentAttachments.map((f) => f.id),
           conversationId,
           page: pageInfo(),
+          ...(focus ? { focus } : {}),
         }),
       });
-      const d = await readApiResponse(r);
+      const d = await readApiResponse(r, onStep);
       if (!r.ok) throw new Error(d?.error || 'failed');
       receiveReply(d);
       onTurn?.();
     } catch (e) {
       console.error('[ai-team/chat]', e);
+      let content = e instanceof Error && e.message !== 'failed' ? e.message : `${agent.name} couldn't finish that just now. Please try again.`;
+      if (!(e instanceof AnsweredError)) {
+        // Only the connection broke. If the request arrived, the work goes on and shows up from the saved jobs.
+        const [saved] = await Promise.all([reload.current(), refreshJobs()]);
+        if (saved?.some((m) => m.role === 'user' && !known.has(m.messageId) && m.content === text)) return;
+        content = saved ? BUILDER.notSent : BUILDER.maybeSent;
+      }
       setAttachments(sentAttachments);
-      push({
-        role: 'assistant',
-        kind: 'say',
-        content: e instanceof Error && e.message !== 'failed' ? e.message : `${agent.name} couldn't finish that just now. Please try again.`,
-        offerHuman: true,
-      });
+      setInput((value) => value || raw);
+      push({ role: 'assistant', kind: 'say', content, offerHuman: true });
     } finally {
-      sendingRef.current = false;
-      setSending(false);
+      countSending(-1);
     }
   }
 
   function receiveReply(d: any) {
+    teamChanged({ agentId: d.agentId || agent.id });
     if (d.agentId && d.agentId !== agent.id) {
       const target = AI_AGENTS.find((a) => a.id === d.agentId);
       if (target) {
-        push({ role: 'assistant', kind: 'say', content: `I've passed your request to ${target.name}. Opening their conversation with the next step.` });
+        // The member stays here. The list of agents and the finished notice show how it goes there.
+        push({ role: 'assistant', kind: 'say', content: JOBS.passed(target.name) });
         window.dispatchEvent(new CustomEvent('np:team-conversation-updated', { detail: { agentId: target.id } }));
-        onSwitchAgent?.(target.id);
         return;
       }
     }
@@ -442,6 +549,7 @@ function ActiveAgentChat({
   }
 
   function pushReply(d: any) {
+    if (d.waiting) { push({ role: 'assistant', kind: 'say', content: d.text }); return; }
     if (d.kind === 'browser' && d.executionId) {
       push({
         role: 'assistant',
@@ -486,7 +594,10 @@ function ActiveAgentChat({
         attachments: d.attachments,
         toolResults: d.toolResults,
         pendingAction: d.pendingAction,
+        changes: d.changes,
       });
+      // One request can leave several jobs waiting for a tap; each is its own message with its own buttons.
+      for (const extra of d.more || []) push({ role: 'assistant', kind: 'say', content: extra.text, messageId: extra.messageId, pendingAction: extra.pendingAction });
     }
   }
 
@@ -506,7 +617,7 @@ function ActiveAgentChat({
   }, [messages, busy, sending, serverLoaded, agent.available, approvalMode]);
 
   async function runTask(m: ChatMsg) {
-    if (!m.task || !m.messageId || busy || runRef.current) return;
+    if (!agent.available || !m.task || !m.messageId || busy || runRef.current) return;
     setMenu(false);
     const path = m.path ? normalizeAppPath(m.path) : undefined;
     if (path && !allowedPage(path)) {
@@ -629,7 +740,7 @@ function ActiveAgentChat({
   }
 
   async function answerAsk(m: ChatMsg, approve: boolean) {
-    if (!m.messageId || busy) return;
+    if (!agent.available || !m.messageId || busy) return;
     setMessages((p) => p.map((x) => (x.id === m.id ? { ...x, resolved: true } : x)));
     push({ role: 'user', content: approve ? 'Looks good. Go ahead!' : 'Not now.' });
     if (!approve) {
@@ -641,6 +752,7 @@ function ActiveAgentChat({
       onTurn?.();
       return;
     }
+    startSteps();
     setBusy('reading');
     try {
       const r = await fetch('/api/ai-team/approvals', {
@@ -648,7 +760,7 @@ function ActiveAgentChat({
         headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
         body: JSON.stringify({ messageId: m.messageId, action: 'approve', page: pageInfo() }),
       });
-      const d = await readApiResponse(r);
+      const d = await readApiResponse(r, onStep);
       if (!r.ok) throw new Error(d?.error || 'failed');
       if (d.reply) receiveReply(d.reply);
     } catch (e) {
@@ -674,24 +786,15 @@ function ActiveAgentChat({
     }).catch(() => {});
   }
 
-  async function confirmServerAction(m: ChatMsg, decision: 'APPROVE' | 'CANCEL') {
-    if (!m.messageId || !m.pendingAction || m.pendingAction.status !== 'pending') return;
-    patchMsg(m.id, { pendingAction: { ...m.pendingAction, status: decision === 'CANCEL' ? 'cancelled' : 'executing' } });
-    try {
-      const r = await fetch('/api/ai-team/actions/confirm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messageId: m.messageId, decision }),
-      });
-      const d = await readApiResponse(r);
-      const nextStatus = d?.status || (r.ok ? (decision === 'CANCEL' ? 'cancelled' : 'executed') : 'failed');
-      patchMsg(m.id, { pendingAction: { ...m.pendingAction, status: nextStatus } });
-      push({ role: 'assistant', kind: d?.ok && decision === 'APPROVE' ? 'done' : 'say', content: d?.summary || d?.error || 'Action processed.' });
-      onTurn?.();
-    } catch (e) {
-      patchMsg(m.id, { pendingAction: { ...m.pendingAction, status: 'failed' } });
-      push({ role: 'assistant', kind: 'say', content: e instanceof Error ? e.message : 'Action confirmation failed.' });
-    }
+  async function confirmServerAction(m: ChatMsg, decision: 'APPROVE' | 'CANCEL' | 'REOPEN') {
+    if (!agent.available || !m.messageId || !m.pendingAction || m.pendingAction.status !== (decision === 'REOPEN' ? 'cancelled' : 'pending')) return;
+    const action = m.pendingAction;
+    patchMsg(m.id, { pendingAction: { ...action, status: decision === 'APPROVE' ? 'executing' : 'cancelled' } });
+    const result = await settleAction(m.messageId, decision);
+    patchMsg(m.id, (x) => ({ pendingAction: { ...action, status: result.status as typeof action.status, ...(result.runId ? { runId: result.runId } : {}) }, ...(result.changes?.length ? { changes: [...(x.changes || []), ...result.changes] } : {}) }));
+    // A change gets its own card with Undo, and a job thrown away already says so on its card.
+    if (!result.changes?.length && (decision === 'APPROVE' || (decision === 'REOPEN' ? !result.ok : result.status !== 'cancelled'))) push({ role: 'assistant', kind: result.ok ? 'done' : 'say', content: result.summary });
+    onTurn?.();
   }
 
   async function openExternalBrowser(rawUrl: string) {
@@ -772,12 +875,30 @@ function ActiveAgentChat({
 
   const greeting = agent.available
     ? agent.id === 'sage'
-      ? `Hi${firstName ? ` ${firstName}` : ''}! I'm Sprout, your team leader and growth coach. Start with me — I’ll help you find your way or bring in the right teammate.`
-      : `Hi${firstName ? ` ${firstName}` : ''}! I'm ${agent.name}, ${agent.role}. ${agent.tagline} What would you like to work on?`
-    : `Hi${firstName ? ` ${firstName}` : ''}! I'm ${agent.name}. Front-desk help is coming soon — Sprout can plan your week in the meantime.`;
+      ? `Hi${firstName ? ` ${firstName}` : ''}! I'm Sprout, your team lead. Tell me what you want done, and I'll do it or hand it to the right teammate.`
+      : `Hi${firstName ? ` ${firstName}` : ''}! I'm ${agent.name}, ${agent.role}. ${agent.tagline} Tell me what you want done and I'll do it.`
+    : `Hi${firstName ? ` ${firstName}` : ''}! I'm ${agent.name}. ${agent.comingSoon || 'I am coming soon.'} Sprout can plan your week in the meantime.`;
+
+  const barOnly = !!builder?.barOnly;
+  const asked = messages.map((m) => m.role).lastIndexOf('user');
+  // Webster's question with ready answers, until the member says something. Only in the website builder.
+  const latestAsked = builder && !builder.disabled && agent.id === 'webster' ? [...messages].reverse().find((m) => m.role === 'user' || m.answers?.length) : undefined;
+  const question = latestAsked?.role === 'assistant' ? latestAsked : undefined;
+  // On a phone the website takes the screen: only what answers the last request is shown, above the box, and a question still open.
+  const shownMessages = barOnly ? messages.slice(asked + 1).filter((m) => m.role === 'assistant' && (!m.messageId || m.messageId === builder?.replyId || m === question)) : messages;
+  /** Sent like a typed message. What the member had begun to type stays in the box. */
+  const answerWith = (text: string) => {
+    const typed = input;
+    void send(text);
+    setInput(typed);
+    if (!barOnly) inputRef.current?.focus();
+  };
+  const readyAnswers = question && <div className="flex flex-wrap gap-2">{question.answers!.map((text) => <button key={text} type="button" disabled={uploading} onClick={() => answerWith(text)} className={`${PILL_QUIET} text-left [overflow-wrap:anywhere]`}>{text}</button>)}</div>;
+  const cutOff = builder?.hideCutOff ? undefined : messages.filter((m) => m.role === 'user' && !['waiting', 'cancelled'].includes(m.jobState || '')).slice(-1).find((m) => m.jobState === 'interrupted');
+  const showWorking = (sending || !!running || (!!busy && busy !== 'acting')) && !builder?.hideWorking;
 
   async function handleDroppedFiles(files: File[]) {
-    if (!files.length || uploading) return;
+    if (!files.length || uploading || builder?.disabled) return;
     const ownerAtStart = loadedFor.current;
     setUploadError('');
     setUploading(true);
@@ -840,9 +961,10 @@ function ActiveAgentChat({
           </p>
         </div>
       )}
-      <div ref={scrollRef} data-agent-messages className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
-        <AgentBubble agent={agent}>{greeting}</AgentBubble>
-        <SkillCards key={`${userId}:${agent.id}`} agent={agent} disabled={isChatBusy || !!activeJob || uploading} onDraft={text => { setInput(value => appendSuggestion(value, text)); inputRef.current?.focus(); }} />
+      <div ref={scrollRef} data-agent-messages className={barOnly ? 'max-h-[38vh] shrink-0 space-y-2 overflow-y-auto bg-[#f2f6f2] px-2.5 pt-2 empty:hidden' : builder ? 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 before:mt-auto before:content-[""] [&>*]:shrink-0' : 'min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4'}>
+        {!barOnly && builder?.greeting !== null && <AgentBubble agent={agent} plain={!!builder}>{builder?.greeting ?? greeting}</AgentBubble>}
+        {!barOnly && messages.length === 0 && !!builder?.starters?.length && <div className="flex flex-wrap gap-2">{builder.starters.map((text) => <button key={text} type="button" onClick={() => { setInput(text); inputRef.current?.focus(); }} className={PILL_QUIET}>{text}</button>)}</div>}
+        {!simple && <SkillCards key={`${userId}:${agent.id}`} agent={agent} disabled={isChatBusy || !!activeJob || uploading} onDraft={text => { setInput(value => appendSuggestion(value, text)); inputRef.current?.focus(); }} />}
         {messages.length === 0 && !agent.available && onSwitchAgent && (
           <div className="pl-10">
             <button
@@ -854,22 +976,32 @@ function ActiveAgentChat({
             </button>
           </div>
         )}
-        {messages.map((m) =>
+        {shownMessages.map((m) =>
           m.role === 'user' ? (
-            <div key={m.id} className="flex justify-end">
+            <Fragment key={m.id}>
+            <div className="flex justify-end">
               <div className="max-w-[82%] rounded-[18px] rounded-br-md bg-[#14362a] px-3.5 py-2.5 text-[13.5px] leading-relaxed text-white">
                 <p className="whitespace-pre-wrap">{m.content}</p>
-              <ShareMessage source={agent.id} text={m.content} onShare={onShareMessage} />
+              {!simple && <ShareMessage source={agent.id} text={m.content} onShare={onShareMessage} />}
                 {m.attachments?.map((f) => (
                   <AttachmentCard key={f.id} file={f} onPlace={(text) => void send(text)} disabled={!!busy || uploading} />
                 ))}
               </div>
             </div>
+            {m.jobState === 'cancelled' && <p role="status" className="text-right text-[14px] text-[#5d574f]">{JOBS.canceled}</p>}
+            </Fragment>
+          ) : barOnly && m === question ? (
+            <div key={m.id} role="group" aria-label={BUILDER.asks} className="flex flex-col gap-2 rounded-2xl border border-[#e7e1d6] bg-white p-3 text-[15px] text-[#2b2824]">
+              <h3 className="font-display text-[19px] font-medium leading-tight text-[#14362a] [overflow-wrap:anywhere]">{m.content}</h3>
+              {readyAnswers}
+              <p>{BUILDER.answerBelow}</p>
+            </div>
           ) : (
-            <AgentBubble key={m.id} agent={agent} tone={m.kind === 'ask' || m.kind === 'page_task' ? 'ask' : m.kind === 'done' ? 'done' : 'default'}>
+            <Fragment key={m.id}>
+            <AgentBubble agent={agent} plain={!!builder} tone={m.kind === 'ask' || m.kind === 'page_task' ? 'ask' : m.kind === 'done' ? 'done' : 'default'}>
               <p className="whitespace-pre-wrap">{m.content}</p>
               {m.research && <ResearchSources evidence={m.research} executionId={m.executionId} agentId={agent.copilotAgentId} />}
-              <ShareMessage source={agent.id} text={m.content} onShare={onShareMessage} />
+              {!simple && <ShareMessage source={agent.id} text={m.content} onShare={onShareMessage} />}
               {m.attachments?.map((f) => (
                 <AttachmentCard key={f.id} file={f} onPlace={(text) => void send(text)} disabled={!!busy || uploading} />
               ))}
@@ -927,7 +1059,8 @@ function ActiveAgentChat({
                       ))}
                     </ul>
                   )}
-                  {m.taskStatus === 'pending' && (
+                  {m.taskStatus === 'pending' && !agent.available && <SavedForLater name={agent.name} />}
+                  {m.taskStatus === 'pending' && agent.available && (
                     <div className="mt-2.5 flex flex-wrap gap-2">
                       {(!m.autoRun || approvalMode === 'MANUAL') && (
                         <button
@@ -1005,7 +1138,7 @@ function ActiveAgentChat({
                 </div>
               )}
               <DataWorkResults results={m.toolResults} />
-              {(!!m.tools?.length || !!m.toolResults?.length) && (
+              {!simple && (!!m.tools?.length || !!m.toolResults?.length) && (
                 <p className="mt-2 text-[11px] text-[#6b7194]">
                   Tools:{' '}
                   {m.toolResults?.length
@@ -1018,7 +1151,9 @@ function ActiveAgentChat({
                     : Array.from(new Set(m.tools || [])).map((t) => t.replace('np_get_', '').replace(/_/g, ' ')).join(', ')}
                 </p>
               )}
-              {m.kind === 'ask' && !m.resolved && (
+              {m.kind === 'ask' && !m.resolved && !agent.available && <SavedForLater name={agent.name} />}
+              {/* A question with ready answers is not a thing to approve. */}
+              {m.kind === 'ask' && !m.resolved && agent.available && !m.answers?.length && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -1037,43 +1172,6 @@ function ActiveAgentChat({
                 </div>
               )}
               {m.kind === 'ask' && m.resolved && <p className="mt-2 text-[11px] font-medium text-[#23864f]">Answered</p>}
-              {m.pendingAction && (
-                <div className="mt-2 rounded-xl border-2 border-[#c2714f] bg-[#fffaf5] px-3 py-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wide text-[#a35a3b]">
-                      <ShieldAlert className="h-3.5 w-3.5" /> {m.pendingAction.title}
-                    </span>
-                    <span className="text-[10px] font-semibold uppercase text-[#6b7194]">{m.pendingAction.status}</span>
-                  </div>
-                  <p className="mt-1 text-[12px] text-[#14362a]">{m.pendingAction.summary}</p>
-                  {m.pendingAction.preview && (
-                    <pre className="mt-1.5 max-h-36 overflow-auto whitespace-pre-wrap rounded-lg border border-[#e9d9cf] bg-white p-2 text-[11px] text-[#4a5a52]">
-                      {Object.entries(m.pendingAction.preview)
-                        .filter(([, v]) => v !== undefined && v !== null && v !== '')
-                        .map(([k, v]) => `${k}: ${String(v)}`)
-                        .join('\n')}
-                    </pre>
-                  )}
-                  {m.pendingAction.status === 'pending' && (
-                    <div className="mt-2.5 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void confirmServerAction(m, 'APPROVE')}
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#14362a] px-3.5 py-1 text-xs font-semibold text-white hover:bg-[#1d4636]"
-                      >
-                        <Check className="h-3.5 w-3.5" /> Approve &amp; Execute
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void confirmServerAction(m, 'CANCEL')}
-                        className="inline-flex min-h-[34px] items-center rounded-full border border-[#e7e1d6] bg-white px-3.5 py-1 text-xs font-semibold text-[#14362a] hover:bg-[#f2f6f2]"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
               {m.link && (
                 <button
                   type="button"
@@ -1144,6 +1242,13 @@ function ActiveAgentChat({
                 </div>
               )}
             </AgentBubble>
+            {m === question && <div role="group" aria-label={BUILDER.asks}>{readyAnswers}</div>}
+            {m.pendingAction?.status === 'pending' && !agent.available && <SavedForLater name={agent.name} />}
+            {m.pendingAction && (agent.available || m.pendingAction.status !== 'pending') && <OneTapCard agent={agent} messageId={m.messageId} action={m.pendingAction} status={m.pendingAction.status} onSettle={(decision) => void confirmServerAction(m, decision)} />}
+            {m.changes?.filter((change) => change.id !== builder?.shownChangeId).map((change) => (
+              <ChangeCard key={change.id} agent={agent} messageId={m.messageId} change={change} onChange={(next) => patchMsg(m.id, (x) => ({ changes: x.changes?.map((old) => (old.id === next.id ? next : old)) }))} />
+            ))}
+            </Fragment>
           )
         )}
 
@@ -1182,18 +1287,15 @@ function ActiveAgentChat({
           </div>
         )}
 
-        {(sending || busy && busy !== 'acting') && (
-          <AgentBubble agent={agent}>
-            <span className="inline-flex items-center gap-2 text-[#23864f]">
-              <Loader2 className="h-4 w-4 animate-spin" /> {`${agent.name} is working on your request…`}
-            </span>
-          </AgentBubble>
-        )}
+        {cutOff?.messageId && <CutOffCard job={{ id: cutOff.messageId, agentId: agent.id }} />}
+        {showWorking && <WorkingCard agent={sending && worker ? getAiAgent(worker) : agent} steps={sending && steps.length ? steps : running?.steps || []} stopping={stopping} onStop={() => void stopTurn()} />}
+        {waiting.map((job) => <WaitingCard key={job.id} job={job} onCanceled={(words) => { setInput((value) => value || words); setCanceled(true); }} />)}
+        {barOnly && canceled && <p role="status" className="px-1 text-[15px] text-[#2b2824]">{JOBS.canceled}</p>}
       </div>
 
       {showLiveFeed && <ChatWorkView visible={visible} agent={agent} userId={userId} sessions={sessions} executionId={liveExecution || activeExternalSession?.executionId} job={activeJob || jobs.find(j => j.agentId === agent.copilotAgentId)} controlsOnly={controlsOnly} task={browserTask} dataResultId={dataOnly ? latestReply?.messageId || latestReply?.id : undefined} />}
 
-      <div data-agent-composer className="relative shrink-0 border-t border-[#e7e1d6] bg-white px-3 py-2.5">
+      <div data-agent-composer className={`relative shrink-0 border-t border-[#e7e1d6] bg-white ${builder ? 'px-2.5 py-3' : 'px-3 py-2.5'} ${builder?.disabled ? 'opacity-40' : ''}`}>
         {menu && (
           <div
             role="menu"
@@ -1262,8 +1364,8 @@ function ActiveAgentChat({
         )}
 
         {/* 3-Tier Approval Policy Selector + Built-In External Browser Bar */}
-        <button type="button" className="mb-1 min-h-11 px-2 text-xs text-[#4a5a52] md:hidden" aria-expanded={chatOptions} onClick={() => setChatOptions(value => !value)}>Chat options</button>
-        <div className={`${chatOptions ? 'flex' : 'hidden'} md:flex mb-2 items-center justify-between gap-2 px-1`}>
+        {!simple && <button type="button" className="mb-1 min-h-11 px-2 text-xs text-[#4a5a52] md:hidden" aria-expanded={chatOptions} onClick={() => setChatOptions(value => !value)}>Chat options</button>}
+        {!simple && <div className={`${chatOptions ? 'flex' : 'hidden'} md:flex mb-2 items-center justify-between gap-2 px-1`}>
           <button
             type="button"
             onClick={() => setBrowserBarOpen((v) => !v)}
@@ -1293,7 +1395,7 @@ function ActiveAgentChat({
             <option value="AUTO">Auto approve</option>
             <option value="SKIP">Skip routine</option>
           </select>
-        </div>
+        </div>}
 
         {browserBarOpen && (
           <form
@@ -1320,7 +1422,7 @@ function ActiveAgentChat({
           </form>
         )}
 
-        <p className="mb-2 text-[11px] text-[#4a5a52]">To {agent.name} only<span className="hidden md:inline"> · Other chats do not receive this message.</span></p>
+        {!simple && <p className="mb-2 text-[11px] text-[#4a5a52]">To {agent.name} only<span className="hidden md:inline"> · Other chats do not receive this message.</span></p>}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -1328,7 +1430,7 @@ function ActiveAgentChat({
           }}
           className="flex items-end gap-2"
         >
-          <button
+          {builder ? builder.circle && <button type="button" aria-label={BUILDER.circle} aria-pressed={builder.circle.on} disabled={builder.circle.disabled} onClick={builder.circle.press} className={`${PILL_QUIET} min-h-[48px] !px-3.5 ${builder.circle.on ? '!border-[#14362a] !bg-[#14362a] !text-white' : ''}`}><PenLine aria-hidden className="h-5 w-5" />{BUILDER.circleShort}</button> : <button
             type="button"
             aria-label={menu ? 'Close options' : 'More options'}
             aria-expanded={menu}
@@ -1336,7 +1438,8 @@ function ActiveAgentChat({
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#e7e1d6] bg-white text-[#14362a] transition hover:bg-[#f2f6f2]"
           >
             {menu ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-          </button>
+          </button>}
+          {builder?.photo && <button type="button" data-add-photo aria-label={PHOTO.add} title={PHOTO.add} disabled={builder.photo.disabled} onClick={builder.photo.press} className={`${PILL_QUIET} min-h-[48px] w-12 shrink-0 !px-0`}><ImageIcon aria-hidden className="h-5 w-5" /></button>}
           <textarea
             ref={inputRef}
             aria-label={`Message ${agent.name}`}
@@ -1354,18 +1457,24 @@ function ActiveAgentChat({
             placeholder={
               pendingAsk
                 ? `Answer ${agent.name}…`
+                : question
+                ? (barOnly ? BUILDER.answerShort : BUILDER.answer)
+                : builder?.placeholder
+                ? builder.placeholder
                 : agent.available
-                ? `Message ${agent.name}…`
+                ? simple ? (agent.id === 'sage' ? 'Tell your team what to do' : `Tell ${agent.name} what to do`) : `Message ${agent.name}…`
                 : `${agent.name} is coming soon`
             }
-            disabled={!agent.available && messages.length > 0}
-            className="max-h-28 min-h-[44px] flex-1 resize-none rounded-[20px] border border-[#e7e1d6] bg-[#faf8f4] px-4 py-2.5 text-base md:text-sm text-[#14362a] outline-none placeholder:text-[#8a948d] focus:border-[#14362a] focus:ring-1 focus:ring-[#14362a] disabled:opacity-60"
+            disabled={builder?.disabled || (!agent.available && messages.length > 0)}
+            className={builder
+              ? 'max-h-28 min-h-[48px] min-w-0 flex-1 resize-none rounded-xl border border-[#6b655c] bg-white px-3.5 py-[11px] text-base text-[#2b2824] outline-none placeholder:text-[#6b655c] focus:border-[#14362a] focus:ring-[3px] focus:ring-[#7db794]'
+              : 'max-h-28 min-h-[44px] flex-1 resize-none rounded-[20px] border border-[#e7e1d6] bg-[#faf8f4] px-4 py-2.5 text-base md:text-sm text-[#14362a] outline-none placeholder:text-[#8a948d] focus:border-[#14362a] focus:ring-1 focus:ring-[#14362a] disabled:opacity-60'}
           />
           <button
             type="submit"
-            disabled={!agent.available || uploading || sending || (!!busy && busy !== 'acting' && !pendingAsk) || (!input.trim() && !attachments.length)}
+            disabled={!agent.available || builder?.disabled || uploading || (cantSend && !pendingAsk) || (!!busy && busy !== 'acting' && !pendingAsk) || (!input.trim() && !attachments.length)}
             aria-label={`Send to ${agent.name}`}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#23864f] text-white transition hover:bg-[#1c6d41] disabled:opacity-50"
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition disabled:opacity-50 ${builder ? 'mb-0.5 border border-[#14362a]/55 bg-white text-[#14362a] hover:bg-[#f2f6f2] focus:outline-none focus-visible:ring-[3px] focus-visible:ring-[#7db794]' : 'bg-[#23864f] text-white hover:bg-[#1c6d41]'}`}
           >
             <Send className="h-4 w-4" />
           </button>
@@ -1373,6 +1482,11 @@ function ActiveAgentChat({
       </div>
     </div>
   );
+}
+
+/** An old request in the saved chat of a teammate that is coming soon: still readable, nothing to press. */
+function SavedForLater({ name }: { name: string }) {
+  return <p className="mt-2 text-[11.5px] text-[#4a5a52]">{name} is coming soon. This request is saved, but nothing will be done with it now.</p>;
 }
 
 function MenuItem({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
@@ -1392,10 +1506,13 @@ export function AgentBubble({
   agent,
   children,
   tone = 'default',
+  plain = false,
 }: {
   agent: AiAgent;
   children: React.ReactNode;
   tone?: 'default' | 'ask' | 'done';
+  /** The agent's picture is already above the conversation. */
+  plain?: boolean;
 }) {
   const bg =
     tone === 'ask'
@@ -1405,8 +1522,8 @@ export function AgentBubble({
       : 'border-transparent bg-[#f2f6f2]';
   return (
     <div className="flex items-end gap-2">
-      <AgentAvatar agent={agent} size={30} />
-      <div className={`max-w-[85%] rounded-[18px] rounded-bl-md border px-3.5 py-2.5 text-[13.5px] leading-relaxed text-[#14362a] ${bg}`}>
+      {!plain && <AgentAvatar agent={agent} size={30} />}
+      <div className={`border px-3.5 py-2.5 ${plain ? 'max-w-[88%] rounded-[14px] text-[15px]' : 'max-w-[85%] rounded-[18px] rounded-bl-md text-[13.5px]'} leading-relaxed text-[#14362a] ${bg}`}>
         {children}
       </div>
     </div>

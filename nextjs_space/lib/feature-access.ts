@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/db';
 import { buildJourney, practiceInformationComplete, type JourneyInfo } from '@/lib/journey';
 import { isOnboardingV2Enabled } from '@/lib/onboarding/flag';
+import { canOpenAgentChat, REVIEW_CHAT_HREF, REVIEW_TASKS } from '@/lib/task-links';
 import { getOnboardingState } from '@/lib/onboarding/state';
 
 // Maps course slugs to the dashboard features they unlock
@@ -11,11 +12,12 @@ export const COURSE_FEATURE_MAP: Record<string, { feature: string; href: string;
     label: 'Referral Builder',
     description: 'Build and track your referral partner pipeline',
   },
+  // Reviews is coming soon (see ALWAYS_COMING_SOON), so this lesson leads to Sprout's chat.
   'getting-reviews': {
     feature: 'reviews',
-    href: '/reviews',
-    label: 'Review Booster',
-    description: 'Generate and manage patient reviews across platforms',
+    href: REVIEW_CHAT_HREF,
+    label: 'Google reviews with Sprout',
+    description: REVIEW_TASKS.review_request.text,
   },
   'psychology-today': {
     feature: 'psych-today',
@@ -37,9 +39,9 @@ export const COURSE_FEATURE_MAP: Record<string, { feature: string; href: string;
   },
   'practice-website': {
     feature: 'website-builder',
-    href: '/website-builder',
-    label: 'Website Builder',
-    description: 'Build a professional practice website in minutes',
+    href: '/my-website',
+    label: 'My Website',
+    description: 'Make your practice website and change it by telling Webster what you want',
   },
   'analytics-for-clinicians': {
     feature: 'analytics',
@@ -116,7 +118,6 @@ export const MVP_FOCUS_FEATURES = [
   'website-builder',
   'listings',          // directory listings — live in the focused release
   'google-visibility', // Get Found on Google — kept in the MVP (user decision, Sept 2026)
-  'reviews',           // Review Booster — in the MVP sidebar
   'referrals',
   'follow-up-sequences',
   'templates',          // outreach templates power the referral contact sheet
@@ -139,6 +140,17 @@ export interface ComingSoonTool {
 }
 
 export const COMING_SOON_TOOLS: Record<string, ComingSoonTool> = {
+  reviews: {
+    feature: 'reviews',
+    href: '/reviews',
+    label: 'Reviews',
+    description: 'Ask patients for a review, write replies that keep their privacy, and collect private feedback.',
+    courseSlug: 'getting-reviews',
+    arrives: 'Coming soon',
+    closest: [
+      { label: 'Open Get Found on Google', href: '/get-found-on-google', note: 'A complete Google Business Profile is where patients will leave their reviews, so set that up first.' },
+    ],
+  },
   'psych-today': {
     feature: 'psych-today',
     href: '/psych-today',
@@ -147,7 +159,7 @@ export const COMING_SOON_TOOLS: Record<string, ComingSoonTool> = {
     courseSlug: 'psychology-today',
     arrives: 'Next up',
     closest: [
-      { label: 'Polish your About page in My Website', href: '/website-builder', note: 'Your About and services copy is the same material as a PT profile — write it once here, then paste it into Psychology Today by hand for now.' },
+      { label: 'Polish your About text in My Website', href: '/my-website', note: 'Your About and services copy is the same material as a PT profile — write it once here, then paste it into Psychology Today by hand for now.' },
     ],
   },
   'community-groups': {
@@ -169,7 +181,7 @@ export const COMING_SOON_TOOLS: Record<string, ComingSoonTool> = {
     courseSlug: 'building-your-brand',
     arrives: 'Coming soon',
     closest: [
-      { label: 'Write your bio in the website About section', href: '/website-builder', note: 'The About section of your site is your bio — the builder drafts it for you from your specialties.' },
+      { label: 'Write your bio in My Website', href: '/my-website', note: 'The About text on your website is your bio. Webster can write or change it for you.' },
     ],
   },
   'social-content': {
@@ -180,7 +192,7 @@ export const COMING_SOON_TOOLS: Record<string, ComingSoonTool> = {
     courseSlug: 'building-your-brand',
     arrives: 'Later',
     closest: [
-      { label: 'Add a services page to My Website', href: '/website-builder', note: 'Services and FAQ pages on your own site do more for new patients than a social post — start there.' },
+      { label: 'Add your services to My Website', href: '/my-website', note: 'Your services and answers to common questions on your own site do more for new patients than a social post — start there.' },
     ],
   },
   'content-calendar': {
@@ -191,7 +203,7 @@ export const COMING_SOON_TOOLS: Record<string, ComingSoonTool> = {
     courseSlug: 'building-your-brand',
     arrives: 'Later',
     closest: [
-      { label: 'Add a services page to My Website', href: '/website-builder', note: 'Your website is the content that matters first — publish it, then plan posts that point to it.' },
+      { label: 'Add your services to My Website', href: '/my-website', note: 'Your website is the content that matters first — put it live, then plan posts that point to it.' },
     ],
   },
   'growth-advisor': {
@@ -221,6 +233,11 @@ export const COMING_SOON_TOOLS: Record<string, ComingSoonTool> = {
 
 export const COMING_SOON_FEATURE_KEYS = Object.keys(COMING_SOON_TOOLS);
 
+// Not ready for anyone yet, so these stay parked in full mode too.
+export const ALWAYS_COMING_SOON = ['reviews'];
+const comingSoonIn = (feature: string, mode: MvpMode) =>
+  (mode === 'focused' ? COMING_SOON_FEATURE_KEYS : ALWAYS_COMING_SOON).includes(feature);
+
 // Read the release mode. Defaults to 'focused' (the MVP release) when the
 // switch has never been set; seeds the AdminConfig row so it appears in the
 // Admin Hub → Config page where it can be flipped to 'full'.
@@ -243,14 +260,14 @@ export async function getMvpMode(): Promise<MvpMode> {
 }
 
 // Apply focus mode to a computed access result: anything outside the focus
-// list is parked behind the coming-soon variant of the lock screen.
+// list is parked behind the coming-soon variant of the lock screen. In full
+// mode only the tools that are not ready for anyone are parked.
 export function applyFocusMode(result: FeatureAccessResult, courseTitles: Map<string, string>): FeatureAccessResult {
-  if (result.mvpMode !== 'focused') return result;
-  const unlocked = result.unlocked.filter((f) => MVP_FOCUS_FEATURES.includes(f));
-  const locked: LockedFeatureInfo[] = result.locked.filter(
-    (l) => MVP_FOCUS_FEATURES.includes(l.feature) && !COMING_SOON_FEATURE_KEYS.includes(l.feature)
-  );
-  for (const tool of Object.values(COMING_SOON_TOOLS)) {
+  const mode = result.mvpMode;
+  const open = (feature: string) => !comingSoonIn(feature, mode) && (mode === 'full' || MVP_FOCUS_FEATURES.includes(feature));
+  const unlocked = result.unlocked.filter(open);
+  const locked: LockedFeatureInfo[] = result.locked.filter((l) => open(l.feature));
+  for (const tool of Object.values(COMING_SOON_TOOLS).filter((t) => comingSoonIn(t.feature, mode))) {
     locked.push({
       feature: tool.feature,
       href: tool.href,
@@ -336,6 +353,14 @@ async function computeJourney(userId: string): Promise<JourneyInfo | null> {
   const networkStarted = contactCount > 0 || has('first_referral_added');
   const listingRequested = !!listingRequestedRow || has('first_listing_live');
   return buildJourney(practiceInformationComplete(user.practiceProfile), websitePublished, listingRequested, networkStarted);
+}
+
+/** Can this member open the agents' chat? Mirrors proxy.ts and the 'dashboard' gate on /agents, so no button leads to a locked page. */
+export async function agentChatOpen(userId: string): Promise<boolean> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, plan: true, signupSource: true } });
+  if (!user || !canOpenAgentChat(user.role)) return false;
+  if (user.plan === 'pro' || user.signupSource !== 'academy') return true;
+  return (await computeFeatureAccess(userId)).result.unlocked.includes('dashboard');
 }
 
 async function computeFeatureAccess(userId: string): Promise<{ result: FeatureAccessResult; courseTitles: Map<string, string> }> {
@@ -461,22 +486,23 @@ async function computeFeatureAccess(userId: string): Promise<{ result: FeatureAc
 
 // Map a dashboard route to its feature key
 /**
- * True when an href points at a tool that is parked as "Coming soon" in the
- * focused MVP release. Used by recommenders (Next Best Action, Growth OS,
+ * True when an href points at a tool that is parked as "Coming soon". Used by recommenders (Next Best Action, Growth OS,
  * dashboard milestones) so they never nudge people toward a locked tool.
- * Pass `mode` from getMvpMode(); in full mode nothing is filtered.
+ * Pass `mode` from getMvpMode(); in full mode only ALWAYS_COMING_SOON is filtered.
  */
 export function isComingSoonHref(href: string | null | undefined, mode: MvpMode): boolean {
-  if (mode !== 'focused' || !href) return false;
+  if (!href) return false;
   const path = href.split(/[?#]/)[0];
   const feature = routeToFeature(path);
-  return !!feature && COMING_SOON_FEATURE_KEYS.includes(feature);
+  return !!feature && comingSoonIn(feature, mode);
 }
 
 export function routeToFeature(pathname: string): string | null {
   const routeMap: Record<string, string> = {
     '/dashboard': 'dashboard',
     '/workspace': 'dashboard',
+    '/agents': 'dashboard',
+    '/needs-ok': 'dashboard',
     '/referrals': 'referrals',
     '/reviews': 'reviews',
     '/psych-today': 'psych-today',
@@ -485,6 +511,7 @@ export function routeToFeature(pathname: string): string | null {
     '/bio-generator': 'bio-generator',
     '/templates': 'templates',
     '/website-builder': 'website-builder',
+    '/my-website': 'website-builder',
     '/analytics': 'analytics',
     '/learning': 'learning',
     '/growth-guide': 'growth-guide',

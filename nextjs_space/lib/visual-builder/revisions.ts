@@ -5,6 +5,7 @@ import {BuilderError} from './server';
 import {validateDocument} from './render';
 import type {WebsiteDocument} from './types';
 import {stable,structure} from './comparison';
+import {MissingParts,markLive,markOffline,missingParts} from '@/lib/website-workspace/publishing';
 type Tx=Prisma.TransactionClient;
 export type Author={id:string;name?:string|null};
 const hash=(d:unknown)=>createHash('sha256').update(stable(d)).digest('hex');
@@ -13,7 +14,7 @@ export const assetReferences=(d:unknown)=>Array.from(new Set([...JSON.stringify(
 export const revisionFields={id:true,name:true,notes:true,type:true,reason:true,protected:true,authorName:true,revision:true,createdAt:true} as const;
 export const settingsOf=(s:VisualWebsite)=>({minutes:s.snapshotMinutes,structure:s.snapshotStructure,ai:s.snapshotAI});
 const label=(name:string)=>`${name} · ${new Date().toISOString().replace('T',' ').slice(0,19)} UTC`;
-async function snapshot(tx:Tx,site:VisualWebsite,author:Author,document:WebsiteDocument,opts:{type:string;reason:string;name?:string;notes?:string;requestId?:string;protected?:boolean;dedupe?:boolean}){
+export async function snapshot(tx:Tx,site:VisualWebsite,author:Author,document:WebsiteDocument,opts:{type:string;reason:string;name?:string;notes?:string;requestId?:string;protected?:boolean;dedupe?:boolean}){
  const contentHash=hash(document);
  if(opts.dedupe){const last=await tx.visualWebsiteRevision.findFirst({where:{websiteId:site.id},orderBy:[{createdAt:'desc'},{id:'desc'}]});if(last?.contentHash===contentHash)return last;}
  return tx.visualWebsiteRevision.create({data:{websiteId:site.id,document:document as any,contentHash,assetIds:assetReferences(document),revision:site.revision,name:opts.name?.trim().slice(0,160)||label(opts.reason),notes:opts.notes?.slice(0,4000)||'',type:opts.type,reason:opts.reason,protected:opts.protected??opts.type!=='manual',authorId:author.id,authorName:author.name||'Website owner',requestId:opts.requestId}});
@@ -92,11 +93,14 @@ export async function mutateWebsite(tx:Tx,id:string,author:Author,b:any){
   if(b.action==='publish'){
    const errors:string[]=[];if(!doc.name.trim())errors.push('Add a website name.');for(const p of doc.project.pages.filter(p=>p.visible!==false))if(!p.frames[0].component.components?.length)errors.push(`${p.name}: add content before publishing.`);
    if(errors.length)throw new BuilderError(errors.join(' '),422);
-   const v=await snapshot(tx,site,author,doc,{type:'published',reason:'Published version',requestId:b.requestId});
-   await tx.visualWebsite.update({where:{id},data:{published:doc as any,publishedRevision:site.revision,publishedAt:new Date(),publishedVersionId:v.id}});
+   const missing=await missingParts(tx,site,doc);if(missing.length)throw new MissingParts(missing);
+   const at=new Date(),v=await snapshot(tx,site,author,doc,{type:'published',reason:'Published version',requestId:b.requestId});
+   await tx.visualWebsite.update({where:{id},data:{published:doc as any,publishedRevision:site.revision,publishedAt:at,publishedVersionId:v.id}});
+   await markLive(tx,site,doc,at);
    return {ok:true,publishedRevision:site.revision,publishedVersionId:v.id,revision:site.revision};
   }
   await tx.visualWebsite.update({where:{id},data:{publishedRevision:null,publishedAt:null,publishedVersionId:null}});
+  await markOffline(tx,site);
   return {ok:true,publishedRevision:null,publishedVersionId:null,revision:site.revision};
  }
  if(b.action==='settings'){

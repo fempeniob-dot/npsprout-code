@@ -15,7 +15,7 @@ export default async function DomainsPage() {
       {access.site.hasLegacyDomain ? <div className="mx-auto max-w-xl text-forest">
         <h1 className="font-display text-2xl font-medium">Your domain</h1>
         <p className="mt-3 text-sm text-ink-muted">You already have a domain setup in progress or connected. Manage it from My Website.</p>
-        <Link href="/website-builder?view=domain" className="mt-6 inline-block rounded-full bg-primary px-5 py-2 text-sm text-white hover:bg-brand-700">Manage your domain</Link>
+        <Link href="/my-website/settings" className="mt-6 inline-block rounded-full bg-primary px-5 py-2 text-sm text-white hover:bg-brand-700">Manage your domain</Link>
       </div> : <DomainStartPanel site={access.site} />}
     </main>;
   }

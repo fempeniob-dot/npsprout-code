@@ -255,26 +255,26 @@ export const TOURS: Record<string, TourConfig> = {
     ctaLabel: 'Generate Your First Bio',
   },
   'website-builder': {
-    pageTitle: 'Website Builder',
+    pageTitle: 'My Website',
     gradient: 'from-violet-500/10 via-violet-500/5 to-transparent',
     steps: [
       {
-        title: 'Your Practice Website in Minutes',
-        description: 'Build a professional, mobile-optimized practice website. No coding needed — just fill in your details and publish.',
+        title: 'Start With a First Draft',
+        description: 'Pick a look and answer a few short questions. Webster then makes the first draft of your practice website.',
         icon: Globe,
         iconColor: 'text-violet-600',
         iconBg: 'bg-violet-100 dark:bg-violet-900/30',
       },
       {
-        title: 'AI-Generated Content',
-        description: 'One click generates SEO-optimized content for every section — hero, about, services, FAQs — based on your practice profile.',
+        title: 'Tell Webster What to Change',
+        description: 'Say what you want in your own words, or circle the part of the page you mean.',
         icon: Wand2,
         iconColor: 'text-purple-600',
         iconBg: 'bg-purple-100 dark:bg-purple-900/30',
       },
       {
-        title: 'Instant Publishing',
-        description: 'Preview your site, customize the design theme and colors, then publish with one click to get a shareable URL.',
+        title: 'You Decide When It Goes Live',
+        description: 'Changes stay in your draft until you choose Put it live.',
         icon: Eye,
         iconColor: 'text-emerald-600',
         iconBg: 'bg-emerald-100 dark:bg-emerald-900/30',

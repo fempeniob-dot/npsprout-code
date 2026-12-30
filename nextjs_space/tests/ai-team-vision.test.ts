@@ -3,7 +3,7 @@ import Module from 'node:module';
 import { readFileSync } from 'node:fs';
 import { createVisionTool, redactVisionClone } from '../lib/ai-team/vision-tool';
 import { visionPageAllowed, redactVisionText, VISION_MAX_REQUEST_BYTES, visionSignal } from '../lib/ai-team/vision-policy';
-import { getAgent, withTeamPageCapabilities } from '../lib/copilot/agents';
+import { browserAgentsFor, getAgent, withTeamPageCapabilities } from '../lib/copilot/agents';
 import { AI_AGENTS } from '../lib/ai-team/agents';
 import { classifyIntent } from '../lib/ai-team/intent';
 
@@ -67,20 +67,34 @@ async function main() {
     if (failure === 'empty') return Response.json({ choices: [] });
     return Response.json({ choices: [{ message: { content: 'The heading is visible.' } }] });
   };
-  for (const page of ['/patients', '/admin/reviews', '/desi', '/new-page', '//website', '/website-builder/../inbox', '/website?tab=inbox']) assert(!visionPageAllowed(page), page);
-  for (const page of ['/dashboard', '/workspace', '/analytics', '/website-builder/id/stage', '/inbox', '/reviews', '/referrals']) assert(visionPageAllowed(page), page);
+  for (const page of ['/patients', '/admin/reviews', '/desi', '/new-page', '//website', '/website-builder/../inbox', '/my-website', '/website-builder/id/stage', '/website?tab=inbox']) assert(!visionPageAllowed(page), page);
+  for (const page of ['/dashboard', '/workspace', '/analytics', '/inbox', '/reviews', '/referrals']) assert(visionPageAllowed(page), page);
   assert.equal(redactVisionText('a@example.com 123-45-6789'), '[email] [ssn]');
   const nodes = [{ textContent: 'a@example.com' }, { textContent: 'Visible heading' }];
   let index = 0;
   redactVisionClone({ ownerDocument: { createTreeWalker: () => ({ nextNode: () => nodes[index++] || null }) } } as any);
   assert.equal(nodes[0].textContent, '[email]'); assert.equal(nodes[1].textContent, 'Visible heading');
+  const browserAgents = browserAgentsFor('user', false);
   for (const agent of AI_AGENTS) {
+    if (agent.standby) {
+      assert.throws(() => getAgent(agent.copilotAgentId, 'user', false), /standby/i);
+      assert(!browserAgents.some((a) => a.id === agent.copilotAgentId));
+      continue;
+    }
     const persona = getAgent(agent.copilotAgentId, 'user', false);
-    assert(persona.tools.includes('page_task')); assert(persona.instructions.includes('look_at_screen'));
+    if (!agent.available) {
+      assert.deepEqual(persona.tools, []);
+      assert(!browserAgents.some((a) => a.id === agent.copilotAgentId));
+      continue;
+    }
+    assert(persona.tools.includes('page_task'), agent.id);
+    const browserPersona = browserAgents.find((a) => a.id === agent.copilotAgentId);
+    assert(browserPersona?.instructions.includes('look_at_screen'), agent.id);
   }
-  const future = withTeamPageCapabilities({ ...getAgent('team-sage', 'user', false), id: 'team-future', tools: [], approvalTools: [] });
-  assert(future.tools.includes('page_task')); assert(future.approvalTools.includes('page_task'));
+  const future = withTeamPageCapabilities({ ...getAgent('team-sage', 'user', false), id: 'team-future', tools: [], approvalTools: ['page_task'] });
+  assert(future.tools.includes('page_task')); assert(!future.approvalTools.includes('page_task'));
   assert.equal(AI_AGENTS.find((a) => a.id === 'desi')?.available, false);
+  assert.equal(AI_AGENTS.find((a) => a.id === 'revi')?.available, false);
   assert.equal(classifyIntent('Is the hero image cut off?'), 'task');
   signedIn = false; assert.equal((await POST(request())).status, 401); signedIn = true;
   assert.equal((await POST(request(payload, 'https://other.example'))).status, 403);

@@ -3,8 +3,8 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { requireSender } from '@/lib/outreach/session';
-import { stopActiveRuns } from '@/lib/outreach/send';
-import { applyReplyToPipeline, isAddressSuppressed, splitQuoted, suppressAddress, unsuppressAddress, type ReplyIntent } from '@/lib/outreach/inbox';
+import { contactsOptedOut, stopActiveRuns } from '@/lib/outreach/send';
+import { applyReplyToPipeline, isAddressSuppressed, splitQuoted, suppressAddresses, type ReplyIntent } from '@/lib/outreach/inbox';
 
 const EARLY = ['to_contact', 'contacted'];
 
@@ -60,7 +60,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       ? prisma.contactActivity.findMany({ where: { contactId: reply.contactId }, orderBy: { createdAt: 'desc' }, take: 3, select: { id: true, type: true, description: true, createdAt: true } })
       : Promise.resolve([]),
     prisma.outreachEmail.findFirst({ where: { userId: user.id, inReplyToReplyId: reply.id }, orderBy: { createdAt: 'desc' }, select: { id: true, subject: true, sentAt: true, status: true, bodyText: true } }),
-    isAddressSuppressed(user.id, reply.fromEmail),
+    isAddressSuppressed(user.id, reply.fromEmail).then((blocked) => blocked || (reply.contactId ? contactsOptedOut([reply.contactId]) : false)),
   ]);
 
   return NextResponse.json({
@@ -88,7 +88,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 /**
  * POST /api/outreach/inbox/:id { action, ... }
  * archive | unarchive | mark_read | mark_unread | ignore | link_contact {contactId} | mark_warm |
- * book_visit {date} | not_interested | stop_emails | allow_emails | add_note {text}
+ * book_visit {date} | not_interested | stop_emails | add_note {text}
+ * There is deliberately no action that allows emails again after an opt-out.
  */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { user, response } = await requireSender();
@@ -167,7 +168,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     case 'not_interested': {
       const err = needContact(); if (err) return err;
       const c = reply.contact!;
-      await suppressAddress(user.id, reply.fromEmail, 'inbox_stop');
+      await suppressAddresses(user.id, [reply.fromEmail, c.email], 'inbox_stop');
       await stopActiveRuns(c.id, 'not_interested').catch(() => 0);
       await prisma.referralContact.update({ where: { id: c.id }, data: { nextFollowUpAt: null } });
       await logActivity(c.id, 'note', 'Not interested right now (from their email reply). Emails to this address are paused.');
@@ -176,12 +177,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     case 'stop_emails':
-      await suppressAddress(user.id, reply.fromEmail, 'inbox_stop');
+      await suppressAddresses(user.id, [reply.fromEmail, reply.contact?.email], 'inbox_stop');
       if (reply.contactId) await stopActiveRuns(reply.contactId, 'asked_to_stop').catch(() => 0);
       return NextResponse.json({ ok: true, suppressed: true });
-    case 'allow_emails':
-      await unsuppressAddress(user.id, reply.fromEmail);
-      return NextResponse.json({ ok: true, suppressed: await isAddressSuppressed(user.id, reply.fromEmail) });
 
     case 'add_note': {
       const err = needContact(); if (err) return err;

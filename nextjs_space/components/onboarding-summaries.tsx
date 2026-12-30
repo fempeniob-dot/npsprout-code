@@ -95,7 +95,7 @@ export function OnboardingSummaries() {
                 : 'Published and live'
               : 'Draft saved — not published yet'
           }
-          href="/website-builder"
+          href="/my-website"
           cta="Edit website"
           secondaryHref="/practice-brand-kit"
           secondaryCta="Open Brand Kit"

@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db';
+import { articlePath } from '@/lib/task-links';
 import { expandedTokens, relatedPhrases, EXPANDED_WEIGHT } from './semantic';
 
 export interface MatchedArticle {
@@ -74,7 +75,7 @@ export async function matchArticles(question: string, plan: string | null | unde
     .filter((a) => a.score >= 3)
     .sort((x, y) => y.score - x.score)
     .slice(0, limit)
-    .map(({ keywords: _k, ...rest }) => rest);
+    .map(({ keywords: _k, ...rest }) => ({ ...rest, relatedPath: articlePath(rest.relatedPath) }));
 }
 
 export type Confidence = 'high' | 'low' | 'none';

@@ -2,18 +2,17 @@
 import { tool, type PageAgentCore } from '@page-agent/core';
 import { z } from 'zod/v4';
 import { browserVisionSkill } from './skill';
-import { allowedPage, normalizeAppPath, SENSITIVE_SELECTOR, redact, hasSensitiveRequest, websiteEditorPage } from './policy';
+import { allowedPage, normalizeAppPath, SENSITIVE_SELECTOR, redact, hasSensitiveRequest } from './policy';
 import { getPagePlaybook } from './page-playbooks';
-import { createBuilderAgentTools, type BuilderToolState } from './builder-agent-tools';
 import { SpotlightCursor } from './spotlight-cursor';
 import { createVisionTool, postJson, assertCapturePage, type BrowserContext } from './visionTool';
 import { publishLiveFeed, type LiveFeedPublisher } from './live-feed-publisher';
 import type { FeedActionKind } from './live-feed-types';
 import { ExecutionControl } from './execution-control';
-import { WEBSITE_CONFLICT_EVENT, WEBSITE_CONFLICT_NOTE, websiteConflictAt } from '@/lib/visual-builder/work-conflict';
 import { readApiResponse } from '@/lib/api-response';
 import { checkDom, DOM_CHECK_SCHEMA, installCompletion, type Completion } from './completion';
 import { toolFailed, type TaskOutcomeStatus } from './task-outcome';
+import { sendsSomething } from './send-actions';
 import type { ApprovalMode } from '@/lib/ai-team/execution-policy';
 import { isolatedTeamTask } from '@/lib/ai-team/execution-placement';
 
@@ -248,19 +247,10 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
     return 'Opened ' + url.pathname + '. Inspect the new page before acting.';
   };
 
-  // Autosave can settle between model steps. Revoke future input synchronously;
-  // the existing pause controller waits for any current tool before acknowledgement.
-  let sharedConflict = false;
-  const onConflict = () => {
-    if (ended || abort.signal.aborted || !websiteConflictAt(location.pathname)) return;
-    sharedConflict = true;
-    void pauseTask('user').catch(error => { if (!abort.signal.aborted) console.error('[agent/draft-conflict]', error); });
-  };
   const done = (async (): Promise<PageTaskOutcome> => {
     if (active) return { success: false, summary: 'Another browser task is running. Stop it first.', steps, stopped: false };
     active = true;
     try {
-      window.addEventListener(WEBSITE_CONFLICT_EVENT, onConflict);
       const currentPath = normalizeAppPath(location.pathname);
       const requestedPath = args.initialPath ? normalizeAppPath(args.initialPath) : undefined;
       const alreadyInsideRequested =
@@ -300,7 +290,6 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
         ? `\nCURRENT SCREEN PLAYBOOK (${playbook.label}): ${playbook.instructions}`
         : '';
 
-      const builderState: BuilderToolState = { needsReview: new Set() };
       agent = new PageAgentCore({
         baseURL: '/api/agent/llm',
         model: args.model || 'default',
@@ -330,7 +319,7 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
             '\n' +
             browserVisionSkill.instructions +
             playbookText +
-            '\nOperate the signed-in app interface continuously and visibly until the ENTIRE task is finished — do NOT stop early or ask permission for routine clicks, navigation, or draft edits. Only call ask_user or stop if the task is impossible, hits a hard boundary (pay/delete account/login), or fails after 3 retries. Website edits MUST stay in the visual builder (/website-builder/{id}/stage), never the basic editor. Publish/send controls use the built-in exact-action approval gate; when publishing was requested, proceed through that gate and do not treat approval as a completed publication. Use navigate_app for approved in-app routes; it preserves this task across pages. Do not read or interact with ignored assistant panels or iframes. If an action fails, call get_page_errors to diagnose before retrying. Verify saved state after draft edits. Use finish_task to report completed with observable checks, or blocked/failed only when truly stuck. Use no raw JavaScript.',
+            '\nOperate the signed-in app interface continuously and visibly until the ENTIRE task is finished — do NOT stop early or ask permission for routine clicks, navigation, or draft edits. Only call ask_user or stop if the task is impossible, hits a hard boundary (pay/delete account/login), or fails after 3 retries. The website itself is never changed on the screen: say that Webster changes it from the chat. Publish/send controls use the built-in exact-action approval gate; when publishing was requested, proceed through that gate and do not treat approval as a completed publication. Use navigate_app for approved in-app routes; it preserves this task across pages. Do not read or interact with ignored assistant panels or iframes. If an action fails, call get_page_errors to diagnose before retrying. Verify saved state after draft edits. Use finish_task to report completed with observable checks, or blocked/failed only when truly stuck. Use no raw JavaScript.',
         },
         transformPageContent: (content) => redact(content, context?.page),
         onBeforeStep: async () => {
@@ -339,32 +328,9 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
           protect();
         },
         customTools: {
-          ...(args.agentId === 'team-webster' || websiteEditorPage(context.page)
-            ? createBuilderAgentTools({
-                readOnly: Boolean(started.readOnly),
-                page: () => { guard(); return context!.page; },
-                before: async (name, label) => {
-                  spotlight?.status(label);
-                  if (approvalMode === 'MANUAL') {
-                    if (!args.onApproveAction) throw new Error(`This action ("${label}") requires the member.`);
-                    await log('waiting', name);
-                    const decision = await Promise.race([
-                      args.onApproveAction({ tool: name, label, consequential: false, reason: `Manual approve mode: confirm ${label.toLowerCase()}.` }),
-                      new Promise<ActionApprovalDecision>((_, reject) => abort.signal.addEventListener('abort', () => reject(new Error('Stopped')), { once: true })),
-                    ]);
-                    if (decision === 'stop') { abort.abort(); throw new Error('Stopped by you.'); }
-                    guard();
-                    if (decision === 'skip') return false;
-                  }
-                  return true;
-                },
-                saved: async (name) => { edited = true; await log('verified', name); guard(); },
-                look: async (review) => { spotlight?.status(`Looking at the page on a ${review.device === 'phone' ? 'phone' : 'computer'}`); const seen = await postJson('/api/agent/vision', { executionId: context!.executionId, page: context!.page, scope: 'website', question: review.sections.join(', ').slice(0, 900), reason: `${review.device}: ${review.name}`.slice(0, 200), image: review.image }, abort.signal); guard(); return seen.look; },
-              }, builderState)
-            : {}),
           navigate_app: tool({
             description:
-              'Navigate inside the signed-in NP Sprout app without losing this task. Use a permitted path like /website-builder or /practice-info. Never external URLs.',
+              'Navigate inside the signed-in NP Sprout app without losing this task. Use a permitted path like /practice-info or /referrals. Never external URLs.',
             inputSchema: z.object({ path: z.string().max(300) }),
             execute: async ({ path }) => navigate(path),
           }),
@@ -397,7 +363,6 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
 
       installCompletion(agent, {
         hasEdits: () => edited,
-        pending: () => builderState.needsReview.size ? `You built a page but did not look at it yet. Call review_page for ${[...builderState.needsReview].join(' and ')}, fix what it finds, then finish.` : '',
         check: async (input) => {
           guard();
           await log('verifying', 'verify_action');
@@ -433,20 +398,18 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
           .trim()
           .slice(0, 100);
 
-        // A Layers row only selects an item; its label is website copy, not an action.
-        const layerRow = websiteEditorPage(location.pathname) && Boolean(el.closest('.vb-layers'));
-        if (!layerRow && HARD_BLOCK_RE.test(label)) {
+        if (HARD_BLOCK_RE.test(label)) {
           throw new Error('Sensitive credential, billing, or patient-record fields require the member.');
         }
 
+        // The agent can be pointed at the icon or the words inside a button, and the click still reaches the button.
         const isSubmitBtn =
-          !location.pathname.startsWith('/website-builder') &&
           Boolean(el.closest('form')) &&
-          el.matches('button:not([type="button"]),input[type="submit"]') &&
+          Boolean(el.closest('button:not([type="button"]),input[type="submit"],input[type="image"]')) &&
           !/\b(save|search|filter|apply|update|next|continue|preview|done)\b/i.test(label);
 
-        const opensVisualPublishReview = /^\/website-builder\/[A-Za-z0-9_-]+\/stage$/.test(location.pathname) && !el.closest('[role="dialog"]') && el.textContent?.trim() === 'Publish';
-        const consequential = (!layerRow && !opensVisualPublishReview && CONSEQUENTIAL_RE.test(label)) || isSubmitBtn;
+        const sends = sendsSomething(el, (id) => document.getElementById(id));
+        const consequential = CONSEQUENTIAL_RE.test(label) || isSubmitBtn || sends;
         const a = el.closest('a');
         const target = el.getAttribute('formtarget') || a?.getAttribute('target') || el.closest('form')?.getAttribute('target');
         if (target && target.toLowerCase() !== '_self') throw new Error('Actions must remain inside this agent’s assigned work area.');
@@ -682,15 +645,11 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
         if (abort.signal.aborted || !controls.isPaused || version !== controls.version) return;
         publisher?.status('paused');
         void publisher?.snapshot('Paused work area');
-        args.onActivity?.({ type: 'paused', by: by || 'user', ...(by !== 'member_control' && sharedConflict ? { reason: WEBSITE_CONFLICT_NOTE } : {}) });
+        args.onActivity?.({ type: 'paused', by: by || 'user', });
       };
 
       resumeTask = async (mode) => {
         if (!controls.isPaused) return;
-        if (websiteConflictAt(location.pathname)) {
-          args.onActivity?.({ type: 'paused', by: 'user', reason: WEBSITE_CONFLICT_NOTE });
-          return;
-        }
         const version = controls.version;
         await controls.whenIdle();
         guard();
@@ -703,14 +662,13 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
         }
         guard();
         if (version !== controls.version) return;
-        controls.resume(RESUME_NOTES[mode || 'plain'] + (sharedConflict ? '\nA concurrent website save changed the shared draft. The latest draft has been loaded; preserve the other editor’s changes. Replan your remaining edits from the fresh inspection, never replay the stale document.' : '') + (correction ? '\nMember correction for this task (not action approval): ' + correction : ''));
-        correction = ''; sharedConflict = false;
+        controls.resume(RESUME_NOTES[mode || 'plain'] + (correction ? '\nMember correction for this task (not action approval): ' + correction : ''));
+        correction = '';
         publisher?.status('running');
         args.onActivity?.({ type: 'resumed', mode: mode || 'plain' });
       };
 
       ready();
-      onConflict();
 
       // Direct live-page mode (Spotlight Cursor) does NOT spin up a separate "work area"
       // screenshot feed or pause on capture failures — the member watches the real page live!
@@ -795,7 +753,6 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
       };
     } finally {
       ended = true;
-      window.removeEventListener(WEBSITE_CONFLICT_EVENT, onConflict);
       ready();
       spotlight?.dispose();
       errorBuffer.dispose();

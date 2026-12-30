@@ -8,9 +8,13 @@ const messages: any[] = [], conversations: any[] = [], calls: any[] = [], ledger
 let serial = 0, decisions: any[] = [];
 const remoteLaunches: any[] = [];
 function matches(m: any, w: any): boolean {
-  if (w.id && m.id !== w.id) return false;
+  if (typeof w.id === 'string' && m.id !== w.id) return false;
+  if (w.id?.not && m.id === w.id.not) return false;
+  if (w.id?.in && !w.id.in.includes(m.id)) return false;
+  if (w.OR && !w.OR.some((option: any) => matches(m, option))) return false;
   if (w.userId && m.userId !== w.userId) return false;
-  if (w.agentId && m.agentId !== w.agentId) return false;
+  if (typeof w.agentId === 'string' && m.agentId !== w.agentId) return false;
+  if (w.agentId?.in && !w.agentId.in.includes(m.agentId)) return false;
   if (w.conversationId && m.conversationId !== w.conversationId) return false;
   if (w.conversation && !matches(conversations.find(c => c.id === m.conversationId) || {}, w.conversation)) return false;
   if (typeof w.role === 'string' && m.role !== w.role) return false;
@@ -48,6 +52,8 @@ const db: any = {
   copilotMessage: {
     create: async ({ data }: any) => { const m = { id: 'qa-m' + (++serial), createdAt: new Date(Date.now() + serial), ...data }; messages.push(m); return m; },
     findMany: async (a: any) => rows(messages, a),
+    count: async (a: any) => rows(messages, a).length,
+    findUnique: async (a: any) => { const m = rows(messages, a)[0]; return m ? { ...m, conversation: conversations.find(c => c.id === m.conversationId) } : null; },
     findFirst: async (a: any) => { const m = rows(messages, a)[0]; return m ? { ...m, conversation: conversations.find(c => c.id === m.conversationId) } : null; },
     update: async ({ where, data }: any) => Object.assign(messages.find(m => matches(m, where)), data),
     updateMany: async ({ where, data }: any) => { const found = rows(messages, { where }); found.forEach(m => Object.assign(m, data)); return { count: found.length }; },
@@ -68,20 +74,19 @@ loader._load = function (id: string, ...args: any[]) { return id in stubs ? stub
 const { teamTurn, recordPageTaskResult } = require('../lib/ai-team/engine');
 loader._load = original;
 const page = { url: 'http://localhost:3000/website-builder', title: 'My Website' };
-const task = { type: 'action', tool: 'page_task', params: { path: '/website-builder', task: 'Open the visual builder, edit the approved draft title, save and verify it. Do not publish.' }, text: 'I will edit the draft.' };
+const task = { type: 'action', tool: 'page_task', params: { path: '/practice-info', task: 'Open the practice information, change the approved line, save and verify it.' }, text: 'I will change it on your screen.' };
 async function main() {
   if (process.env.LIVE_TEAM_MODEL) {
     for (const agentId of ['webster', 'sage']) {
       let out = await teamTurn({ userId: 'qa-user', agentId, page, message: 'Use the visual site builder to change the Website name to Browser action check. Save only the draft, verify the saved name, do not publish.' });
       console.log(JSON.stringify({ agent: agentId, stage: 'request', kind: out.kind, respondingAgent: out.agentId, text: out.text }));
       assert.notEqual(out.kind, 'ask', 'Routine task incorrectly asked for another permission');
-      assert.equal(out.autoRun, true);
       console.log(JSON.stringify({ agent: agentId, stage: 'approved', kind: out.kind, respondingAgent: out.agentId, task: out.task, path: out.path }));
-      assert.equal(out.kind, 'page_task'); assert.equal(out.path, '/website-builder');
+      assert.equal(out.kind, 'say');
     }
     console.log('PASS: real model + real engine, direct and delegated website task; memory-only persistence.'); return;
   }
-  for (const agentId of ['sage','webster','maildred','revi']) {
+  for (const agentId of ['sage','webster','maildred']) {
     decisions = [task];
     const direct = await teamTurn({userId:'qa-user',agentId,message:'Inspect my website name.',page});
     assert.equal(direct.kind,'page_task'); assert.equal(direct.autoRun,true);
@@ -89,9 +94,14 @@ async function main() {
     const remote = await teamTurn({userId:'qa-user',agentId,message:'Read https://example.com',page});
     assert.equal(remote.kind,'browser'); assert.equal(remote.executionId,'qa-remote');
   }
-  assert.equal(remoteLaunches.length,4);
+  assert.equal(remoteLaunches.length,3);
+  for (const params of [{ path: '/website-builder', task: 'Edit the title' }, { path: '/my-website', task: 'Edit the title' }]) {
+    decisions = [{ ...task, params }];
+    const refused = await teamTurn({ userId: 'qa-user', agentId: 'webster', message: 'Change my title.', page });
+    assert.equal(refused.kind, 'say', 'the website is never changed by clicking on the screen');
+  }
   messages.length=0; conversations.length=0; calls.length=0; ledger.length=0;
-  console.log('PASS: all four active agents emit automatic in-app tasks and launch the external adapter without an approval turn.');
+  console.log('PASS: all three active agents emit automatic in-app tasks and launch the external adapter without an approval turn.');
   decisions = [{ type: 'delegate', to: 'Webster', text: 'Passing your website task to Webster.' }, task];
   const out = await teamTurn({ userId: 'qa-user', agentId: 'sage', message: 'Use the visual site builder and save the draft. Go ahead.', page });
   assert.equal(calls[0].referenceContext,'');
@@ -123,6 +133,7 @@ async function main() {
   const queuedRun = messages.find(m => m.id === queued.messageId).meta.runId;
   decisions = [{ type: 'say', text: 'Queued task handled.' }];
   const result = await recordPageTaskResult({ userId: 'qa-user', messageId: out.messageId, success: false, status: 'stopped', summary: 'Stopped at your request.', steps: [] });
+  for (let i = 0; i < 100 && !messages.some(m => m.content === 'Queued task handled.'); i++) await new Promise(done => setTimeout(done, 10));
   const resultMessage = messages.find(m => m.id === result.messageId);
   assert.equal(resultMessage.meta.runId, source.meta.runId);
   assert.equal(messages.find(m => m.content === 'Queued task handled.').meta.runId, queuedRun);
