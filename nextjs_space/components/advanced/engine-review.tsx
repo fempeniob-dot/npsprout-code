@@ -37,6 +37,7 @@ export function EnginePanel({ report, onRerun, busy }: { report?: EngineReport |
     {report.status === 'reviewing' && <p className="text-muted-foreground">The reviewer is scoring this draft and may repair it (up to 3 rounds). You can keep reading; the text updates when the review finishes.</p>}
     {report.reason && report.status !== 'reviewing' && <p className={report.blocking ? 'text-destructive' : 'text-muted-foreground'}>{report.reason}</p>}
     {report.note && <p className="text-xs text-muted-foreground">{report.note}</p>}
+    {!!report.postingNotes?.length && <div className="text-xs text-muted-foreground"><p className="font-semibold text-foreground">Notes for you. They are not copied with your text.</p><ul className="list-disc pl-4">{report.postingNotes.map((n, i) => <li key={i}>{n}</li>)}</ul></div>}
     {report.blocking && <p className="text-xs text-muted-foreground">A blocked review is a warning, not a lock: fix the listed items, edit the draft, or dismiss the warning with a reason before approval.</p>}
     {(verdict || hard.length > 0) && <button type="button" className="text-xs font-semibold text-primary underline-offset-2 hover:underline" onClick={() => setOpenDetails(v => !v)}>{openDetails ? 'Hide details' : 'Show details'}</button>}
     {openDetails && <div className="space-y-2 text-xs">

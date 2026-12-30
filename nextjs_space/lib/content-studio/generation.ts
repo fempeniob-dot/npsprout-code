@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { PracticeFacts } from '@/lib/advanced/mock-data';
 import { StudioError } from './contracts';
 import { inputProblem } from './safety';
-import { buildPsychiatryPrompt, packagePsychiatryPost, psychiatryMaxChars, psychiatryMaxTokens, type PsychiatryVariant } from './psychiatry-workflow';
+import { buildPsychiatryPrompt, profilePostingNotes, psychiatryMaxChars, psychiatryMaxTokens, type PsychiatryVariant } from './psychiatry-workflow';
 import { lightReview, runEngine, type EngineInput } from '@/lib/content-engine/pipeline';
 import type { EnginePost, EngineReport } from '@/lib/content-engine/types';
 
@@ -61,10 +61,10 @@ export async function generateWithEngine(input: GenerateInput, signal?: AbortSig
     return { posts: result.posts.map((p, i) => ({ ...p, hook: p.hook || result.reports[i].meta?.title || p.text.split('\n').find(l => l.trim())?.replace(/^#+\s*/, '').slice(0, 180) || input.topic })), reports: result.reports };
   }
   const raw = await draftPosts(input, signal);
-  const variant: PsychiatryVariant = input.variant === 'blog' ? 'blog' : 'profile';
-  const reviewed = await lightReview(engineInput, raw);
-  const posts = input.platform === 'psychology_today' ? reviewed.posts.map(p => ({ ...p, text: packagePsychiatryPost(p, variant) })) : reviewed.posts;
-  return { posts, reports: reviewed.reports };
+  const { posts, reports } = await lightReview(engineInput, raw);
+  // Only profiles reach this point for Psychology Today; blogs returned above.
+  if (input.platform !== 'psychology_today') return { posts, reports };
+  return { posts, reports: reports.map((r, i) => ({ ...r, postingNotes: profilePostingNotes(posts[i]) })) };
 }
 
 // Compatibility wrapper for the calendar/social routes: posts with the engine report attached.

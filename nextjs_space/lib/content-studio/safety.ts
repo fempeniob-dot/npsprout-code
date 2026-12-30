@@ -33,3 +33,7 @@ export function citationUrls(value: string): string[] {
     return ['cdc.gov', 'nih.gov', 'nimh.nih.gov', 'pubmed.ncbi.nlm.nih.gov'].some(h => host === h || host.endsWith('.' + h));
   }))];
 }
+// Drafts saved before the notes moved out of the text still carry them.
+export function hasPostingNotes(body: string): boolean {
+  return /^Profile field checklist \(|^Score: (?:\d+\s*\/\s*10\b|not reported)|^- \[ \] /m.test(body);
+}

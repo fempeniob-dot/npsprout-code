@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { checkContent, canApprove, editBody, reject, dismissWarning, markPosted, type ContentItem, type Flag } from '@/lib/advanced/content';
 import type { PracticeFacts } from '@/lib/advanced/mock-data';
-import { policyText, sensitiveInput, unsafeInstructions } from './safety';
+import { hasPostingNotes, policyText, sensitiveInput, unsafeInstructions } from './safety';
 
 export const channels = ['facebook', 'instagram', 'linkedin', 'gbp', 'psychology_today'] as const;
 export const ptVariants = ['profile', 'blog'] as const;
@@ -36,6 +36,7 @@ export function liveChecks(item: ContentItem, facts: PracticeFacts, recent: Cont
     for (const flag of flags) if (flag.rule === 'accepting') flag.detail = 'Availability is not recorded. Confirm it in Practice Information before making this claim.';
   }
   if (/\b(TBD|TODO)\b|\[(insert|your |practice name)/i.test(item.title + '\n' + item.body)) flags.push({ rule: 'missing-facts', severity: 'blocker', title: 'Unresolved information', detail: 'Replace placeholders with verified information before approving.' });
+  if (hasPostingNotes(item.body)) flags.push({ rule: 'notes-in-text', severity: 'blocker', title: 'Your own notes are in the text', detail: 'Delete the checklist, score and notes at the end of the text. They are for you, not for patients.' });
   if (item.engine?.blocking) flags.push({ rule: 'engine_blocked', severity: 'warning', title: 'Editorial review blocked', detail: item.engine.status === 'reviewing' ? 'Editorial review is still running.' : `${item.engine.score !== undefined ? `Score ${item.engine.score}/100. ` : ''}${item.engine.reason || 'The Blog Best reviewer did not pass this draft.'} Fix the flagged items or dismiss with a reason.` });
   if (!facts.practiceName || !facts.clinicianName || !facts.credentials.length || !facts.licenseStates.length) flags.push({ rule: 'practice-incomplete', severity: 'blocker', title: 'Complete your practice information', detail: 'Practice name, clinician name, credentials and licensed states are required for review.' });
   return flags;
