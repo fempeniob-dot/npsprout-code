@@ -64,7 +64,7 @@ export default function ConciergeWidget() {
   const [previewAgent, setPreviewAgent] = useState<AiAgent['id']>('sage');
   const [supportMode, setSupportMode] = useState<SupportMode>('ava');
   // The Agents page is the team chat: there, the floating one only opens for a human at NP Sprout.
-  const agentsPage = pathname === '/agents' || pathname === '/my-website', quietPage = agentsPage || pathname === '/dashboard' || pathname === '/needs-ok', teamChatHere = agentsPage && !(open && supportMode === 'team');
+  const agentsPage = pathname === '/agents' || pathname === '/my-website', quietPage = agentsPage || pathname === '/dashboard' || pathname === '/needs-ok' || pathname === '/inbox', teamChatHere = agentsPage && !(open && supportMode === 'team');
   useEffect(() => { if (agentsPage) setOpen(false); }, [agentsPage]);
   const excluded = teamChatHere || /^\/(admin|fulfillment|support|onboarding|site-preview)(\/|$)/.test(pathname || '');
   const sessions = useVisualSessions(signedIn && !excluded && !executionChild);

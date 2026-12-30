@@ -101,7 +101,7 @@ const KNOWN_INSURERS = [
   'Anthem', 'Kaiser', 'Medicare', 'Medicaid', 'Medi-Cal', 'Magellan', 'Tricare', 'Humana', 'Beacon',
 ];
 
-const MEDICATIONS = [
+export const MEDICATIONS = [
   'sertraline', 'zoloft', 'fluoxetine', 'prozac', 'escitalopram', 'lexapro', 'citalopram', 'celexa',
   'bupropion', 'wellbutrin', 'adderall', 'vyvanse', 'ritalin', 'concerta', 'xanax', 'alprazolam',
   'klonopin', 'clonazepam', 'ativan', 'lorazepam', 'lithium', 'seroquel', 'quetiapine', 'abilify',

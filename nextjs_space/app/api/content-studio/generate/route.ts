@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
       const ptBlog = item.channel === 'psychology_today' && item.engine?.mode === 'pt_blog';
       const input = { platform: item.channel, count: 1, topic: item.engine?.topic || item.title, facts, tone: prefs?.tone, audience: prefs?.audience, avoidWords: prefs?.avoidWords, variant: ptBlog ? 'blog' as const : undefined };
       const prior = item.engine;
-      const report: EngineReport = { ...newReport(ptBlog ? 'pt_blog' : 'short_form', ptBlog ? 'full' : 'light'), topic: input.topic, brief: prior?.brief, meta: prior?.meta, note: prior?.brief ? undefined : 'Re-run without a research brief; no new statistics or citations allowed.' };
+      const report: EngineReport = { ...newReport(ptBlog ? 'pt_blog' : 'short_form', ptBlog ? 'full' : 'light'), topic: input.topic, brief: prior?.brief, meta: prior?.meta, postingNotes: prior?.postingNotes, note: prior?.brief ? undefined : 'Re-run without a research brief; no new statistics or citations allowed.' };
       const result = await finishReview(userId, cmd.id, cmd.expectedVersion, input, item.body, report);
       const fresh = await prisma.studioDraft.findFirst({ where: { id: cmd.id, userId } });
       return NextResponse.json({ item: fresh ? presented(fresh, facts) : null, engine: { status: result.report.status, score: result.report.score, blocking: result.report.blocking } });
