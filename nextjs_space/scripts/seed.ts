@@ -3,23 +3,6 @@ import bcrypt from 'bcryptjs';
 import { ALL_COURSES } from '../lib/learning-content';
 
 async function main() {
-  // Explicit requested-account promotion only; preserve credentials and all other fields.
-  if (process.env.SEED_REQUESTED_ADMIN_ONLY === '1') {
-    const email = 'test@test.com';
-    const account = await prisma.$transaction(async (tx) => {
-      const before = await tx.user.findUniqueOrThrow({ where: { email } });
-      const after = await tx.user.update({ where: { id: before.id }, data: { role: 'admin' } });
-      for (const key of Object.keys(before) as Array<keyof typeof before>) {
-        if (key !== 'role' && key !== 'updatedAt' && JSON.stringify(before[key]) !== JSON.stringify(after[key])) {
-          throw new Error('Promotion aborted: an unrelated account field changed.');
-        }
-      }
-      return { id: after.id, email: after.email, role: after.role };
-    });
-    console.log('Requested administrator role saved:', JSON.stringify(account));
-    console.log('Credentials and other account fields preserved. No unrelated seeds ran.');
-    return;
-  }
   // Explicit isolated mail QA only; never alters existing members or mail settings.
   if (process.env.SEED_MAIL_RECIPIENT_QA_ONLY === '1') {
     const email = process.env.MAIL_RECIPIENT_QA_EMAIL || '';
@@ -78,24 +61,6 @@ async function main() {
     return;
   }
   console.log('Seeding database...');
-
-  // Seed test user
-  const hashedPassword = await bcrypt.hash('johndoe123', 12);
-  await prisma.user.upsert({
-    where: { email: 'john@doe.com' },
-    update: { role: 'admin' },
-    create: {
-      email: 'john@doe.com',
-      name: 'Dr. John Doe',
-      firstName: 'John',
-      lastName: 'Doe',
-      password: hashedPassword,
-      role: 'admin',
-      plan: 'pro',
-      userType: 'solo',
-      onboardingStage: 'completed',
-    },
-  });
 
   // Seed move templates
   const moveTemplates: Array<{
