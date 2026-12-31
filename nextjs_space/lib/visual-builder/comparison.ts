@@ -22,6 +22,7 @@ export function compareDocuments(before:WebsiteDocument,after:WebsiteDocument):V
   const old=before.project.pages.find(x=>x.id===p.id);
   if(!old){add('Pages',p.name,'Page added');continue;}
   for(const key of ['name','slug','seoTitle','description','ogImage','visible'] as const)if(stable(old[key])!==stable(p[key]))add('Pages',p.name,`${key} changed`);
+  if(stable(old.ownCss||'')!==stable(p.ownCss||''))add('Styling',p.name,'Page CSS changed');
   const sections=(n:Node)=>{const out:Node[]=[];const scan=(v:Node)=>{if(v.vbSection||['section','header','footer'].includes(v.tagName||''))out.push(v);if(Array.isArray(v.components))v.components.forEach(scan);};scan(n);return out;};
   const a=sections(old.frames[0].component),b=sections(p.frames[0].component);
   const key=(n:Node,i:number)=>String(n.attributes?.id||`${n.name||n.vbSection||n.tagName}-${i}`);
@@ -35,6 +36,7 @@ export function compareDocuments(before:WebsiteDocument,after:WebsiteDocument):V
  if(stable(before.project.pages.map(p=>p.id))!==stable(after.project.pages.map(p=>p.id)))add('Pages','Website','Page order or membership changed');
  if(before.homePage!==after.homePage)add('Pages','Website','Homepage changed');
  if(stable(before.sourceDesign)!==stable(after.sourceDesign))add('Styling','Imported design','Original website stylesheet or fonts changed');
+ if(stable(before.ownCss||'')!==stable(after.ownCss||''))add('Styling','Website','Shared CSS changed');
  if(stable(before.tokens)!==stable(after.tokens))add('Styling','Global design','Design tokens changed');
  const responsive=(d:WebsiteDocument)=>d.project.styles.filter(s=>s.mediaText);
  if(stable(responsive(before))!==stable(responsive(after)))add('Responsive','Website','Tablet/mobile media-query styles changed');

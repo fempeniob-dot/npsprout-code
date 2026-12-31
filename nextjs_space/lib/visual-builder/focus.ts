@@ -36,5 +36,5 @@ export function checkFocus(focus: Focus, websiteId: string, revision: number, ch
 /** Later changes in the same turn build on the ones just saved. */
 export function followFocus(focus: Focus, changes: WebsiteChange[]) {
   focus.revision += 1;
-  if (changes.some(change => ['add_section', 'move_section', 'delete_section', 'delete_page'].includes(change.op) || change.op === 'set_code' && change.html !== undefined && change.ref !== focus.ref)) focus.gone = true;
+  if (changes.some(change => ['add_section', 'move_section', 'delete_section', 'delete_page', 'write_page'].includes(change.op) || change.op === 'set_code' && change.html !== undefined && change.ref !== focus.ref)) focus.gone = true;
 }

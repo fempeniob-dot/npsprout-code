@@ -81,7 +81,7 @@ export async function planDraft(userId: string, websiteId: string, title: string
 }
 
 const keep = (tx: Tx, id: string, author: Author, revision: number, name: string) =>
-  mutateWebsite(tx, id, author, { action: 'snapshot', name, notes: 'Kept so this change can be undone from the chat.', revision }) as Promise<{ versionId?: string }>;
+  mutateWebsite(tx, id, author, { action: 'snapshot', name, notes: 'Kept so this change can be undone from the chat.', revision, dedupe: true }) as Promise<{ versionId?: string }>;
 
 /** Saves the plan to the draft in one step: either all of it happens or none of it. The live website is never touched. */
 export async function carryOut(plan: Plan, author: Author): Promise<DirectChange> {

@@ -3,13 +3,21 @@ import type {Prisma,VisualWebsite} from '@prisma/client';
 import {prisma} from '@/lib/db';
 import {BuilderError} from './server';
 import {validateDocument} from './render';
-import type {WebsiteDocument} from './types';
+import {clone,type WebsiteDocument} from './types';
 import {stable,structure} from './comparison';
 import {MissingParts,markLive,markOffline,missingParts} from '@/lib/website-workspace/publishing';
 type Tx=Prisma.TransactionClient;
 export type Author={id:string;name?:string|null};
 const hash=(d:unknown)=>createHash('sha256').update(stable(d)).digest('hex');
-export function checkedDocument(raw:unknown){try{return validateDocument(raw);}catch(e){throw new BuilderError((e as Error).message,422);}}
+const CHECKED_MAX=8,checkedCache=new Map<string,WebsiteDocument>();
+export function checkedDocument(raw:unknown):WebsiteDocument{
+ if(raw&&typeof raw==='object'&&!Array.isArray(raw)){
+  const key=hash(raw),hit=checkedCache.get(key);
+  if(hit){checkedCache.delete(key);checkedCache.set(key,hit);return clone(hit);}
+  try{const doc=validateDocument(raw);checkedCache.set(key,doc);while(checkedCache.size>CHECKED_MAX)checkedCache.delete(checkedCache.keys().next().value!);return clone(doc);}catch(e){throw new BuilderError((e as Error).message,422);}
+ }
+ try{return validateDocument(raw);}catch(e){throw new BuilderError((e as Error).message,422);}
+}
 export const assetReferences=(d:unknown)=>Array.from(new Set([...JSON.stringify(d).matchAll(/\/api\/visual-media\/([a-zA-Z0-9_-]+)/g)].map(m=>m[1])));
 export const revisionFields={id:true,name:true,notes:true,type:true,reason:true,protected:true,authorName:true,revision:true,createdAt:true} as const;
 export const settingsOf=(s:VisualWebsite)=>({minutes:s.snapshotMinutes,structure:s.snapshotStructure,ai:s.snapshotAI});
@@ -67,7 +75,7 @@ export async function mutateWebsite(tx:Tx,id:string,author:Author,b:any){
    const latest=await tx.visualWebsiteRevision.findFirst({where:{websiteId:id},orderBy:[{createdAt:'desc'},{id:'desc'}],select:{createdAt:true}});
    if(latest&&Date.now()-latest.createdAt.getTime()<site.snapshotMinutes*60000)return {ok:true,revision:site.revision};
   }
-  const v=await snapshot(tx,site,author,checkedDocument(site.draft),{type:b.kind==='ai'||b.kind==='periodic'?'automatic':'manual',reason,name:b.name,notes:b.notes,requestId:b.requestId,dedupe:b.kind==='periodic'});
+  const v=await snapshot(tx,site,author,checkedDocument(site.draft),{type:b.kind==='ai'||b.kind==='periodic'?'automatic':'manual',reason,name:b.name,notes:b.notes,requestId:b.requestId,dedupe:b.kind==='periodic'||b.dedupe===true});
   return {ok:true,revision:site.revision,versionId:v.id};
  }
  if(b.action==='import'){

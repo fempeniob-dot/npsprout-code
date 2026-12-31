@@ -1,12 +1,14 @@
 import { MISSING_ATTRIBUTE } from '@/lib/website-workspace/contract';
 import { load } from 'cheerio';
+import postcss from 'postcss';
 import { z } from 'zod';
-import { FONTS, clone, freshIds, walk, type Node, type Page, type WebsiteDocument } from './types';
+import { clone, freshIds, walk, type Node, type Page, type WebsiteDocument } from './types';
 import { box, button, contactForm, text as textNode } from './catalog';
 import { escape, safeUrl } from './render';
 import { stable } from './comparison';
 import { WebsiteCheckError, WebsiteEditError } from './edit-error';
-import { readSectionHtml, scopeSectionCss } from './section-code';
+import { cleanPageCss, readPageHtml, valueProblem, type PageRules } from './page-code';
+import { fontSetting } from './google-fonts';
 import { COLOR_SETTINGS, colorValue, isColor, sentence, settingName } from './colors';
 import { recolor, type Recolored } from './design-styles';
 
@@ -22,7 +24,6 @@ export { WebsiteCheckError, WebsiteEditError };
 const REF = /^[\w-]+:(\d+(\.\d+)*)?$/;
 const ref = z.string().max(200).regex(REF, 'Use a ref exactly as the website outline gives it.');
 const line = (max: number) => z.string().trim().min(1).max(max);
-const STYLE_KEYS = ['color', 'background', 'background-color', 'font-size', 'font-weight', 'font-family', 'line-height', 'text-align', 'padding', 'margin-top', 'margin-bottom', 'max-width', 'border-radius', 'width', 'height', 'gap'] as const;
 const TOKEN_KEYS = ['primary', 'secondary', 'accent', 'background', 'surface', 'text', 'muted', 'border', 'heading-font', 'body-font', 'section-spacing', 'radius', 'button-radius', 'body-size', 'heading-size'] as const;
 const PART_WORDS: [RegExp, string][] = [[/^color$/, 'text color'], [/^background/, 'background color'], [/^font-size$/, 'text size'], [/^font-weight$/, 'text thickness'], [/^font-family$/, 'font'], [/^line-height$/, 'line spacing'], [/^text-align$/, 'text position'], [/^border-radius$/, 'corners'], [/^(padding|gap|margin-.*)$/, 'spacing'], [/width$/, 'width'], [/^height$/, 'height']];
 /** What a member calls these settings. Their names in the code never reach the screen. */
@@ -38,8 +39,10 @@ export const WebsiteChangeSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('replace_everywhere'), find: line(200), text: z.string().trim().max(400) }).strict(),
   z.object({ op: z.literal('set_link'), ref, href: line(500), label: line(120).optional() }).strict(),
   z.object({ op: z.literal('set_image'), ref, src: line(300), alt: line(250) }).strict(),
-  z.object({ op: z.literal('set_style'), ref, style: z.record(z.enum(STYLE_KEYS), z.string().trim().min(1).max(160)) }).strict(),
-  z.object({ op: z.literal('set_code'), ref, html: line(20_000).optional(), css: line(20_000).optional() }).strict(),
+  z.object({ op: z.literal('set_style'), ref, style: z.record(z.string().regex(/^(--[a-z0-9-]+|-?[a-z][a-z-]*)$/, 'Use CSS property names.'), z.string().trim().min(1).max(600)) }).strict(),
+  z.object({ op: z.literal('set_code'), ref, html: line(120_000).optional(), css: line(120_000).optional() }).strict(),
+  z.object({ op: z.literal('write_page'), page: line(100), html: line(200_000).optional(), css: z.string().trim().max(120_000).optional() }).strict(),
+  z.object({ op: z.literal('write_css'), css: z.string().trim().max(120_000) }).strict(),
   z.object({ op: z.literal('set_look'), tokens: z.record(z.enum(['main', ...TOKEN_KEYS, ...COLOR_SETTINGS]), z.string().trim().min(1).max(300)), everything: z.boolean().optional() }).strict(),
   z.object({
     op: z.literal('add_section'), page: line(100), kind: z.enum(SECTION_KINDS),
@@ -57,7 +60,8 @@ export const WebsiteChangeSchema = z.discriminatedUnion('op', [
   z.object({
     op: z.literal('add_page'), name: line(100), slug: z.string().trim().min(1).max(80).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and hyphens in a page address.'),
     seoTitle: line(70).optional(), description: line(200).optional(), menu: z.boolean().optional(),
-    heading: line(160), intro: line(1500).optional(),
+    html: line(200_000).optional(), css: z.string().trim().max(120_000).optional(),
+    heading: line(160).optional(), intro: line(1500).optional(),
     sections: z.array(z.object({
       kind: z.enum(SECTION_KINDS), heading: line(160), intro: line(1500).optional(),
       items: z.array(z.object({ title: line(200), text: line(1500) }).strict()).max(12).optional(),
@@ -282,21 +286,24 @@ function parentsOf(root: Node, target: Node): Node[] {
   for (const child of children(root)) { const chain = parentsOf(child, target); if (chain.length) return [root, ...chain]; }
   return [];
 }
-function readable(document: WebsiteDocument, page: Page, node: Node) {
+/** Advice, never a stop: the member gets the colours they picked, and Webster says when they are hard to read. */
+function readable(document: WebsiteDocument, page: Page, node: Node): string[] {
   const chain = parentsOf(rootOf(page), node).reverse();
   const color = chain.map(item => item.style?.color).find(Boolean);
   const background = chain.map(item => item.style?.background ?? item.style?.['background-color']).find(value => value && !/^(transparent|none|inherit)$/i.test(String(value)));
   const ratio = contrast(token(document, color), token(document, background));
-  if (ratio !== null && ratio < 4.5) throw new WebsiteCheckError(`Those colours are too close to read comfortably (${ratio.toFixed(1)} to 1, and text needs 4.5 to 1). Pick a darker or lighter shade.`);
+  return ratio !== null && ratio < 4.5 ? [`The words in "${short(headingOf(node), 40)}" are hard to read in these colours (${ratio.toFixed(1)} to 1, 4.5 is easy). It is saved as asked. Tell the member in one sentence and offer an easier shade.`] : [];
 }
-function checkLook(before: WebsiteDocument, after: WebsiteDocument, changed: string[]) {
+function checkLook(before: WebsiteDocument, after: WebsiteDocument, changed: string[]): string[] {
+  const notes: string[] = [];
   const pairs: [string, string, string][] = [['text', 'background', 'text on the page background'], ['text', 'surface', 'text on the light bands'], ['white', 'primary', 'the text on buttons'], ['white', 'secondary', 'the text on dark bands']];
   for (const [front, back, name] of pairs) {
     if (!changed.includes(front) && !changed.includes(back)) continue;
     const at = (doc: WebsiteDocument) => contrast(front === 'white' ? doc.tokens[back === 'primary' ? 'on-primary' : 'on-dark'] || '#ffffff' : doc.tokens[front], doc.tokens[back]);
     const now = at(after), was = at(before);
-    if (now !== null && now < 4.5 && !(was !== null && was <= now)) throw new WebsiteCheckError(`With that colour, ${name} would be hard to read (${now.toFixed(1)} to 1, and it needs 4.5 to 1). Pick a darker or lighter shade.`);
+    if (now !== null && now < 4.5 && !(was !== null && was <= now)) notes.push(`With that colour, ${name} is hard to read (${now.toFixed(1)} to 1, 4.5 is easy). It is saved as asked. Tell the member in one sentence and offer an easier shade.`);
   }
+  return notes;
 }
 
 // ── Making the changes ──────────────────────────────────────────────────────
@@ -333,51 +340,104 @@ const CODE_HOSTS = new Set(['section', 'header', 'footer', 'div', 'article', 'as
 const codeClass = (node: Node) => [...(node.classes || []).map(item => typeof item === 'string' ? item : item.name), ...String(node.attributes?.class || '').split(/\s+/)].find(name => /^vb-code-\d+$/.test(name));
 const usesClass = (rule: any, name: string) => new RegExp(`\\.${name}(?![\\w-])`).test(String(rule?.selectorsAdd || ''));
 /** The CSS written for this part, for telling whether its look changed. */
-export const codeRules = (document: WebsiteDocument, node: Node) => { const name = codeClass(node); return name ? (document.project.styles || []).filter(rule => usesClass(rule, name)) : []; };
+export const codeRules = (document: WebsiteDocument, node: Node): unknown[] => { const name = codeClass(node), own = name ? partRule(document.ownCss, name) : ''; return name ? [...(document.project.styles || []).filter(rule => usesClass(rule, name)), ...(own ? [own] : [])] : []; };
+
+const fontOf = (value: string) => { const found = fontSetting(value); if (!found) throw new WebsiteEditError(`"${short(value, 60)}" isn't a Google Font. Any family from fonts.google.com works, for example "Fraunces, serif".`); return found; };
+const reason = <T,>(work: () => T): { use: T } | { why: string } => { try { return { use: work() }; } catch (e) { if (e instanceof WebsiteCheckError || e instanceof WebsiteEditError) return { why: e.message }; throw e; } };
+/** Where code may point: this website, real addresses, and pictures that are the member's own or were already there. */
+const rulesFor = (document: WebsiteDocument, context: EditContext, kept?: Set<string>): PageRules => ({ link: href => reason(() => checkLink(document, href)), image: src => reason(() => (kept?.has(src) ? src : checkImage(src, context))) });
+const leftOut = (left: string[]) => left.map(item => `Left out: ${item}`);
+
+type Written = { nodes: Node[]; css: string; notes: string[] };
+/** Reads Webster's HTML and checks what it says. The design is his; the facts, the reviews and the pictures have to be real. */
+function readWritten(document: WebsiteDocument, html: string, old: Node, context: EditContext): Written {
+  const pictures = new Set<string>(), quotes: string[] = [];
+  walk(old, item => { if (tagOf(item) === 'img' && item.attributes?.src) pictures.add(String(item.attributes.src)); if (tagOf(item) === 'blockquote') quotes.push(nodeText(item)); });
+  const read = readPageHtml(html, rulesFor(document, context, pictures)), holder: Node = { components: read.nodes }, said = nodeText(holder), notes = leftOut(read.left);
+  let shows = false;
+  walk(holder, item => {
+    if (['img', 'svg', 'form'].includes(tagOf(item))) shows = true;
+    if (tagOf(item) === 'blockquote' && ![...quotes, ...(context.reviews || [])].some(review => same(review, nodeText(item)))) throw new WebsiteCheckError("I can only show reviews this practice really received, word for word. That one isn't in the practice's saved reviews.");
+  });
+  if (!said && !shows) throw new WebsiteCheckError('That would leave this part empty.');
+  checkWords(said);
+  if (read.scripts.length) notes.push('Left out: your own JavaScript. The sealed frame for it is not switched on yet. Tell the member so, and build the closest version with CSS and SVG.');
+  return { nodes: read.nodes, css: read.css, notes };
+}
+/** Cleans CSS. Colours and fonts that the website has a setting for go into that setting, so one change later still reaches every page. */
+function readCss(document: WebsiteDocument, css: string, context: EditContext): { css: string; notes: string[] } {
+  const read = cleanPageCss(css, rulesFor(document, context).image);
+  for (const [key, value] of Object.entries(read.tokens)) {
+    const use = /-font$/.test(key) ? fontSetting(value) : isColor(key) ? colorValue(value, key === 'wash' || key === 'wash-deep') ?? value : value;
+    if (use) document.tokens[key] = use; else read.left.push(`the font "${short(value, 40)}": it isn't a Google Font`);
+  }
+  return { css: read.css, notes: leftOut(read.left) };
+}
+
+/** The CSS Webster wrote for one part, for telling whether its look changed. */
+const partRule = (css: string | undefined, name: string) => { let found = ''; if (css?.includes(`.${name}`)) postcss.parse(css).each(item => { if (item.type === 'rule' && item.selector === `.${name}`) found = item.toString(); }); return found; };
 
 /** New insides and new CSS for one part. The part itself, its address and its place on the page stay. */
-function setCode(document: WebsiteDocument, node: Node, change: { html?: string; css?: string }, context: EditContext) {
-  const pictures = new Set<string>(), quotes: string[] = [];
-  let holds = false;
-  walk(node, item => {
-    if (tagOf(item) === 'img' && item.attributes?.src) pictures.add(String(item.attributes.src));
-    if (tagOf(item) === 'blockquote') quotes.push(nodeText(item));
-    if (['form', 'input', 'textarea', 'select', 'button', 'iframe', 'video'].includes(tagOf(item)) || ['data-vb-toggle', 'data-vb-tabs', 'data-vb-countdown'].some(key => item.attributes?.[key] !== undefined)) holds = true;
-  });
-  const image = (src: string) => (pictures.has(src) ? src : checkImage(src, context));
+function setCode(document: WebsiteDocument, node: Node, change: { html?: string; css?: string }, context: EditContext): string[] {
+  const notes: string[] = [], hasForm = (item: Node): boolean => tagOf(item) === 'form' || children(item).some(hasForm), hadForm = hasForm(node);
+  let css = change.css;
   if (change.html !== undefined) {
-    if (holds) throw new WebsiteEditError('This part holds a form, a menu or a video, and rewriting its HTML would break it. Change its words, links, pictures or CSS instead.');
-    node.components = readSectionHtml(change.html, { link: href => checkLink(document, href), image });
-    delete node.content;
-    const said = nodeText(node);
-    let picture = false;
-    walk(node, item => {
-      if (tagOf(item) === 'img') picture = true;
-      if (tagOf(item) === 'blockquote' && ![...quotes, ...(context.reviews || [])].some(review => same(review, nodeText(item)))) throw new WebsiteCheckError("I can only show reviews this practice really received, word for word. That one isn't in the practice's saved reviews.");
-    });
-    if (!said && !picture) throw new WebsiteCheckError('That would leave this part empty.');
-    checkWords(said);
+    const read = readWritten(document, change.html, node, context), only = read.nodes.length === 1 ? read.nodes[0] : null;
+    // He may write the part with its own <section> around it, or only what goes inside.
+    if (only && tagOf(only) === tagOf(node)) { node.components = children(only); if (typeof only.content === 'string') node.components = [{ type: 'textnode', content: only.content }]; node.attributes = { ...node.attributes, ...Object.fromEntries(Object.entries(only.attributes || {}).filter(([key]) => key !== 'id')) }; if (only.style) node.style = only.style; const kept = codeClass({ classes: node.classes, attributes: {} }); if (kept) delete node.style?.contain; }
+    else node.components = read.nodes;
+    if (hadForm && !hasForm(node)) notes.push('This part had the contact form, and the new HTML has none. Put <np-form></np-form> where it should be.');
+    delete node.content; notes.push(...read.notes);
+    if (read.css) css = [read.css, css].filter(Boolean).join('\n');
   }
-  if (change.css !== undefined) {
+  if (css !== undefined) {
     const old = codeClass(node), styles = document.project.styles || [];
     let shared = 0;
     if (old) for (const page of document.project.pages) walk(rootOf(page), item => { if (codeClass(item) === old) shared += 1; });
     // A copied part (the header on every page, say) keeps its own look when only one copy is restyled.
     const fresh = !old || shared > 1;
-    const name = fresh ? `vb-code-${1 + Math.max(0, ...[...JSON.stringify([document.project, document.reusable]).matchAll(/vb-code-(\d+)/g)].map(match => Number(match[1])))}` : old!;
+    const name = fresh ? `vb-code-${1 + Math.max(0, ...[...JSON.stringify([document.project, document.reusable, document.ownCss]).matchAll(/vb-code-(\d+)/g)].map(match => Number(match[1])))}` : old!;
     if (fresh) {
       if (node.classes?.length) node.classes = [...node.classes.filter(item => (typeof item === 'string' ? item : item.name) !== old), name];
       else node.attributes = { ...node.attributes, class: [...String(node.attributes?.class || '').split(/\s+/).filter(item => item && item !== old), name].join(' ') };
     }
-    const id = String(node.attributes?.id || '');
-    const rules = scopeSectionCss(change.css, [...(/^[a-zA-Z][\w-]*$/.test(id) ? [`#${id}.${name}`] : []), `.${name}.${name}`], image);
-    for (const { style } of rules) { const ratio = contrast(token(document, style.color), token(document, style.background ?? style['background-color'])); if (ratio !== null && ratio < 4.5) throw new WebsiteCheckError(`Those colours are too close to read comfortably (${ratio.toFixed(1)} to 1, and text needs 4.5 to 1). Pick a darker or lighter shade.`); }
-    document.project.styles = [...(fresh ? styles : styles.filter(rule => !usesClass(rule, name))), ...rules];
+    const read = readCss(document, css, context), root = postcss.parse(read.css), part = postcss.rule({ selector: `.${name}` }), shares: postcss.ChildNode[] = [];
+    notes.push(...read.notes);
+    // Everything is tied to this part: "&" is the part itself, and any other rule is about what is inside it.
+    for (const item of [...(root.nodes || [])]) {
+      if (item.type === 'atrule' && /^(-webkit-)?(keyframes|property)$/.test(item.name)) shares.push(item);
+      else if (item.type === 'rule' && (/\b(html|body)\b|:root/i.test(item.selector) || /&\s*[+~]/.test(item.selector))) notes.push(`Left out "${short(item.selector, 40)}": rules for one part stay inside that part.`);
+      else part.append(item);
+    }
+    if (!fresh) document.project.styles = styles.filter(rule => !usesClass(rule, name));
+    const site = postcss.parse(document.ownCss || '');
+    if (!fresh) site.each(item => { if (item.type === 'rule' && item.selector === `.${name}`) item.remove(); });
+    if (shares.length || part.nodes?.length) site.append(...shares.map(item => item.clone()), ...(part.nodes?.length ? [part] : []));
+    document.ownCss = site.toString();
+    if (!document.ownCss.trim()) delete document.ownCss;
     // What was set on the part directly would win over its CSS, so the newer choice replaces it.
-    const own = rules.filter(rule => !rule.mediaText && rule.selectorsAdd.split(',').some(item => item === `.${name}.${name}`)).flatMap(rule => Object.keys(rule.style));
-    // `contain` keeps everything drawn by this part inside its own box, whatever the CSS says.
-    node.style = { ...Object.fromEntries(Object.entries(node.style || {}).filter(([key]) => !own.some(prop => key === prop || key.startsWith(`${prop}-`)))), contain: 'paint' };
+    const own = (part.nodes || []).flatMap(item => (item.type === 'rule' && /^&$/.test(item.selector) ? (item.nodes || []).flatMap(one => (one.type === 'decl' ? [one.prop] : [])) : item.type === 'decl' ? [item.prop] : []));
+    node.style = Object.fromEntries(Object.entries(node.style || {}).filter(([key]) => key !== 'contain' && !own.some(prop => key === prop || key.startsWith(`${prop}-`))));
   }
+  return notes;
+}
+
+/** Everything between the menu and the footer, or the whole page when the HTML brings its own menu and footer. */
+function writePage(document: WebsiteDocument, page: Page, change: { html?: string; css?: string }, context: EditContext): string[] {
+  const notes: string[] = [];
+  let css = change.css;
+  if (change.html !== undefined) {
+    const root = rootOf(page), read = readWritten(document, change.html, root, context), old = children(root);
+    // <main> keeps its place, but the parts inside it stay the page's own parts, so each one can still be moved, hidden or circled.
+    const parts = read.nodes.flatMap(node => (tagOf(node) === 'main' && Array.isArray(node.components) ? node.components : [node]));
+    const top = parts.some(isHeader) ? [] : old.filter(isHeader), bottom = parts.some(isFooter) ? [] : old.filter(isFooter);
+    for (const part of parts) if (!isHeader(part) && !isFooter(part) && tagOf(part) !== '#text') part.vbSection = true;
+    root.components = [...top, ...parts, ...bottom]; delete root.content;
+    notes.push(...read.notes);
+    if (read.css) css = [read.css, css].filter(Boolean).join('\n');
+  }
+  if (css !== undefined) { const read = readCss(document, css, context); page.ownCss = read.css; if (!read.css) delete page.ownCss; notes.push(...read.notes); }
+  return notes;
 }
 const same = (a: string, b: string) => a.replace(/[\s"“”'’]+/g, ' ').trim().toLowerCase() === b.replace(/[\s"“”'’]+/g, ' ').trim().toLowerCase();
 
@@ -474,14 +534,18 @@ function addToMenu(document: WebsiteDocument, page: Page, target: Page): boolean
   return false;
 }
 
-export type EditResult = { document: WebsiteDocument; lines: string[]; pages: string[] };
+export type EditResult = {
+  document: WebsiteDocument; lines: string[]; pages: string[];
+  /** For Webster, not for the member: code that was left out, and colours that are hard to read. */
+  notes: string[];
+};
 /**
  * Applies every change or none. All refs are looked up before the first change is made, so moving or
  * adding one section never makes a later ref in the same list point somewhere else.
  */
 export function applyChanges(original: WebsiteDocument, changes: WebsiteChange[], context: EditContext = {}): EditResult {
   const document = clone(original);
-  const lines: string[] = [], touched = new Set<string>();
+  const lines: string[] = [], notes: string[] = [], touched = new Set<string>();
   const at = changes.map(change => ({
     target: 'ref' in change ? resolve(document, change.ref) : null,
     after: 'after' in change && change.after ? resolve(document, change.after) : null,
@@ -547,10 +611,10 @@ export function applyChanges(original: WebsiteDocument, changes: WebsiteChange[]
       case 'set_style': {
         const { node } = target!;
         const style = { ...change.style } as Record<string, string>;
-        if (style['font-family'] && !FONTS.includes(style['font-family'])) throw new WebsiteEditError(`Pick one of these fonts: ${FONTS.join(' | ')}.`);
-        if (Object.values(style).some(value => /url\s*\(|[<>{};\\]|expression|javascript|@import/i.test(value))) throw new WebsiteCheckError("That style value can't be used.");
+        if (style['font-family'] && !/^var\(/.test(style['font-family'])) style['font-family'] = fontOf(style['font-family']);
+        for (const [key, value] of Object.entries(style)) { const why = valueProblem(key, value, rulesFor(document, context).image); if (why) throw new WebsiteCheckError(`"${key}: ${short(value, 60)}" ${why}.`); }
         node.style = { ...node.style, ...style };
-        if (style.color || style.background || style['background-color']) readable(document, target!.page, node);
+        if (style.color || style.background || style['background-color']) notes.push(...readable(document, target!.page, node));
         lines.push(`Changed the ${partNames(Object.keys(style))} of "${short(headingOf(node), 50)}"${on}`);
         break;
       }
@@ -558,15 +622,30 @@ export function applyChanges(original: WebsiteDocument, changes: WebsiteChange[]
         const { node, parent } = target!, name = short(headingOf(node), 60), was = nodeText({ ...node, vbHidden: false });
         if (change.html === undefined && change.css === undefined) throw new WebsiteEditError('Give the html, the css or both.');
         if (!parent || !CODE_HOSTS.has(tagOf(node))) throw new WebsiteEditError(`"${change.ref}" can't be rewritten as code. Use the ref of its section, or set_text for a line of words.`);
-        setCode(document, node, change, context);
+        notes.push(...setCode(document, node, change, context));
         const [old, now] = wordsChanged(was, nodeText({ ...node, vbHidden: false }));
         lines.push(old === now ? `Changed the look of "${name}"${on}` : `Changed "${old}" to "${now}"${on}`);
+        break;
+      }
+      case 'write_page': {
+        if (change.html === undefined && change.css === undefined) throw new WebsiteEditError('Give the html, the css or both.');
+        notes.push(...writePage(document, page!, change, context));
+        lines.push(change.html === undefined ? `Changed the design of the ${page!.name} page` : `Rewrote the ${page!.name} page`);
+        break;
+      }
+      case 'write_css': {
+        const read = readCss(document, change.css, context), parts = postcss.parse(document.ownCss || '').nodes.filter(item => item.type === 'rule' && /^\.vb-code-\d+$/.test(item.selector));
+        // The CSS of single parts was written on purpose, so it stays below the new shared design.
+        document.ownCss = [read.css, ...parts.map(item => item.toString())].filter(Boolean).join('\n');
+        if (!document.ownCss) delete document.ownCss;
+        document.project.pages.forEach(item => touched.add(item.id)); notes.push(...read.notes);
+        lines.push('Changed the design of the whole website');
         break;
       }
       case 'set_look': {
         const next = { ...change.tokens } as Record<string, string>, keys = Object.keys(next);
         if (!keys.length) throw new WebsiteEditError('Say which colour, font or spacing to change.');
-        for (const key of ['heading-font', 'body-font']) if (next[key] && !FONTS.includes(next[key])) throw new WebsiteEditError(`Pick one of these fonts: ${FONTS.join(' | ')}.`);
+        for (const key of ['heading-font', 'body-font']) if (next[key]) next[key] = fontOf(next[key]);
         if (Object.values(next).some(value => /url\s*\(|[<>{};\\]|expression|javascript|@import/i.test(value))) throw new WebsiteCheckError("That style value can't be used.");
         if (document.sourceDesign) {
           const used = JSON.stringify(document.project) + document.sourceDesign.css;
@@ -588,7 +667,7 @@ export function applyChanges(original: WebsiteDocument, changes: WebsiteChange[]
         }
         const changed = Object.keys(document.tokens).filter(key => document.tokens[key] !== was.tokens[key] && key !== 'own-colors');
         if (!changed.length) { if (changes.length === 1) throw new WebsiteEditError('The website already looks like that, so nothing was changed.'); break; }
-        checkLook(was, document, changed);
+        notes.push(...checkLook(was, document, changed));
         document.project.pages.forEach(item => touched.add(item.id));
         // Only what really changed is named.
         lines.push(`Changed the ${lookNames(result?.whole ? ['main', ...keys.filter(key => !isColor(key) && changed.includes(key))] : keys.map(key => (key === 'main' ? 'primary' : key)).filter(key => changed.includes(key)), !!result?.whole)}`);
@@ -658,10 +737,13 @@ export function applyChanges(original: WebsiteDocument, changes: WebsiteChange[]
         // The header and footer are shared by look, not by reference, so a new page starts with the home page's own.
         const top = sectionsOf(home).filter(({ node }) => isHeader(node)).map(({ node }) => clone(node));
         const bottom = sectionsOf(home).filter(({ node }) => isFooter(node)).map(({ node }) => clone(node));
-        rootOf(made).components = [...top];
-        (rootOf(made).components as Node[]).push(buildSection(document, made, { kind: 'text', heading: change.heading, intro: change.intro || change.description || nextIntro(change.sections) }, context, 0, true));
-        for (const [n, item] of (change.sections || []).entries()) (rootOf(made).components as Node[]).push(buildSection(document, made, item, context, n + 1));
-        (rootOf(made).components as Node[]).push(...bottom);
+        rootOf(made).components = [...top, ...bottom];
+        if (change.html !== undefined) notes.push(...writePage(document, made, { html: change.html, css: change.css }, context));
+        else {
+          if (!change.heading) throw new WebsiteEditError('Give the html of the new page, or at least its heading.');
+          const middle = [buildSection(document, made, { kind: 'text', heading: change.heading, intro: change.intro || change.description || nextIntro(change.sections) }, context, 0, true), ...(change.sections || []).map((item, n) => buildSection(document, made, item, context, n + 1))];
+          rootOf(made).components = [...top, ...middle, ...bottom];
+        }
         touched.add(made.id);
         let linked = 0;
         if (change.menu !== false) for (const item of document.project.pages) if (addToMenu(document, item, made)) { linked += 1; touched.add(item.id); }
@@ -685,7 +767,7 @@ export function applyChanges(original: WebsiteDocument, changes: WebsiteChange[]
     }
   });
   if (stable(document) === stable(original)) throw new WebsiteEditError('The website already says that, so there was nothing to change.');
-  return { document, lines, pages: [...touched] };
+  return { document, lines, pages: [...touched], notes: [...new Set(notes)].slice(0, 30) };
 }
 const nextIntro = (sections: { intro?: string }[] | undefined) => sections?.find(item => item.intro)?.intro;
 
@@ -693,13 +775,47 @@ const nextIntro = (sections: { intro?: string }[] | undefined) => sections?.find
 
 const CONFLICT = Symbol('conflict');
 const plainObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+const cssRulesOf = (css: string): [string, string][] | null => {
+  if (!css.trim()) return [];
+  try {
+    const counts = new Map<string, number>();
+    return postcss.parse(css).nodes.map(node => {
+      const base = node.type === 'rule' ? node.selector.trim() : node.type === 'atrule' ? `@${node.name} ${node.params}`.trim() : node.toString();
+      const n = (counts.get(base) || 0) + 1; counts.set(base, n);
+      return [n === 1 ? base : `${base}#${n}`, node.toString()] as [string, string];
+    });
+  } catch { return null; }
+};
+function mergeCss(base: string, ours: string, theirs: string): string | undefined | typeof CONFLICT {
+  if (ours === theirs || theirs === base) return ours || undefined;
+  if (ours === base) return theirs || undefined;
+  const b = cssRulesOf(base), o = cssRulesOf(ours), t = cssRulesOf(theirs);
+  if (!b || !o || !t) return CONFLICT;
+  const bMap = new Map(b), oMap = new Map(o), tMap = new Map(t);
+  const order: string[] = [];
+  for (const list of [o, t]) for (const [key] of list) if (!order.includes(key)) order.push(key);
+  const out: string[] = [];
+  for (const key of order) {
+    const bv = bMap.get(key), ov = oMap.get(key), tv = tMap.get(key);
+    if (ov === tv || tv === bv) { if (ov !== undefined) out.push(ov); }
+    else if (ov === bv) { if (tv !== undefined) out.push(tv); }
+    else return CONFLICT;
+  }
+  return out.length ? out.join('\n') : undefined;
+}
 function merge(base: unknown, ours: unknown, theirs: unknown): unknown {
   const b = stable(base), o = stable(ours), t = stable(theirs);
   if (o === t || t === b) return ours;
   if (o === b) return theirs;
   if (plainObject(base) && plainObject(ours) && plainObject(theirs)) {
     const out: Record<string, unknown> = {};
-    for (const key of new Set([...Object.keys(ours), ...Object.keys(theirs)])) { const value = merge(base[key], ours[key], theirs[key]); if (value === CONFLICT) return CONFLICT; if (value !== undefined) out[key] = value; }
+    for (const key of new Set([...Object.keys(ours), ...Object.keys(theirs)])) {
+      const value = key === 'ownCss' && [base[key], ours[key], theirs[key]].every(v => v === undefined || typeof v === 'string')
+        ? mergeCss(String(base[key] || ''), String(ours[key] || ''), String(theirs[key] || ''))
+        : merge(base[key], ours[key], theirs[key]);
+      if (value === CONFLICT) return CONFLICT;
+      if (value !== undefined) out[key] = value;
+    }
     return out;
   }
   if (Array.isArray(base) && Array.isArray(ours) && Array.isArray(theirs)) {

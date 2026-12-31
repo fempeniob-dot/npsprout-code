@@ -48,11 +48,11 @@ export function putPhoto(original: WebsiteDocument, ref: string, src: string, al
     const box = wordsBox(tagOf(target) === 'section' ? target : section);
     box.components = [...children(box), { type: 'image', tagName: 'img', name: 'Photo', src, attributes: { src, alt, loading: 'lazy' }, style: { display: 'block', width: '100%', 'max-width': '720px', height: 'auto', 'border-radius': 'var(--radius)', 'margin-top': '32px' } }];
   }
-  return { document, lines: ['Photo added'], pages: [page.id] };
+  return { document, lines: ['Photo added'], pages: [page.id], notes: [] };
 }
 /** A new description on that one picture, wherever it is by now. Null when the photo is not on the website any more. */
 export function describeIn(original: WebsiteDocument, src: string, alt: string): EditResult | null {
   const document = clone(original), pages: string[] = [];
   for (const page of document.project.pages) for (const image of images(rootOf(page))) if (image.attributes?.src === src) { image.attributes = { ...image.attributes, alt }; pages.push(page.id); }
-  return pages.length ? { document, lines: ['Changed the description of a photo'], pages: [...new Set(pages)] } : null;
+  return pages.length ? { document, lines: ['Changed the description of a photo'], pages: [...new Set(pages)], notes: [] } : null;
 }

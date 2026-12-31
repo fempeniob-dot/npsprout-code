@@ -60,17 +60,19 @@ function open(html: string, { navigator = {}, window = {}, document: more = {}, 
 const wait = (ms: number) => new Promise(done => setTimeout(done, ms));
 
 (async () => {
-  // The rules for what the page may load are exactly what they were before counting.
-  const RULES = "default-src 'self'; img-src 'self' https: data:; media-src 'self' https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'unsafe-inline'; frame-src https://www.openstreetmap.org https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'";
-  const plain = renderDocument(doc, 'home', SLUG), first = await visit(), html = first.html;
-  assert.equal(first.rules, RULES); assert.equal((html.match(/<script>/g) || []).length, 2); assert(!/<script[^>]+src=/.test(html)); assert(!/cookie|localStorage|sessionStorage|indexedDB|userAgent/.test(html));
-  assert.equal(html.replace(/<script>\(\(\)=>\{try\{[\s\S]*?<\/script>/, '').replace(/ data-vb-visit="booking"/g, ''), plain, 'nothing else on the page changes');
+  // Each visit gets a one-time script nonce in CSP and on every inline script tag.
+  const first = await visit(), html = first.html, nonceMatch = /script-src 'nonce-([A-Za-z0-9+/=_-]+)'/.exec(first.rules || '');
+  assert(nonceMatch, `missing nonce in CSP: ${first.rules}`);
+  const nonce = nonceMatch[1], RULES = `default-src 'self'; img-src 'self' https: data:; media-src 'self' https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'nonce-${nonce}'; frame-src https://www.openstreetmap.org https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'`;
+  const plain = renderDocument(doc, 'home', SLUG), stripNonce = (s: string) => s.replace(/<script nonce="[A-Za-z0-9+/=_-]+">/g, '<script>');
+  assert.equal(first.rules, RULES); assert(!/unsafe-inline/.test(first.rules.split('; ').find(p => p.startsWith('script-src')) || '')); assert.equal((html.match(new RegExp(`<script nonce="${nonce.replace(/[+]/g, '\\+')}">`, 'g')) || []).length, 2); assert(!/<script[^>]+src=/.test(html)); assert(!/cookie|localStorage|sessionStorage|indexedDB|userAgent/.test(html));
+  assert.equal(stripNonce(html).replace(/<script>\(\(\)=>\{try\{[\s\S]*?<\/script>/, '').replace(/ data-vb-visit="booking"/g, ''), plain, 'nothing else on the page changes');
 
-  // Who is not counted gets the page without the counter.
-  for (const headers of [{ dnt: '1' }, { 'sec-gpc': '1' }, { 'user-agent': '' }, ...['Googlebot/2.1', 'Mozilla/5.0 HeadlessChrome/140', 'Mozilla/5.0 Chrome-Lighthouse', 'facebookexternalhit/1.1', 'curl/8.0'].map(name => ({ 'user-agent': name }))] as Record<string, string>[]) { const out = await visit(headers); assert.equal(out.html, plain, JSON.stringify(headers)); assert.equal(out.rules, RULES); }
-  who = { user: { id: 'ann', email: 'ann@example.com' } }; assert.equal((await visit()).html, plain, 'the owner is not counted');
-  who = { user: { id: 'ben', email: 'ben@example.com' } }; assert.notEqual((await visit()).html, plain, 'another member is a visitor'); who = null;
-  authFails = true; assert.equal((await visit()).html, plain, 'when counting breaks, the page works'); authFails = false;
+  // Who is not counted gets the page without the counter, with its own fresh nonce.
+  for (const headers of [{ dnt: '1' }, { 'sec-gpc': '1' }, { 'user-agent': '' }, ...['Googlebot/2.1', 'Mozilla/5.0 HeadlessChrome/140', 'Mozilla/5.0 Chrome-Lighthouse', 'facebookexternalhit/1.1', 'curl/8.0'].map(name => ({ 'user-agent': name }))] as Record<string, string>[]) { const out = await visit(headers); assert.equal(stripNonce(out.html), plain, JSON.stringify(headers)); assert.match(out.rules || '', /script-src 'nonce-[A-Za-z0-9+/=_-]+'/); assert(!out.rules?.includes(nonce), 'each request gets a fresh nonce'); }
+  who = { user: { id: 'ann', email: 'ann@example.com' } }; assert.equal(stripNonce((await visit()).html), plain, 'the owner is not counted');
+  who = { user: { id: 'ben', email: 'ben@example.com' } }; assert.notEqual(stripNonce((await visit()).html), plain, 'another member is a visitor'); who = null;
+  authFails = true; assert.equal(stripNonce((await visit()).html), plain, 'when counting breaks, the page works'); authFails = false;
   assert(!renderDocument(doc, 'home', SLUG, true).includes('website-metrics'), 'a preview has no counter');
   const offline = await visit({}, 'cat'); assert.equal(offline.status, 404); assert(!offline.html.includes('website-metrics'));
 

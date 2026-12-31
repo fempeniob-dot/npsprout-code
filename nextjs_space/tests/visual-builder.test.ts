@@ -38,3 +38,18 @@ for(const [typed,want] of [['www.site.com','https://www.site.com'],['site.com/a?
 assert(linkWorks('tel:5125550142')&&linkWorks('#a')&&!linkWorks('contact')&&!linkWorks('javascript:alert(1)'));
 assert.deepEqual(cleanNode({tagName:'p',vbStyles:[{style:{color:'red',background:'expression(1)'},mediaText:'(max-width: 767px)'},{style:{color:'blue'},state:'hover',mediaText:'}bad{'}]}).vbStyles,[{style:{color:'red'},mediaText:'(max-width: 767px)'},{style:{color:'blue'},state:'hover'}]);
 console.log('PASS links completed as people type them, and copied phone and hover styles.');
+// Free-page layers, approved pause button colours, main/skip link, nonce, and unparseable animation safety.
+import {movingSelectors} from '../lib/visual-builder/movement';
+const free=validateDocument({...newDocument('Free'),ownCss:'.hero{padding:64px}'});
+const freeCss=documentCss(free,free.project.pages[0]),freeHtml=renderDocument(free,'home','free',false,'TESTNONCE123');
+assert(freeCss.startsWith('@layer vb-guard, vb-base;@layer vb-guard{'),'vb-guard is the first layer');
+assert(freeCss.includes('border:1px solid #6B7A73')&&freeCss.includes('color:#1F2933')&&freeCss.includes('outline:3px solid #1F2933'),'approved pause button colours');
+assert(freeCss.includes('[data-vb-warning],[data-vb-notice]{display:block!important'),'form warning and notice stay protected in vb-guard');
+const guardBlock=freeCss.slice(freeCss.indexOf('@layer vb-guard{'),freeCss.indexOf('@layer vb-base{')),baseBlock=freeCss.slice(freeCss.indexOf('@layer vb-base{'));
+assert(!guardBlock.includes('.vb-moving')&&baseBlock.includes('.vb-moving{position:relative}'),'vb-moving is in vb-base');
+assert(baseBlock.includes('overflow-x:clip')&&baseBlock.includes('img,video,iframe{max-width:100%}'),'sideways scroll and picture width are in vb-base');
+assert(freeHtml.includes('<a class="vb-skip" href="#main-content">Skip to main content</a>')&&freeHtml.includes('<main id="main-content">'),'free pages get main and skip link');
+assert(freeHtml.includes('<script nonce="TESTNONCE123">'),'nonce emitted on script tag');
+assert(!documentCss(doc).includes('@layer vb-guard'),'non-free pages keep their original CSS');
+assert.deepEqual(movingSelectors('.x{animation:broken'),['*'],'unparseable animation counts as long');
+console.log('PASS free-page layers, guard rules, approved pause colours, skip link, nonce, and unparseable animation safety.');
