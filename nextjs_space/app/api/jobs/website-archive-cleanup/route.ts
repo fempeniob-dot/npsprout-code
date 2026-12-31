@@ -4,6 +4,7 @@ export const maxDuration = 300;
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { isJobAuthorized } from '@/lib/jobs/auth';
+import { noteCleanupRun } from '@/lib/website-workspace/start-new';
 import { deleteCopy, photosToRemove, removePhotos } from '@/lib/website-archive';
 
 /** The screen tells members that a safety copy is kept for 90 days. */
@@ -30,5 +31,12 @@ export async function GET(req: Request) {
     try { if (await deleteCopy(id)) deleted += 1; } catch (e) { failed += 1; console.error('[website-archive-cleanup]', id, e instanceof Error ? e.message : e); }
   }
   const photos = await removePhotos();
-  return NextResponse.json({ ok: !failed && !photos.failed, dryRun, expired, deleted, failed, photosRemoved: photos.removed, photosFailed: photos.failed });
+  const ok = !failed && !photos.failed;
+  // A successful batch may leave work behind. removePhotos also has its own batch limit.
+  if (ok && deleted === expired && deleted === copies.length
+    && !(await prisma.archivedWebsite.findFirst({ where, select: { id: true } }))
+    && !(await prisma.visualBuilderAsset.findFirst({ where: { websiteId: { startsWith: 'removing:' } }, select: { id: true } }))) {
+    await noteCleanupRun();
+  }
+  return NextResponse.json({ ok, dryRun, expired, deleted, failed, photosRemoved: photos.removed, photosFailed: photos.failed });
 }

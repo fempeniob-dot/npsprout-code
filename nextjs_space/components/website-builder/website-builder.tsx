@@ -27,7 +27,10 @@ import { useDroppedPhoto } from './use-dropped-photo';
 import { ChooseCard, MakingCard, useVersions } from './versions';
 import LiveFrame from './move/live-frame';
 import { CannotMoveCard, MovedCard, MovingCard, NotMovedCard, OfferCard } from './move/move-cards';
+import { GoneCard, NoSitePlaceholder, StartNewBox } from './move/start-new';
+import { START_NEW } from './move/start-new-words';
 import { useMove } from './move/use-move';
+import { useStartNew } from './move/use-start-new';
 import StartScreen from '@/components/website-start/start-screen';
 import SitePreview from './site-preview';
 
@@ -44,31 +47,36 @@ export default function WebsiteBuilder({ userId, firstName }: { userId: string; 
   const [looked, setLooked] = useState(false), [asPhone, setAsPhone] = useState(false);
   const latest = useRef<WorkspaceSite | null>(null), dismissed = useRef(''), aimedAt = useRef<{ ref: string; label: string; revision: number } | null>(null);
   const { refresh, statusOf } = useAiTeam(true, 8000), jobs = useJobs();
-  const ready = site?.state === 'ready' ? site : null, older = site?.state === 'older' ? site : null;
+  const read = useCallback(async (signal?: AbortSignal): Promise<WorkspaceSite | null> => {
+    if (document.visibilityState === 'hidden') return latest.current;
+    const old = latest.current?.state === 'ready' ? latest.current : null;
+    try {
+      const query = new URLSearchParams(pageId ? { pageId } : {});
+      if (old && (!pageId || pageId === old.pageId)) { query.set('pageId', old.pageId); query.set('since', `${old.stamp}:${old.pageId}`); }
+      const response = await fetch(`/api/website-workspace?${query}`, { cache: 'no-store', signal }), data = await response.json();
+      if (signal?.aborted) return null;
+      if (response.status === 409 && old) return latest.current;
+      if (!response.ok) throw new Error(data.error);
+      setError('');
+      if (!data.unchanged) { latest.current = data; setSite(data); }
+      return latest.current;
+    } catch (cause) {
+      if (signal?.aborted) return null;
+      // Never leave a private draft on screen after access is lost, or show an old page as the current one.
+      latest.current = null; setSite(null); setError((cause instanceof Error && cause.message) || BUILDER.notLoaded);
+      return null;
+    }
+  }, [pageId]);
+  const startNew = useStartNew(read);
+  const older = startNew.held ?? (site?.state === 'older' ? site : null);
+  const ready = !startNew.held && site?.state === 'ready' ? site : null;
+  const gone = startNew.step.name === 'gone';
   const moved = ready?.moved, compare = !!moved?.olderLive, live = !!ready?.live || compare;
   const work = workOf(jobs, ended), changing = !!work.running && isChanging(work.running), versionsRunning = work.running?.task === 'versions';
   useWatching('webster', wide || selected === 'webster');
   const photo = usePhoto(ready?.websiteId, jobs), picker = useRef<HTMLInputElement>(null), others = useVersions(ready, jobs);
   useEffect(() => { setBare(true); return () => setBare(false); }, [setBare]);
 
-  const read = useCallback(async (signal?: AbortSignal) => {
-    if (document.visibilityState === 'hidden') return;
-    const old = latest.current?.state === 'ready' ? latest.current : null;
-    try {
-      const query = new URLSearchParams(pageId ? { pageId } : {});
-      if (old && (!pageId || pageId === old.pageId)) { query.set('pageId', old.pageId); query.set('since', `${old.stamp}:${old.pageId}`); }
-      const response = await fetch(`/api/website-workspace?${query}`, { cache: 'no-store', signal }), data = await response.json();
-      if (signal?.aborted) return;
-      if (response.status === 409 && old) return;
-      if (!response.ok) throw new Error(data.error);
-      setError('');
-      if (!data.unchanged) { latest.current = data; setSite(data); }
-    } catch (cause) {
-      if (signal?.aborted) return;
-      // Never leave a private draft on screen after access is lost, or show an old page as the current one.
-      latest.current = null; setSite(null); setError((cause instanceof Error && cause.message) || BUILDER.notLoaded);
-    }
-  }, [pageId]);
   useEffect(() => {
     const controller = new AbortController(), run = () => { void read(controller.signal); void refresh(); };
     run();
@@ -76,7 +84,7 @@ export default function WebsiteBuilder({ userId, firstName }: { userId: string; 
     window.addEventListener(TEAM_CHANGED, run); document.addEventListener('visibilitychange', run);
     return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener(TEAM_CHANGED, run); document.removeEventListener('visibilitychange', run); };
   }, [read, refresh]);
-  const move = useMove(read);
+  const move = useMove(useCallback(async () => { await read(); }, [read]));
   const retryMove = async () => { await read(); const now = latest.current; if (now?.state === 'older' && now.move.can) void move.start(now); };
   useEffect(() => { if (!compare) setShowNow(false); }, [compare]);
   // Another page or a newer draft: a circled part may not be the same part any more.
@@ -173,14 +181,18 @@ export default function WebsiteBuilder({ userId, firstName }: { userId: string; 
 
   const ref = focusOf(view), resting = view.name === 'idle', outcome = work.ended && outcomeOf(work.ended), change = work.ended?.reply?.change;
   const copying = move.step.name === 'copying' || move.step.name === 'sending';
-  const stage = older ? (!older.move.can ? 'cannot' : copying ? 'moving' : move.step.name === 'failed' ? 'failed' : 'offer') : null;
+  const stage = older ? (gone ? 'gone' : !older.move.can ? 'cannot' : copying ? 'moving' : move.step.name === 'failed' ? 'failed' : 'offer') : null;
   // The draft he has just made, before the member changed anything in it.
   const draftNew = !!ready && ready.first && !ready.live && ready.revision === 1 && !ready.moved;
   const goingLive = !!ready && view.name === 'publish' && isFirstTime(ready);
   // Just published for the first time, before the website is read again.
   const justLive = notice === FIRST.liveTitle && !ready?.live;
   // Webster's line at the top of the conversation says where the move stands.
-  const greeting = older ? (stage === 'failed' && !older.live ? MOVE.sayNeverLive.failed : MOVE.say[stage!])
+  const greeting = older ? (stage === 'failed' && !older.live ? MOVE.sayNeverLive.failed
+    : stage === 'gone' ? START_NEW.say.gone
+    : stage === 'offer' && older.startNew ? START_NEW.say.offer
+    : stage === 'cannot' && older.startNew ? START_NEW.say.cannot
+    : MOVE.say[stage!])
     : moved && view.name === 'publish' ? MOVE.say.live
     : moved && !moved.closed ? (compare ? MOVE.say.moved : MOVE.sayNeverLive.moved)
     : goingLive ? (ready!.missing.length ? FIRST.tell : FIRST.check)
@@ -267,26 +279,29 @@ export default function WebsiteBuilder({ userId, firstName }: { userId: string; 
     : outcome === 'done' && change ? <DoneCard key={change.id} messageId={work.ended!.reply!.id} change={change} onChange={next => setEnded(old => old?.reply ? { ...old, reply: { ...old.reply, change: next } } : old)} onVersions={() => go({ type: 'versions' })} />
     : moved && !moved.closed ? <MovedCard key={ready.websiteId} checks={moved.checks} onFix={fix} onLeave={keepIt} />
     : null;
+  const offerStartNew = older?.startNew ? () => startNew.open(older) : undefined;
   const moveCard = !older ? null
-    : stage === 'cannot' ? <CannotMoveCard live={older.live} />
+    : stage === 'gone' ? <GoneCard starting={startNew.starting} onStart={() => void startNew.start()} />
+    : stage === 'cannot' ? <CannotMoveCard live={older.live} onStartNew={offerStartNew} startNewRef={startNew.backRef} />
     : stage === 'moving' ? <MovingCard live={older.live} onStop={move.step.name === 'copying' ? move.stop : undefined} />
     : move.step.name === 'failed' ? <NotMovedCard live={older.live} error={move.step.error} onRetry={() => void retryMove()} />
-    : <OfferCard live={older.live} changes={older.move.changes} onMove={() => void move.start(older)} />;
+    : <OfferCard live={older.live} changes={older.move.changes} onMove={() => void move.start(older)} onStartNew={offerStartNew} startNewRef={startNew.backRef} />;
 
   // The older website as visitors see it, or, if it never was live, as its owner does.
-  const olderPages = older?.move.pages.filter(page => page.visible) || [], olderShown = olderPages.find(page => page.id === olderPage) || olderPages[0];
+  const olderPages = older && !gone ? older.move.pages.filter(page => page.visible) : [], olderShown = olderPages.find(page => page.id === olderPage) || olderPages[0];
   const readyShown = ready?.pages.find(page => page.id === ready.pageId);
   const now = older && olderShown ? { src: older.live ? `${older.publicPath}${olderShown.slug ? `/${olderShown.slug}` : ''}` : olderShown.path, name: olderShown.name }
     : ready && showNow && readyShown ? { src: `${ready.publicPath}${readyShown.slug ? `/${readyShown.slug}` : ''}`, name: readyShown.name } : null;
   const SHOW = `${PILL} !border-0 font-medium`;
+  const showTop = compare || gone || (!!older?.startNew && older.live) || (wide && (ready || older));
 
   const preview = <>
-    {(compare || (wide && (ready || older))) && <div className="flex flex-wrap items-center gap-2.5 max-lg:justify-center">
+    {showTop && <div className="flex flex-wrap items-center gap-2.5 max-lg:justify-center">
       {compare && <div role="group" aria-label={MOVE.show} className="inline-flex rounded-full border border-[#e7e1d6] bg-white p-[3px]">
         {[false, true].map(value => <button key={String(value)} type="button" aria-pressed={showNow === value} onClick={() => compareWith(value)} className={`${SHOW} ${showNow === value ? 'bg-[#14362a] text-white' : 'bg-white text-[#14362a]'}`}>{value ? MOVE.now : MOVE.copy}</button>)}
       </div>}
-      {older?.live && <span className="text-[14px] text-[#6b655c]">{MOVE.liveCaption}</span>}
-      {wide && (ready || older) && <div role="group" aria-label={SCREEN_SIZE.label} className="inline-flex rounded-full border border-[#e7e1d6] bg-white p-[3px]">
+      {gone ? <span className="text-[14px] text-[#6b655c]">{START_NEW.noSiteTitle}</span> : older?.live && <span className="text-[14px] text-[#6b655c]">{MOVE.liveCaption}</span>}
+      {wide && (ready || (older && !gone)) && <div role="group" aria-label={SCREEN_SIZE.label} className="inline-flex rounded-full border border-[#e7e1d6] bg-white p-[3px]">
         {[false, true].map(value => <button key={String(value)} type="button" aria-pressed={asPhone === value} onClick={() => setAsPhone(value)} className={`${SHOW} ${asPhone === value ? 'bg-[#14362a] text-white' : 'bg-white text-[#14362a]'}`}>{value ? SCREEN_SIZE.phone : SCREEN_SIZE.computer}</button>)}
       </div>}
       {wide && ready && <button type="button" data-add-photo disabled={photoOff} onClick={pickPhoto} className={`${PILL_QUIET} ml-auto disabled:!opacity-40`}><ImageIcon aria-hidden className="h-5 w-5" />{PHOTO.add}</button>}
@@ -294,6 +309,7 @@ export default function WebsiteBuilder({ userId, firstName }: { userId: string; 
     </div>}
     {now ? <LiveFrame key={now.src} src={now.src} title={MOVE.preview(now.name)} asPhone={wide && asPhone} />
       : ready ? <SitePreview site={ready} asPhone={wide && asPhone} drawing={view.name === 'draw'} showStroke={view.name === 'found'} mark={mark} onDrawn={pick => act({ type: 'drawn', pick })} onPage={setPageId} />
+      : gone ? <NoSitePlaceholder />
       : <div className="grid min-h-0 flex-1 place-items-center p-6">
         {older ? null
           : error ? <div className="space-y-2 text-center"><p role="alert" className="text-[#8a4a2e]">{error}</p><button type="button" onClick={() => void read()} className={LINK}>{BUILDER.retry}</button></div>
@@ -301,6 +317,7 @@ export default function WebsiteBuilder({ userId, firstName }: { userId: string; 
       </div>}
     {/* Three versions side by side need more room than one question. */}
     {(card || moveCard) && <div className={`w-full flex-none self-center ${others.choosing && wide ? 'max-w-[900px]' : 'max-w-[620px]'}`}>{card || moveCard}</div>}
+    {older && startNew.step.name !== 'idle' && startNew.step.name !== 'gone' && <StartNewBox live={older.live} reviews={!!older.startNew?.reviews} step={startNew.step} back={startNew.backRef} skipBack={startNew.skipBackRef} onConfirm={() => void startNew.confirm()} onClose={startNew.close} onAskSupport={startNew.askSupport} />}
     {/* The phone's or computer's own photo chooser. */}
     {ready && <input ref={picker} data-photo-input type="file" accept="image/*" tabIndex={-1} aria-hidden className="hidden" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) choosePhoto(file); }} />}
     {/* Always one press away, also right after publishing, because the publish card points to it. */}
@@ -310,7 +327,7 @@ export default function WebsiteBuilder({ userId, firstName }: { userId: string; 
   const line = stripOf(work), strip = line && { busy: line.busy, text: line.line === 'working' ? BUILDER.stripWorking(line.part) : line.line === 'done' ? BUILDER.stripDone(line.part) : line.line === 'ask' ? BUILDER.stripAsk : line.line === 'failed' ? BUILDER.stripFailed : BUILDER.stripUnknown };
   const statusNow = (id: Id) => (jobs.some(job => job.agentId === id && job.state === 'running') || (id === 'webster' && stage === 'moving') ? 'working' as const : statusOf(id));
   // No website yet: the start fills the page. With another agent chosen it stays beside their conversation.
-  const start = site?.state === 'none' ? <StartScreen info={site.start} onChanged={() => read()} /> : null;
+  const start = !startNew.held && site?.state === 'none' ? <StartScreen info={site.start} focusOnMount={startNew.focusStart} onChanged={() => read()} /> : null;
   if (start && selected === 'webster') return <BuilderFrame wide={wide} agent={getAiAgent('webster')} statusOf={statusNow} onAgent={id => open(id)} page={start} pageLabel={BUILDER.start} />;
   return <BuilderFrame wide={wide} agent={getAiAgent(selected)} statusOf={statusNow} onAgent={id => open(id)} strip={strip} onSite={() => setSelected('webster')}
     pages={ready?.pages || olderPages} pageId={ready?.pageId || olderShown?.id || ''} onPage={older ? setOlderPage : setPageId}

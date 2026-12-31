@@ -709,11 +709,10 @@ export function EmailComposer({ open, onClose, contacts, initialContactIds, init
           {/* ---------------- Step 3: Delivery ---------------- */}
           {step === 3 && (
             <div className="space-y-4 max-w-2xl">
-              <div data-coach="ec-delivery" className="grid sm:grid-cols-3 gap-2">
+              <div data-coach="ec-delivery" className="grid sm:grid-cols-2 gap-2">
                 {([
                   { v: 'now', icon: Send, title: 'Send now', desc: 'Goes out immediately.' },
                   { v: 'schedule', icon: CalendarClock, title: 'Schedule', desc: 'Pick a date and time.' },
-                  { v: 'sequence', icon: ListOrdered, title: 'Start a sequence', desc: 'Intro plus gentle follow-ups; stops on reply.' },
                 ] as Array<{ v: Mode; icon: typeof Send; title: string; desc: string }>).map((o) => (
                   <button key={o.v} type="button" data-agent-send="choice-only" onClick={() => setMode(o.v)} className={`text-left rounded-lg border p-3 transition-colors ${mode === o.v ? 'border-violet-500 bg-violet-50/60 dark:bg-violet-950/30' : 'hover:bg-muted/40'}`}>
                     <span className="text-sm font-medium flex items-center gap-1.5"><o.icon className="w-4 h-4" /> {o.title}</span>
@@ -729,23 +728,6 @@ export function EmailComposer({ open, onClose, contacts, initialContactIds, init
                     <Checkbox checked={respectWindow} onCheckedChange={(v) => setRespectWindow(v === true)} className="mt-0.5" />
                     <span>Keep it inside business hours (Mon–Fri, {prefs?.preference.sendWindowStart ?? 8}:00–{prefs?.preference.sendWindowEnd ?? 17}:00 in the recipient&apos;s time zone). If your time falls outside, it moves to the next window.</span>
                   </label>
-                </div>
-              )}
-              {mode === 'sequence' && (
-                <div className="space-y-2 rounded-lg border p-3">
-                  <Label>Sequence</Label>
-                  <Select value={sequenceId} onValueChange={setSequenceId}>
-                    <SelectTrigger className="h-9 text-sm max-w-md"><SelectValue placeholder="Choose a sequence" /></SelectTrigger>
-                    <SelectContent>{sequences.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}{s.isDefault ? ' (default)' : ''}</SelectItem>)}</SelectContent>
-                  </Select>
-                  {chosenSequence && (
-                    <ol className="text-xs space-y-1 mt-2">
-                      {chosenSequence.steps.filter((s) => s.enabled).map((s, i) => (
-                        <li key={i} className="flex gap-2"><Badge variant="outline" className="text-[10px] shrink-0">Day {s.dayOffset}</Badge> <span>{i === 0 ? 'Your message above' : s.name}{s.channel === 'handwritten' ? ' · handwritten card' : ''}</span></li>
-                      ))}
-                    </ol>
-                  )}
-                  <p className="text-[11px] text-muted-foreground">Follow-ups stop automatically when they reply, click your link, opt out, or move stages.</p>
                 </div>
               )}
               <div className="rounded-lg bg-muted/40 p-3 text-xs space-y-1.5">

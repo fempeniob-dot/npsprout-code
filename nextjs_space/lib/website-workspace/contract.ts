@@ -54,6 +54,8 @@ export type OlderSite = {
   live: boolean;
   publicPath: string;
   move: MoveOffer;
+  /** Missing unless the member can choose to delete and start again. */
+  startNew?: { reviews: boolean };
 };
 export type MoveOffer = {
   /** False: our team has to look first. */

@@ -54,14 +54,14 @@ const wide = 'mx-auto flex min-h-full w-full max-w-[760px] flex-col gap-3.5 lg:g
 /** On a phone the buttons stay in reach while the list scrolls. */
 const Buttons = ({ children }: { children: ReactNode }) => <div className="flex flex-wrap items-center gap-2 max-lg:sticky max-lg:bottom-0 max-lg:z-10 max-lg:mt-auto max-lg:bg-[#f2f6f2] max-lg:pb-4 max-lg:pt-3">{children}</div>;
 
-export default function StartScreen({ info, onChanged }: { info: StartInfo; onChanged: () => Promise<unknown> | void }) {
+export default function StartScreen({ info, onChanged, focusOnMount = false }: { info: StartInfo; onChanged: () => Promise<unknown> | void; focusOnMount?: boolean }) {
   const [phase, setPhase] = useState<Phase>({ name: 'auto' }), [busy, setBusy] = useState<'start' | 'stop' | ''>('');
   const [look, setLook] = useState(info.kept?.look || (info.fits ? info.looks[0] : '')), [goal, setGoal] = useState(info.kept?.goal || '');
   const [answers, setAnswers] = useState<StartAnswer[]>(info.kept?.answers || []);
   const heading = useRef<HTMLHeadingElement>(null), entered = useRef(false), questions = info.questions, making = !!info.making;
 
   const shown = making ? 'making' : !info.enough ? 'noinfo' : phase.name === 'auto' ? (info.ended || 'look') : phase.name === 'question' ? `question-${phase.index}` : phase.name;
-  useEffect(() => { if (entered.current) heading.current?.focus(); entered.current = true; }, [shown]);
+  useEffect(() => { if (entered.current || focusOnMount) heading.current?.focus(); entered.current = true; }, [shown, focusOnMount]);
   useEffect(() => {
     if (!making) { setBusy(old => (old === 'stop' ? '' : old)); return; }
     // From here on the server says how it stands, also when it ends.

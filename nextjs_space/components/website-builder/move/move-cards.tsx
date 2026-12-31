@@ -1,19 +1,23 @@
 'use client';
 // The cards of a move, word for word from the approved design.
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import { PILL_GO, PILL_QUIET } from '@/components/ai-team/change-card';
 import { MOVE } from '@/lib/ai-team/builder-words';
 import type { MovedCopy } from '@/lib/website-workspace/contract';
 import { Card } from '../builder-cards';
+import { START_NEW } from './start-new-words';
 
 const ROW = 'flex flex-wrap items-center gap-2', LIST = 'list-disc space-y-1.5 pl-5 [overflow-wrap:anywhere]';
 const help = () => window.dispatchEvent(new CustomEvent('np:open-support'));
 
-export function OfferCard({ live, changes, onMove }: { live: boolean; changes: string[]; onMove: () => void }) {
+export function OfferCard({ live, changes, onMove, onStartNew, startNewRef }: { live: boolean; changes: string[]; onMove: () => void; onStartNew?: () => void; startNewRef?: Ref<HTMLButtonElement> }) {
   return <Card title={MOVE.offerTitle} role="region">
     <p>{MOVE.offer}{live ? ` ${MOVE.offerLive}` : ''}</p>
     {!!changes.length && <><p className="font-bold">{MOVE.changes}</p><ul className={LIST}>{changes.map(line => <li key={line}>{line}</li>)}</ul></>}
-    <div className={ROW}><button type="button" onClick={onMove} className={PILL_GO}>{MOVE.move}</button></div>
+    <div className={ROW}>
+      <button type="button" onClick={onMove} className={PILL_GO}>{MOVE.move}</button>
+      {onStartNew && <button ref={startNewRef} type="button" onClick={onStartNew} className={PILL_QUIET}>{START_NEW.button}</button>}
+    </div>
   </Card>;
 }
 
@@ -33,10 +37,13 @@ export function NotMovedCard({ live, error, onRetry }: { live: boolean; error?: 
   </Card>;
 }
 
-export function CannotMoveCard({ live }: { live: boolean }) {
+export function CannotMoveCard({ live, onStartNew, startNewRef }: { live: boolean; onStartNew?: () => void; startNewRef?: Ref<HTMLButtonElement> }) {
   return <Card title={MOVE.cannotTitle} role="status">
     <p>{MOVE.cannot}{live ? ` ${MOVE.liveSame}` : ''}</p>
-    <div className={ROW}><button type="button" onClick={help} className={PILL_GO}>{MOVE.askHelp}</button></div>
+    <div className={ROW}>
+      <button type="button" onClick={help} className={PILL_GO}>{MOVE.askHelp}</button>
+      {onStartNew && <button ref={startNewRef} type="button" onClick={onStartNew} className={PILL_QUIET}>{START_NEW.button}</button>}
+    </div>
   </Card>;
 }
 

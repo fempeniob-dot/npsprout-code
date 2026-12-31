@@ -41,6 +41,12 @@ export async function POST(req: NextRequest) {
   const subject = typeof b.subject === 'string' ? b.subject.trim() : '';
   const body = typeof b.body === 'string' ? b.body.trim() : '';
   const mode: string = typeof b.mode === 'string' ? b.mode : 'now';
+  if (mode === 'sequence') {
+    return NextResponse.json(
+      { code: 'review_required', error: 'Starting a sequence from here is temporarily turned off until each email can be reviewed first.' },
+      { status: 410 },
+    );
+  }
   const contactIds: string[] = Array.isArray(b.contactIds) ? b.contactIds.filter((x: unknown) => typeof x === 'string').slice(0, 100) : [];
   const requestId = typeof b.requestId === 'string' ? b.requestId.slice(0, 80) : null;
   let overrideRecent = Boolean(b.overrideRecent);
