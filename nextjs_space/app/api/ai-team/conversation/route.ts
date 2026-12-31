@@ -32,6 +32,9 @@ export async function GET(req: Request) {
   });
   conv?.messages.reverse();
   if (!conv) return NextResponse.json({ conversationId: null, messages: [] }, { headers: { 'Cache-Control': 'no-store' } });
+  // What another agent changed after a handover stays on that agent's message, so there is one saved change with one Undo.
+  const elsewhere = conv.messages.flatMap((m) => { const id = (m.meta as { changesFrom?: unknown } | null)?.changesFrom; return typeof id === 'string' ? [id] : []; });
+  const handed = new Map(elsewhere.length ? (await prisma.copilotMessage.findMany({ where: { id: { in: elsewhere }, conversation: { userId } }, select: { id: true, meta: true } })).map((m) => [m.id, publicChanges(m.meta)] as const) : []);
   return NextResponse.json(
     {
       conversationId: conv.id,
@@ -56,6 +59,7 @@ export async function GET(req: Request) {
               research?: unknown;
               source?: string;
               answers?: string[];
+              changesFrom?: string;
             } | null) || {};
           const execution = meta.kind === 'browser' && meta.executionId ? conv.messages.find(row => row.id === meta.executionId && row.role === 'system')?.meta as Record<string, unknown> | undefined : undefined;
           const research = readResearchEvidence(execution?.research, meta.executionId, agent.copilotAgentId);
@@ -67,7 +71,7 @@ export async function GET(req: Request) {
             attachments: meta.attachments || [],
             toolResults: readToolResults(meta.toolResults),
             ...(meta.source === 'remote_browser' && meta.executionId ? { executionId: meta.executionId, research: readResearchEvidence(meta.research, meta.executionId, agent.copilotAgentId) } : {}),
-            ...(publicChanges(meta).length ? { changes: publicChanges(meta) } : {}),
+            ...(publicChanges(meta).length ? { changes: publicChanges(meta) } : meta.changesFrom && handed.get(meta.changesFrom)?.length ? { changes: handed.get(meta.changesFrom), changesFrom: meta.changesFrom } : {}),
             ...(meta.pendingAction ? { pendingAction: meta.pendingAction } : {}),
             ...(readJob(meta) ? { jobState: stateNow(readJob(meta)!, Date.now()) } : {}),
             ...(meta.answers?.length && !meta.resolved && m.id === conv.messages.at(-1)?.id ? { answers: meta.answers } : {}),

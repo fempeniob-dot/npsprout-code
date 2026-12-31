@@ -261,7 +261,7 @@ export default function WebsiteBuilder({ userId, firstName }: { userId: string; 
     : failedTask === 'versions' ? notMade(VERSIONS.failedMore, async () => { if (!others.remake()) return again(); dismiss(); }, dismiss)
     : failedTask === 'photo' ? <NotAddedCard title={PHOTO.failed} words={PHOTO.failedMore} onRetry={() => retryPicture('website')} onCancel={() => { dismiss(); photo.forget(); }} />
     : failedTask === 'example' ? <NotAddedCard title={BUILDER.failed} words={BUILDER.failedOther} onRetry={() => retryPicture('example')} onCancel={() => { dismiss(); photo.forget(); }} />
-    : outcome === 'failed' && !work.ended!.task ? <FailedCard check={!!work.ended!.check} onRetry={again} onReword={() => { const old = refOf(work.ended!.part); if (old) choose(old); else { dismiss(); tell('focus'); } }} />
+    : outcome === 'failed' && !work.ended!.task ? <FailedCard check={!!work.ended!.check} noAnswer={!!work.ended!.noAnswer} onRetry={again} onReword={() => { const old = refOf(work.ended!.part); if (old) choose(old); else { dismiss(); tell('focus'); } }} />
     : draftNew && !looked && resting ? <FirstDraftCard count={ready.missing.length} onAdd={() => go({ type: 'publish' })} onLook={() => setLooked(true)} />
     : outcome === 'done' && change?.photo ? <PhotoDoneCard key={change.id} messageId={work.ended!.reply!.id} change={change} onChange={next => setEnded(old => old?.reply ? { ...old, reply: { ...old.reply, change: next } } : old)} />
     : outcome === 'done' && change ? <DoneCard key={change.id} messageId={work.ended!.reply!.id} change={change} onChange={next => setEnded(old => old?.reply ? { ...old, reply: { ...old.reply, change: next } } : old)} onVersions={() => go({ type: 'versions' })} />

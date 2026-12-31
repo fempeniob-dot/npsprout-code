@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { makeStart } from '../lib/ai-team/website-start';
 import { noticeWords } from '../components/ai-team/finished-notice';
+import { outcomeOf } from '../lib/ai-team/builder-state';
 import { factsFrom } from '../lib/website-start/facts';
 import { plainWords } from '../lib/website-start/pages';
 import { WebsiteExistsError } from '../lib/website-start/save';
@@ -14,6 +15,8 @@ console.error = () => {};
 (async () => {
   const good = await run();
   assert.equal(good.state, 'done'); assert.equal(saved, 1);
+  // The answer brings the card with "Open my website", with the pages that were really saved.
+  assert.equal(good.change?.title, 'Made the first draft of your website'); assert.match(good.change!.lines[0], /^Pages: Home, /); assert.equal(good.change!.live, false);
   assert.deepEqual(good.steps, ['Reading your Practice Information', 'Writing your pages', 'Checking the pages']);
 
   // Stopped at each point: nothing is saved, and Stop does not wait for the writing.
@@ -30,10 +33,12 @@ console.error = () => {};
   assert.equal((await run(never, { save: async () => { throw new Error('lost'); } })).state, 'failed'); assert.equal(saved, 0);
   // The answer got lost after saving: the website is there, so it is not called failed.
   there = true; assert.equal((await run(never, { save: async () => { throw new Error('lost'); } })).state, 'done');
-  assert.match((await run(never, { save: async () => { throw new WebsiteExistsError(); } })).text, /already have a website/);
+  const second = await run(never, { save: async () => { throw new WebsiteExistsError(); } });
+  assert.match(second.text, /already have a website/); assert.equal(second.change, undefined, 'no card for a draft that was not made');
 
   const job: any = { id: 'j', agentId: 'webster', at: 0, state: 'done', words: '', steps: [], ahead: 0, seen: false, start: true };
   assert.equal(noticeWords(job, 'finished').text, 'Your first draft is ready.');
   assert.equal(noticeWords({ ...job, state: 'failed' }, 'failed').text, 'Nothing was changed.');
+  assert.equal(outcomeOf({ ...job, reply: { id: 'm', kind: 'say', text: '', change: good.change } }), 'reply', 'My Website shows the draft itself, not a change in it');
   console.log('website-start-job: ok'); process.exit(0);
 })().catch(e => { console.log(e); process.exit(1); });

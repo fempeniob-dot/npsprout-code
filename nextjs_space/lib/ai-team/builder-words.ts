@@ -20,6 +20,7 @@ export const BUILDER = {
   workingMore: 'Writing the change, then checking the page.', liveStays: 'Your live website stays as it is.', stop: 'Stop',
   failed: 'That change did not work',
   failedCheck: 'The page did not pass its check, so nothing was changed.', failedOther: 'Something went wrong, so nothing was changed.',
+  failedAi: 'The AI is not answering right now, so nothing was changed. Try again in a few minutes.',
   kept: 'Your words are saved in the box.', retry: 'Try again', reword: 'Say it another way',
   done: 'Changed in your draft', before: 'Before', after: 'After', onlyThis: 'Nothing else on your website changed.',
   undo: 'Undo', versions: 'Earlier versions',
