@@ -1,6 +1,8 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import webpush from 'web-push';
 import { SAFE_URGENT_PUSH } from './channel-contracts';
+import { withThreadOf } from './member-inbound';
 
 /**
  * IN-07: push alerts to the practice's phones (installed web app / phone browser).
@@ -45,7 +47,7 @@ export async function sendPushToPractice(userId: string, payload: PushPayload) {
       } catch (e) {
         const code = (e as { statusCode?: number })?.statusCode;
         if (code === 404 || code === 410) gone.push(s.id);
-        else console.error('[push] send failed', code, (e as Error)?.message);
+        else console.error('[push] send failed', code ?? (e instanceof Error ? e.name : 'error'));
       }
     }),
   );
@@ -74,27 +76,46 @@ export async function handOffToStaff(conversationId: string, reason: string) {
   return { ok: true as const, push };
 }
 
-/** An inbound message matched crisis language: tag the thread, stop the AI, alert every phone. The message text is never used or sent. */
-export async function flagCrisis(conversationId: string, _excerpt: string, at = new Date()) {
-  const c = await prisma.msgConversation.findUnique({ where: { id: conversationId } });
-  if (!c) return { ok: false as const };
-  const tags = c.tags.includes('crisis') ? c.tags : [...c.tags, 'crisis'];
-  const ops = [
-    prisma.msgConversation.update({ where: { id: c.id }, data: { tags, crisisAt: at, ...(c.handling === 'ai' ? { handling: 'handed_off' } : {}) } }),
-    prisma.msgMessage.create({
-      data: {
-        conversationId: c.id,
-        direction: 'outbound',
-        kind: 'system',
-        body: c.handling === 'ai' ? 'Crisis language detected. The AI assistant stopped; staff alerted.' : 'Crisis language detected. Staff alerted.',
-        authorType: 'system',
-        authorName: 'System',
-        deliveryStatus: 'received',
-        createdAt: new Date(at.getTime() + 1),
-      },
-    }),
-  ];
-  await prisma.$transaction(ops);
-  const push = await sendPushToPractice(c.userId, { kind: 'crisis', tag: `crisis-${c.id}`, ...SAFE_URGENT_PUSH, url: threadUrl(c.id) });
+/**
+ * An inbound message matched crisis language: tag the thread, stop the AI, alert every phone. The message text is never used or sent.
+ * `message` is the message this is about: a join may have moved it to another thread since. The alert goes out also when the thread
+ * cannot be found or marked. The link then opens the inbox.
+ */
+export async function flagCrisis(conversationId: string, _excerpt: string, at = new Date(), message?: { userId: string; id: string }) {
+  const about = message ?? (await newestIn(conversationId));
+  if (!about) return { ok: false as const };
+  const { userId, id } = about;
+  let threadId: string | null = null;
+  try {
+    threadId = await withThreadOf(userId, id, (tx, thread) => markCrisis(tx, thread, at));
+  } catch (e) {
+    console.error('[messaging] crisis thread not marked', e instanceof Error ? e.name : 'error');
+    // For the link only. Without it the alert opens the inbox.
+    threadId = await prisma.msgMessage.findFirst({ where: { id, conversation: { userId } }, select: { conversationId: true } }).then((m) => m?.conversationId ?? null, () => null);
+  }
+  const push = await sendPushToPractice(userId, { kind: 'crisis', tag: `crisis-${threadId ?? conversationId}`, ...SAFE_URGENT_PUSH, url: threadId ? threadUrl(threadId) : '/inbox?tab=messages' });
   return { ok: true as const, push };
+}
+
+async function newestIn(conversationId: string) {
+  const m = await prisma.msgMessage.findFirst({ where: { conversationId }, orderBy: { createdAt: 'desc' }, select: { id: true, conversation: { select: { userId: true } } } });
+  return m && { id: m.id, userId: m.conversation.userId };
+}
+
+async function markCrisis(tx: Prisma.TransactionClient, c: { id: string; tags: string[]; handling: string }, at: Date) {
+  const tags = c.tags.includes('crisis') ? c.tags : [...c.tags, 'crisis'];
+  await tx.msgConversation.update({ where: { id: c.id }, data: { tags, crisisAt: at, ...(c.handling === 'ai' ? { handling: 'handed_off' } : {}) } });
+  await tx.msgMessage.create({
+    data: {
+      conversationId: c.id,
+      direction: 'outbound',
+      kind: 'system',
+      body: c.handling === 'ai' ? 'Crisis language detected. The AI assistant stopped; staff alerted.' : 'Crisis language detected. Staff alerted.',
+      authorType: 'system',
+      authorName: 'System',
+      deliveryStatus: 'received',
+      createdAt: new Date(at.getTime() + 1),
+    },
+  });
+  return c.id;
 }

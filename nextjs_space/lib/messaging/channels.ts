@@ -8,7 +8,7 @@ import { fakeProvidersEnabled, getInboxFlags, type InboxFlags } from './flags';
 import { formatPhone, twilioConfigured } from './twilio';
 import { pretendNumberFor, pretendTextsEnabled } from './providers/simulated';
 import { isPretendId, pretendMetaEnabled } from './providers/simulated-meta';
-import type { ChannelKind, ChannelStatus, ChannelView, ChannelsResponse } from './channel-contracts';
+import type { ChannelKind, ChannelStatus, ChannelView, ChannelsResponse, MetaSignInKind } from './channel-contracts';
 
 type DbLike = typeof prisma | Prisma.TransactionClient;
 
@@ -182,7 +182,8 @@ export async function readWebsiteChatState(userId: string, db: DbLike = prisma):
   };
 }
 
-type AccountMeta = { accountId?: string; tokenEndsAt?: string };
+/** WhatsApp also keeps its account, the readable number, and the number's PIN. The PIN is sealed like a token and never leaves the server. */
+type AccountMeta = { accountId?: string; tokenEndsAt?: string; wabaId?: string; displayPhone?: string; pinSealed?: string };
 export const accountMeta = (meta: unknown): AccountMeta => (meta && typeof meta === 'object' && !Array.isArray(meta) ? (meta as AccountMeta) : {});
 /** Meta told us when the permission ends, and that moment has passed. */
 export function tokenEnded(meta: unknown, now = Date.now()): boolean {
@@ -192,12 +193,12 @@ export function tokenEnded(meta: unknown, now = Date.now()): boolean {
 /** Which account this row is for. A disconnected row keeps the id in `meta`, so the account is free for others but we still know it. */
 export const accountOf = (row: { externalId?: string | null; meta: unknown }) => row.externalId ?? accountMeta(row.meta).accountId ?? null;
 
-/** The member's connected Messenger or Instagram account, or null. Earlier, disconnected accounts keep a row of their own for their conversations. */
+/** The member's connected Messenger, Instagram or WhatsApp account, or null. Earlier, disconnected accounts keep a row of their own for their conversations. */
 export const connectedAccount = <T extends { kind: string; status: string; externalId?: string | null }>(rows: T[], kind: string, pretend = pretendMetaEnabled()): T | null =>
   rows.find((row) => row.kind === kind && (row.status === 'active' || row.status === 'error') && !!row.externalId && isPretendId(row.externalId) === pretend) ?? null;
 
 /** Plain words, always ours: Meta's own text is never shown. */
-export const needsConnectingAgain = (kind: 'facebook' | 'instagram') => `${kind === 'facebook' ? 'Messenger' : 'Instagram'} no longer lets us send your replies. Connect it again.`;
+export const needsConnectingAgain = (kind: MetaSignInKind) => `${kind === 'whatsapp' ? 'WhatsApp' : kind === 'facebook' ? 'Messenger' : 'Instagram'} no longer lets us send your replies. Connect it again.`;
 
 function mapSocialStatus(row: SafeChannelRow | null | undefined): ChannelStatus {
   if (!row || row.status === 'disabled') return 'not_connected';
@@ -278,7 +279,7 @@ export function serializeChannelView(
     kind,
     status,
     accountName: status === 'not_connected' ? null : accountName,
-    lastError: status !== 'needs_attention' ? null : kind === 'whatsapp' ? channel?.lastError ?? 'Reconnect this channel to keep replying.' : needsConnectingAgain(kind),
+    lastError: status !== 'needs_attention' ? null : needsConnectingAgain(kind),
     canSimulate,
   };
 }
@@ -313,13 +314,14 @@ export async function listMemberChannels(
 
   const byKind = new Map<string, SafeChannelRow>();
   for (const row of rows) if (!byKind.has(row.kind)) byKind.set(row.kind, row);
-  const social = (kind: ChannelKind) => (kind === 'facebook' || kind === 'instagram' ? connectedAccount(rows, kind, canSimulateHere) : byKind.get(kind) ?? null);
+  const isSocial = (kind: ChannelKind) => kind === 'facebook' || kind === 'instagram' || kind === 'whatsapp';
+  const social = (kind: ChannelKind) => (isSocial(kind) ? connectedAccount(rows, kind, canSimulateHere) : byKind.get(kind) ?? null);
 
   const kinds: ChannelKind[] = ['website', 'facebook', 'instagram', 'whatsapp', 'sms', 'email'];
   const channels = kinds.map((kind) =>
     serializeChannelView(kind, {
       flags,
-      canSimulate: kind === 'sms' || kind === 'facebook' || kind === 'instagram' ? canSimulateHere : canSimulate,
+      canSimulate: kind === 'sms' || isSocial(kind) ? canSimulateHere : canSimulate,
       channel: social(kind),
       websiteState,
       sms,
@@ -331,25 +333,27 @@ export async function listMemberChannels(
 
 /**
  * Disconnects a member's Meta/WhatsApp channel by clearing `tokenSealed` and disabling it while preserving past threads.
- * A Messenger or Instagram account is then free again: nothing comes in for this practice any more, and another practice that
+ * The account or number is then free again: nothing comes in for this practice any more, and another practice that
  * manages the account may connect it. The row keeps the account's id in `meta`, so connecting the same account again brings its conversations back.
+ * A WhatsApp number also keeps its sealed PIN: without it, the number could not be registered again.
  */
 export async function disconnectMemberChannel(
   userId: string,
-  kind: 'facebook' | 'instagram' | 'whatsapp',
+  kind: MetaSignInKind,
   env: Record<string, string | undefined> = process.env,
 ): Promise<ChannelView> {
   await prisma.brandVoiceChannel.updateMany({
     where: { userId, kind },
     data: { tokenSealed: null, status: 'disabled', lastError: null },
   });
-  if (kind !== 'whatsapp') {
-    const rows = await prisma.brandVoiceChannel.findMany({ where: { userId, kind, status: 'disabled', externalId: { not: null } }, select: { id: true, externalId: true } });
+  const rows = await prisma.brandVoiceChannel.findMany({ where: { userId, kind, status: 'disabled', externalId: { not: null } }, select: { id: true, externalId: true, meta: true } });
+  for (const row of rows) {
+    const { pinSealed } = accountMeta(row.meta);
     // Only while it is still disconnected: a sign-in that finished at this very moment stays.
-    for (const row of rows) await prisma.brandVoiceChannel.updateMany({ where: { id: row.id, status: 'disabled' }, data: { externalId: null, meta: { accountId: row.externalId! } } });
+    await prisma.brandVoiceChannel.updateMany({ where: { id: row.id, status: 'disabled' }, data: { externalId: null, meta: { accountId: row.externalId!, ...(pinSealed ? { pinSealed } : {}) } } });
   }
   const flags = getInboxFlags(env);
-  return serializeChannelView(kind, { flags, canSimulate: kind === 'whatsapp' ? fakeProvidersEnabled(env) : pretendTextsEnabled(env), channel: null });
+  return serializeChannelView(kind, { flags, canSimulate: pretendTextsEnabled(env), channel: null });
 }
 
 type SmsChange = { ok: true; channel: ChannelView } | { ok: false; error: string };

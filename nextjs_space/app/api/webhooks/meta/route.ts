@@ -1,6 +1,7 @@
 import { after } from 'next/server';
 import { parseWebhook, verifyChallenge, verifyWebhookSignature } from '@/lib/brand-voice/meta';
 import { handleMetaEvent, receiveMetaEvents } from '@/lib/brand-voice/inbound';
+import { receiveWhatsApp } from '@/lib/messaging/whatsapp';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -14,7 +15,7 @@ export async function GET(req: Request) {
 }
 
 /**
- * Facebook Page + Instagram messaging events. The X-Hub-Signature-256 HMAC of the raw body must match the
+ * Facebook Page, Instagram and WhatsApp messaging events. The X-Hub-Signature-256 HMAC of the raw body must match the
  * app secret. Messages for a member are saved before the answer, and an error answer makes Meta send them again.
  * Admin channels are answered by the assistant, which is slow, so that happens after the response is sent. It runs for every call,
  * also after an error answer: a repeated event is recognised by its message id and gets no second reply.
@@ -28,7 +29,8 @@ export async function POST(req: Request) {
   } catch {
     return new Response('Bad request', { status: 400 });
   }
-  const { saved, forAdmins } = await receiveMetaEvents(parseWebhook(body));
+  const { saved: metaSaved, forAdmins } = await receiveMetaEvents(parseWebhook(body));
+  const saved = (await receiveWhatsApp(body)) && metaSaved;
   if (forAdmins.length) {
     after(async () => {
       for (const event of forAdmins) {

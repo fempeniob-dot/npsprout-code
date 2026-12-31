@@ -347,7 +347,7 @@ const part = async (name: string, work: () => Promise<void>) => { try { await wo
     slow = true; const twice = { body: 'See you soon.', clientRequestId: 'request-0004' }; const both = await Promise.all([reply(id, twice), reply(id, twice)]); assert.equal(emails.length, 2); assert.equal(both.filter(r => r.body.deduplicated).length, 1);
     const row = messagesOf(id).find(m => m.body === 'See you soon.')!; row.deliveryStatus = 'failed'; await Promise.all([reply(id, twice), reply(id, twice)]); assert.equal(emails.length, 3); slow = false;
     // After the email left, a lost connection must not lead to a second email.
-    breakOn = (table, action) => table === 'msgMessage' && action === 'update'; await assert.rejects(reply(id, { body: 'One more thing.', clientRequestId: 'request-0005' })); breakOn = null; assert.equal((await reply(id, { body: 'One more thing.', clientRequestId: 'request-0005' })).body.deduplicated, true); assert.equal(emails.length, 4);
+    breakOn = (table, action) => table === 'msgMessage' && action === 'updateMany'; assert.equal((await reply(id, { body: 'One more thing.', clientRequestId: 'request-0005' })).body.deliveryStatus, 'sent'); breakOn = null; assert.equal((await reply(id, { body: 'One more thing.', clientRequestId: 'request-0005' })).body.deduplicated, true); assert.equal(emails.length, 4);
     await reply(id, { body: 'Only here.', via: 'channel' }); assert.equal(emails.length, 4);
     optedOut.add('morgan@example.test'); const stop = await reply(id, { body: 'Hello again', clientRequestId: 'request-0006' }); assert.equal(stop.body.deliveryStatus, 'failed'); assert.match(stop.body.warning, /opted out/); assert.equal(emails.length, 4);
   });

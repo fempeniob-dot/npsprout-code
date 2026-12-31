@@ -403,7 +403,7 @@ const part = async (name: string, work: () => Promise<void>) => {
     env.INBOX_META_ENABLED = 'false';
     assert.equal((await startConnect('facebook')).status, 403);
     env.INBOX_META_ENABLED = 'true';
-    assert.equal((await startConnect('whatsapp')).status, 400);
+    assert.equal((await startConnect('whatsapp')).status, 403);
     assert.equal((await startConnect('sms')).status, 400);
     assert.equal((await startConnect('bad')).status, 400);
 

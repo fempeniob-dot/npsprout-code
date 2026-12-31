@@ -4,7 +4,7 @@ export const maxDuration = 120;
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { freeUserPreviewActive } from '@/lib/preview-actor';
-import { getInboxFlags } from '@/lib/messaging/flags';
+import { isChannelEnabled } from '@/lib/messaging/flags';
 import { SIGN_IN_COOKIE, checkState, finishSignIn, kindOfCookie, signInCookie, useStateOnce } from '@/lib/messaging/meta-connect';
 import type { ChannelConnectResult, MetaSignInKind } from '@/lib/messaging/channel-contracts';
 
@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
     const session = await auth();
     const userId = session?.user?.id;
     if (!userId) return back(kind, 'expired');
-    if (freeUserPreviewActive(session) || !getInboxFlags().meta) return back(kind, 'failed');
+    if (freeUserPreviewActive(session) || !isChannelEnabled(kind)) return back(kind, 'failed');
     const started = checkState(state, cookie, userId);
     if (!started || !(await useStateOnce(state!))) return back(kind, 'expired');
     kind = started;

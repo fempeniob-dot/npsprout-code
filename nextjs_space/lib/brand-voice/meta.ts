@@ -87,9 +87,9 @@ export interface MetaEvent {
   metadata?: string;
 }
 
-type Json = Record<string, unknown>;
-const obj = (v: unknown): Json => (v && typeof v === 'object' ? (v as Json) : {});
-const str = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
+export type Json = Record<string, unknown>;
+export const obj = (v: unknown): Json => (v && typeof v === 'object' ? (v as Json) : {});
+export const str = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
 
 /** Flattens a Meta webhook body into message/postback events. Reads, reactions and deletions are dropped. */
 export function parseWebhook(body: unknown): MetaEvent[] {
@@ -167,7 +167,7 @@ export function buildSendRequest(args: SendArgs): { url: string; body: Json } {
 }
 
 /** The connection was never made, so nothing can have been sent. */
-const neverConnected = (error: unknown) =>
+export const neverConnected = (error: unknown) =>
   ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT'].includes(str(obj(error instanceof Error ? (error as { cause?: unknown }).cause : null).code));
 
 export async function sendText(args: SendArgs): Promise<SendResult> {

@@ -7,14 +7,14 @@ import { TEAM_CHANGED } from '@/components/ai-team/team-api';
 import { isFollowups } from '@/lib/ai-team/one-tap';
 import type { FollowupStatus } from '@/lib/outreach/followups';
 import type { SavedReply, StaffMember, ThreadDetail, ThreadSummary } from '@/lib/messaging/conversations';
-import type { ChannelConnectResponse, ChannelPatchRequest, ChannelsResponse, ChannelView, MetaSignInKind } from '@/lib/messaging/channel-contracts';
+import type { ChannelConnectResponse, ChannelPatchRequest, ChannelsResponse, ChannelView, MetaSignInKind, ThreadReplyResponse, WhatsAppTemplatesResponse } from '@/lib/messaging/channel-contracts';
 import type { InboxFlags } from '@/lib/messaging/flags';
 import { EMPTY, type Approval, type Filter, type Message, type Sources } from './messages';
 
-export type Result<T = unknown> = { ok: true; data: T } | { ok: false; error: string; /** No answer came back, so it may have worked. */ unsure?: boolean; /** The email did not go, so the same text may go in the website chat. */ chatInstead?: boolean };
+export type Result<T = unknown> = { ok: true; data: T } | { ok: false; error: string; /** No answer came back, so it may have worked. */ unsure?: boolean; /** The email did not go, so the same text may go in the website chat. */ chatInstead?: boolean; /** What the server answered, e.g. 409. */ status?: number };
 export type Detail = { kind: 'reply'; data: InboxDetail } | { kind: 'mail'; data: NpMessage } | { kind: 'site'; data: Inquiry } | { kind: 'text'; data: ThreadDetail };
 export interface Person { id: string; name: string; practiceName: string | null; email: string | null }
-export interface MergeCandidate { id: string; channel: string; channels: string[]; status: string; lastMessageAt: string; lastPreview: string; contact: { name: string | null; phone: string | null; email?: string | null } }
+export interface MergeCandidate { id: string; channel: string; channels: string[]; status: string; lastMessageAt: string; lastPreview: string; contact: { name: string | null; phone: string | null; phoneDisplay?: string | null; email?: string | null } }
 type Sent = { sent: { sandboxTarget?: string }[]; skipped: { reason: string; label: string; detail?: string }[]; failed: { error: string }[] };
 
 const DEFAULT_FLAGS: InboxFlags = { webChat: false, sms: false, meta: false, whatsapp: false, patientSuggest: false };
@@ -24,10 +24,12 @@ export async function call<T>(path: string, body?: unknown, method = body ? 'POS
   try { response = await fetch(path, { method, cache: 'no-store', ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) }); }
   catch { return { ok: false, error: 'I could not reach NP Sprout. Check your connection and try again.', unsure: true }; }
   const data = await response.json().catch(() => null);
-  return response.ok && data ? { ok: true, data } : { ok: false, error: typeof data?.error === 'string' ? data.error : 'That did not go through. Please try again.' };
+  return response.ok && data ? { ok: true, data } : { ok: false, error: typeof data?.error === 'string' ? data.error : 'That did not go through. Please try again.', status: response.status };
 }
 /** A lost answer is not a "no": sending again could send it twice. */
 const UNSURE = 'I lost the connection, so I cannot tell if this was sent. Check before you send it again.';
+/** The provider gave no clear answer. The server says why; this is for when it does not. */
+export const UNCLEAR = 'We could not confirm that this was sent. Check before you write it again.';
 
 export const INBOX_POLL_MS = 8000;
 
@@ -153,7 +155,7 @@ export function useInbox(filter: Filter, q: string, onCheck?: () => void) {
     if (sent.length) { ids.current.delete(same); return { ok: true, data: { testTo: sent[0].sandboxTarget } }; }
     return { ok: false, error: skipped.length ? [skipped[0].label, skipped[0].detail].filter(Boolean).join(' ') : failed[0]?.error || 'The email service did not accept it.' };
   };
-  const answer = async (detail: Detail, text: string, via?: 'channel' | 'email'): Promise<Result<{ testTo?: string; saved?: string; via?: 'channel' | 'email' }>> => {
+  const answer = async (detail: Detail, text: string, via?: 'channel' | 'email'): Promise<Result<{ testTo?: string; saved?: string; via?: 'channel' | 'email'; /** Nobody can tell if it was sent. */ unclear?: string }>> => {
     if (detail.kind === 'reply') {
       const { reply, contact } = detail.data; if (!contact) return { ok: false, error: 'Say who this is first.' };
       const quote = replyBody(contact.name, reply.fromName || contact.name, reply.receivedAt, reply.main).split('\n\n\n\n').slice(1).join('\n\n');
@@ -164,8 +166,10 @@ export function useInbox(filter: Filter, q: string, onCheck?: () => void) {
       const same = JSON.stringify(['thread', detail.data.id, text, via || 'channel']);
       if (!ids.current.has(same)) ids.current.set(same, crypto.randomUUID());
       const clientRequestId = ids.current.get(same)!;
-      const got = await call<{ deliveryStatus?: string; warning?: string | null }>(`/api/messaging/threads/${id}/reply`, { body: text, clientRequestId, ...(via ? { via } : {}) });
+      const got = await call<Partial<ThreadReplyResponse>>(`/api/messaging/threads/${id}/reply`, { body: text, clientRequestId, ...(via ? { via } : {}) });
       if (!got.ok) return got.unsure ? { ...got, error: UNSURE } : got;
+      // It may be out already, so there is nothing to try again: the same words written once more are a new message.
+      if (got.data.uncertain) { ids.current.delete(same); return { ok: true, data: { via, unclear: got.data.warning || UNCLEAR } }; }
       if (got.data.deliveryStatus === 'failed') return { ok: false, error: got.data.warning || 'This message was not sent.', chatInstead: via === 'email' };
       // Chosen as the only way to answer: when the chat is off, nobody sees it, so the text stays in the box.
       if (via === 'channel' && got.data.deliveryStatus === 'not_connected') return { ok: false, error: got.data.warning || 'This message was not sent.' };
@@ -177,11 +181,22 @@ export function useInbox(filter: Filter, q: string, onCheck?: () => void) {
     if (!got.ok) return got.unsure ? { ...got, error: UNSURE } : got;
     return { ok: true, data: {} };
   };
+  /** Asked when the member opens the template screen, not with every check of the inbox. */
+  const templates = () => call<WhatsAppTemplatesResponse>('/api/messaging/templates');
+  /** The same template with the same words keeps its id, so "Try again" never sends it twice. */
+  const sendTemplate = async (threadId: string, templateId: string, params: string[]): Promise<Result<{ unclear?: string }>> => {
+    const same = JSON.stringify(['template', threadId, templateId, params]); if (!ids.current.has(same)) ids.current.set(same, crypto.randomUUID());
+    const got = await call<Partial<ThreadReplyResponse>>(`/api/messaging/threads/${encodeURIComponent(threadId)}/reply`, { templateId, ...(params.length ? { params } : {}), clientRequestId: ids.current.get(same) });
+    if (!got.ok) return got.unsure ? { ...got, error: UNSURE } : got;
+    if (!got.data.uncertain && ['failed', 'not_connected'].includes(got.data.deliveryStatus || '')) return { ok: false, error: got.data.warning || 'WhatsApp did not accept it.' };
+    ids.current.delete(same);
+    return { ok: true, data: got.data.uncertain ? { unclear: got.data.warning || UNCLEAR } : {} };
+  };
   const draft = (replyId: string, instruction?: string, current?: string) => call<{ draft: string }>('/api/inbox/draft', { replyId, ...(instruction ? { instruction } : {}), ...(current?.trim() ? { current } : {}) });
   const people = async (): Promise<Result<Person[]>> => { const got = await call<(Person & { isSample?: boolean })[]>('/api/referral-contacts'); return got.ok ? { ok: true, data: got.data.filter(one => !one.isSample) } : got; };
   return {
     from: { ...from, replies }, more: older.of === of && older.more, address, phone, staff, savedReplies, practice,
     channels, flags, channelsLoading, channelsError, loadChannels, patchChannel, connectChannel,
-    loading, missing, load, loadOlder, open, move, twinRead, onReply, onSite, patchThread, addNote, addBooking, mergeCandidates, mergeThread, email, answer, draft, people,
+    loading, missing, load, loadOlder, open, move, twinRead, onReply, onSite, patchThread, addNote, addBooking, mergeCandidates, mergeThread, email, answer, templates, sendTemplate, draft, people,
   };
 }

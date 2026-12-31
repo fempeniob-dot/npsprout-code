@@ -1,5 +1,5 @@
 // Inbound traffic: Meta webhook events and website-widget messages, routed into the shared pipeline.
-import { Prisma, type BrandVoiceChannel } from '@prisma/client';
+import type { BrandVoiceChannel } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { appUrl } from '@/lib/jobs/auth';
 import { fillTemplate, mergeTemplates } from './playbook';
@@ -7,6 +7,7 @@ import type { MetaEvent } from './meta';
 import { recordEcho, recordIncoming, respond } from './pipeline';
 import { isChannelEnabled } from '@/lib/messaging/flags';
 import { MEMBER_WIDGET_GREETING, accountUsable, recordMemberInboundMessage, recordMemberMetaEcho } from '@/lib/messaging/member-inbound';
+import { neverSaveable } from '@/lib/messaging/whatsapp';
 import type { WidgetConfigView } from '@/lib/messaging/channel-contracts';
 
 export type MetaOutcome = 'no_channel' | 'duplicate' | 'responded' | 'member_recorded' | 'member_off' | 'echo_own' | 'echo_recorded' | 'echo_ignored' | 'echo_app';
@@ -54,10 +55,6 @@ export async function handleMetaEvent(e: MetaEvent, known?: BrandVoiceChannel | 
   await respond(recorded.messageId);
   return 'responded';
 }
-
-/** The event itself is wrong and can never be saved. Asking Meta for it again would only repeat the error, until Meta stops sending us anything. */
-const neverSaveable = (e: unknown) =>
-  e instanceof Prisma.PrismaClientValidationError || (e instanceof Prisma.PrismaClientKnownRequestError && ['P2000', 'P2006', 'P2020', 'P2023'].includes(e.code));
 
 /**
  * One webhook call can hold events for members and for admins. Members' events are saved here, before Meta gets its answer: when one could

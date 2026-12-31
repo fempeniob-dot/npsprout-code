@@ -1,6 +1,6 @@
 // Mock server wrapper for Item 66 Part 1 channel screens, website chat, and restored "More" thread tools.
 // Wraps fakeInbox() without modifying tests/support/fake-inbox.ts.
-import type { ChannelView } from '@/lib/messaging/channel-contracts';
+import type { ChannelView, WhatsAppTemplateView } from '@/lib/messaging/channel-contracts';
 import type { InboxFlags } from '@/lib/messaging/flags';
 import { fakeInbox } from './fake-inbox';
 
@@ -29,7 +29,7 @@ export function fakeInboxChannels(options: {
     { kind: 'website', status: flags.webChat ? 'off' : 'not_available', live: false, needsPublish: false, widgetKey: 'bvw_testKey1234567890' },
     { kind: 'facebook', status: flags.meta ? 'connected' : 'not_available', accountName: 'Willow Street Psychiatry (sample Page)' },
     { kind: 'instagram', status: flags.meta ? 'needs_attention' : 'not_available', lastError: null },
-    { kind: 'whatsapp', status: 'not_available' },
+    { kind: 'whatsapp', status: flags.whatsapp ? 'connected' : 'not_available', accountName: flags.whatsapp ? '(503) 555-0199' : null },
     { kind: 'sms', status: flags.sms ? 'not_connected' : 'not_available', canSimulate: false },
     { kind: 'email', status: 'connected', accountName: 'maya@npsprout.example' },
   ];
@@ -47,9 +47,18 @@ export function fakeInboxChannels(options: {
   const requestIds = new Set<string>();
   /** Switched off in a test, a reply comes back as not sent, the way the server answers it. */
   const ways = { email: true, chat: true, text: true, meta: true };
+  /** With a sentence in it, the provider gives no clear answer to the next replies on Messenger, Instagram and WhatsApp. */
+  const unclear = { says: '' };
+  /** The approved WhatsApp templates. All made up. */
+  const waTemplates: { templates: WhatsAppTemplateView[]; stale?: boolean } = { templates: [
+    { id: 'tpl1', title: 'Following up', language: 'en_US', body: 'Hello, this is Willow Street Psychiatry. I am following up on your message. Reply here when you have a moment.', paramCount: 0, sample: true },
+    { id: 'tpl2', title: 'About a time', language: 'en_US', body: 'Hello {{1}}, this is Willow Street Psychiatry. Does {{2}} work for you? Reply here, {{1}}, when you have a moment.', paramCount: 2, sample: true },
+    { id: 'tpl3', title: 'Thank you', language: 'en_US', body: 'Thank you, {{1}}. We got your message.', paramCount: 1, sample: true },
+  ] };
   /** Where the sign-in would go. A test puts other things here. */
   const signIn: { authorizeUrl: unknown } = { authorizeUrl: 'https://www.facebook.com/v23.0/dialog/oauth?state=made-up' };
   const channelCalls: { method: string; path: string; body?: any }[] = [];
+  let made = 0;
   const mergedPairs: { into: string; other: string }[] = [];
 
   if (options.includeChannelsThreads) {
@@ -86,7 +95,7 @@ export function fakeInboxChannels(options: {
         id: 'wa1', channel: 'wa', channels: [], status: 'open', handling: 'staff', tags: [], missedCallAt: null,
         contact: { id: 'mcwa1', name: 'Taylor Brooks', phone: '+15035550198', phoneDisplay: '(503) 555-0198', email: null, smsConsent: 'unknown', leadSource: 'wa', smsConsentAt: null, status: 'new' } as any,
         assignedTo: null, lastMessageAt: ago(36), lastPreview: 'Can we talk about next month?', unreadCount: 0,
-        window: { applies: true, open: false, explanation: 'The 24-hour reply time has ended.' },
+        window: { applies: true, open: false, closesAt: ago(12), templatesAllowed: true, explanation: 'The 24-hour reply time has ended. On WhatsApp you can send an approved template now. You can write freely after Taylor replies.' } as any,
         messages: [{ id: 'mwa1', direction: 'inbound', kind: 'message', body: 'Can we talk about next month?', channel: 'wa', authorType: 'contact', authorName: null, deliveryStatus: 'received', error: null, createdAt: ago(36) }],
       } as any,
     );
@@ -111,10 +120,11 @@ export function fakeInboxChannels(options: {
     return newest(messages.filter(one => one.direction === 'inbound')) > newest(messages.filter(one => one.direction !== 'inbound' && one.authorType === 'staff' && ['sent', 'delivered'].includes(one.deliveryStatus)));
   };
   /** The newest reply from a person failed. */
-  const replyFailed = (t: any) => (t.messages || []).filter((one: any) => one.direction !== 'inbound' && one.authorType === 'staff').at(-1)?.deliveryStatus === 'failed';
-  /** Messenger and Instagram: the server closes the time to answer by itself. */
+  const replyFailed = (t: any) => (t.messages || []).filter((one: any) => one.direction !== 'inbound' && one.authorType === 'staff').slice(-1).some((one: any) => one.deliveryStatus === 'failed' && !one.uncertain);
+  /** Messenger, Instagram and WhatsApp: the server closes the time to answer by itself. */
   const windowOf = (t: any) => {
-    if (!['fb', 'ig'].includes(t.channel) || !t.window.open || !t.window.closesAt || +new Date(t.window.closesAt) > Date.now()) return t.window;
+    if (!['fb', 'ig', 'wa'].includes(t.channel) || !t.window.open || !t.window.closesAt || +new Date(t.window.closesAt) > Date.now()) return t.window;
+    if (t.channel === 'wa') return { ...t.window, open: false, explanation: `The 24-hour reply time has ended. On WhatsApp you can send an approved template now. You can write freely after ${t.contact.name ? `${t.contact.name.split(' ')[0]} replies` : 'they reply'}.` };
     return { ...t.window, open: false, explanation: `You can't reply now. ${t.channel === 'ig' ? 'Instagram' : 'Messenger'} allows a reply for 24 hours after their last message. You can write again when ${t.contact.name ? `${t.contact.name.split(' ')[0]} does` : 'they do'}.` };
   };
   const withExtras = (t: any) => ({
@@ -148,9 +158,9 @@ export function fakeInboxChannels(options: {
     }
 
     if (p === '/api/messaging/channels/connect' && method === 'POST') {
-      if (!flags.meta) return fail(403, 'Messenger and Instagram are not available yet.');
+      if (body.kind === 'whatsapp' ? !flags.whatsapp : !flags.meta) return fail(403, 'This channel is not available yet.');
       const ch = channels.find(c => c.kind === body.kind);
-      if (!ch || !['facebook', 'instagram'].includes(body.kind)) return fail(400, 'Choose Messenger or Instagram.');
+      if (!ch || !['facebook', 'instagram', 'whatsapp'].includes(body.kind)) return fail(400, 'Choose Messenger, Instagram or WhatsApp.');
       if (ch.status === 'connected') return fail(409, 'This channel is already connected.');
       return ok({ ...signIn });
     }
@@ -181,6 +191,12 @@ export function fakeInboxChannels(options: {
       }
     }
 
+    if (p === '/api/messaging/templates' && method === 'GET') {
+      if (!flags.whatsapp) return fail(403, 'WhatsApp is not available yet.');
+      if (channels.find(c => c.kind === 'whatsapp')?.status !== 'connected') return fail(409, 'Connect WhatsApp to send a template.');
+      return ok({ ...waTemplates });
+    }
+
     if (p === '/api/messaging/threads' && method === 'GET') {
       const filter = url.searchParams.get('filter');
       const list = base.db.texts.filter(one => (one.status === 'closed') === (filter === 'closed')).map(withExtras);
@@ -200,21 +216,27 @@ export function fakeInboxChannels(options: {
           return ok({ ok: true, deliveryStatus: 'sent', deduplicated: true, warning: null, thread: withExtras(one) });
         }
         if (one.channel === 'sms' && one.contact.smsConsent === 'opted_out') return fail(400, 'This contact replied STOP; texting them again is blocked.');
-        const meta = ['fb', 'ig'].includes(one.channel), time: any = windowOf(one);
-        if (meta && !time.open) return new Response(JSON.stringify({ error: time.explanation, windowClosed: true }), { status: 400 });
-        const via = body.via || 'channel';
-        const status = (via === 'email' && !ways.email) || (one.channel === 'sms' && !ways.text) || (meta && !ways.meta) ? 'failed' : (one.channel === 'web' && via === 'channel' && !ways.chat) || !base.state.connected ? 'not_connected' : 'sent';
+        const meta = ['fb', 'ig', 'wa'].includes(one.channel), time: any = windowOf(one);
+        const template = body.templateId ? waTemplates.templates.find(t => t.id === body.templateId) : null, params: string[] = body.params || [];
+        if (body.templateId && one.channel !== 'wa') return fail(400, 'Templates are only used on WhatsApp.');
+        if (body.templateId && !template) return fail(400, 'That template is not approved for this practice.');
+        if (template && (params.length !== template.paramCount || !params.every(Boolean))) return fail(400, 'Fill in every blank first.');
+        const words = template ? template.body.replace(/\{\{(\d+)\}\}/g, (_, n) => params[Number(n) - 1]) : body.body;
+        if (meta && !template && !time.open) return new Response(JSON.stringify({ error: time.explanation, windowClosed: true }), { status: 400 });
+        const via = body.via || 'channel', says = meta ? unclear.says : '';
+        const status = says ? 'failed' : (via === 'email' && !ways.email) || (one.channel === 'sms' && !ways.text) || (meta && !ways.meta) ? 'failed' : (one.channel === 'web' && via === 'channel' && !ways.chat) || !base.state.connected ? 'not_connected' : 'sent';
         if (reqId && status === 'sent') requestIds.add(reqId);
         // The same reply sent again uses its own row again.
         const before = (one.messages as any[]).findIndex(row => row.clientRequestId && row.clientRequestId === body.clientRequestId);
         if (before >= 0) one.messages.splice(before, 1);
         (one.messages as any[]).push({
           clientRequestId: body.clientRequestId,
-          id: `x${one.messages.length + 1}`, direction: 'outbound', kind: 'message', body: body.body,
+          id: `sent${made += 1}`, direction: 'outbound', kind: template ? 'template' : 'message', body: words,
           channel: via === 'email' ? 'email' : one.channel, authorType: 'staff', authorName: 'Maya',
-          deliveryStatus: status, error: null, createdAt: new Date().toISOString(),
+          deliveryStatus: status, error: says || null, ...(says ? { uncertain: true } : {}), createdAt: new Date().toISOString(),
         });
-        if (status === 'sent') base.state.sent.push({ to: via === 'email' ? (one.contact as any).email : one.contact.phone, body: body.body, via, clientRequestId: body.clientRequestId });
+        if (status === 'sent') base.state.sent.push({ to: via === 'email' ? (one.contact as any).email : one.contact.phone, body: words, via, clientRequestId: body.clientRequestId });
+        if (says) return ok({ ok: true, deliveryStatus: 'failed', uncertain: true, warning: says, thread: withExtras(one) });
         return ok({ ok: true, deliveryStatus: status, warning: status === 'sent' ? null : status === 'failed' ? (meta ? 'It did not accept this reply.' : one.channel === 'sms' ? 'The phone company did not accept it.' : 'The email service did not accept it.') : one.channel === 'web' && !ways.chat ? 'Website chat is off, so this visitor cannot see your reply.' : 'Texting is not connected yet.', thread: withExtras(one) });
       }
       if (sub === 'notes' && method === 'POST') {
@@ -258,5 +280,5 @@ export function fakeInboxChannels(options: {
     return base.fetch(path, init);
   };
 
-  return { ...base, channels, flags, staff, savedReplies, channelCalls, mergedPairs, threadNotes, threadBookings, ways, signIn, fetch };
+  return { ...base, channels, flags, staff, savedReplies, channelCalls, mergedPairs, threadNotes, threadBookings, ways, unclear, waTemplates, signIn, fetch };
 }
