@@ -5,7 +5,7 @@ import React from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 const testRequire = createRequire(__filename);
 
-// The real PATCH handler and the real "Templates & sequences" screen. Sign-in and the database are made up.
+// The real PATCH handler, the real approval checks and the real "Templates & sequences" screen. Sign-in and the database are made up.
 type Row = Record<string, any>;
 type Action = 'pause' | 'resume' | 'stop';
 type Answer = { status: number; body: Row };
@@ -17,6 +17,8 @@ const UNSURE = 'We could not tell if this worked. Emails may still go out. Reloa
 let session: Row | null;
 let T: Record<string, Row[]> = {};
 let down: string[] = [];
+/** Tables that can be read but not changed. */
+let readOnly: string[] = [];
 /** Runs once, right before the next write to the runs: a reply, another tab or the hourly job is faster. */
 let meanwhile: (() => void) | null = null;
 /** Called after each write to the runs. */
@@ -39,6 +41,7 @@ function matches(row: Row, where: Row = {}): boolean {
 function table(name: string) {
   // Like the real one, the error repeats what was sent. None of that may reach the log.
   const rows = (sent?: unknown) => { if (down.includes(name)) throw Object.assign(new Error(`Invalid call for lena@example.com: ${JSON.stringify(sent)}`), { code: 'P1001', meta: { sent } }); return (T[name] ??= []); };
+  const saving = (sent: unknown) => { if (readOnly.includes(name)) throw Object.assign(new Error(`Invalid call for lena@example.com: ${JSON.stringify(sent)}`), { code: 'P1001', meta: { sent } }); return rows(sent); };
   const isRuns = name === 'followUpSequenceRun';
   const before = () => { if (isRuns && meanwhile) { const f = meanwhile; meanwhile = null; f(); } };
   const pick = (r: Row | undefined, select?: Row) => (r ? structuredClone(select ? Object.fromEntries(Object.keys(select).map((k) => [k, r[k]])) : r) : null);
@@ -48,9 +51,9 @@ function table(name: string) {
       if (isRuns && bothRead) { const gate = bothRead; if (!--gate.left) { bothRead = null; gate.go(); } await gate.all; }
       return found;
     },
-    create: async ({ data }: Row) => { rows(data).push({ ...data }); return { ...data }; },
+    create: async ({ data }: Row) => { saving(data).push({ ...data }); return { ...data }; },
     update: async ({ where, data }: Row) => { before(); const r = rows(data).filter((x) => matches(x, where))[0]; if (!r) throw new Error('Record not found'); Object.assign(r, data); const kept = structuredClone(r); if (isRuns) written?.(); return kept; },
-    updateMany: async ({ where, data }: Row) => { before(); const f = rows(data).filter((x) => matches(x, where)); f.forEach((r) => Object.assign(r, data)); if (isRuns) written?.(); return { count: f.length }; },
+    updateMany: async ({ where, data }: Row) => { before(); const f = saving(data).filter((x) => matches(x, where)); f.forEach((r) => Object.assign(r, data)); if (isRuns) written?.(); return { count: f.length }; },
   };
 }
 const db = Object.fromEntries(['followUpSequenceRun', 'referralContact', 'contactActivity'].map((n) => [n, table(n)]));
@@ -85,11 +88,12 @@ const realError = console.error;
 let log: string[] = [];
 const run = () => T.followUpSequenceRun.find((r) => r.id === 'run')!;
 const lena = () => T.referralContact.find((c) => c.id === 'lena')!;
+const approval = (contactId: string, email = `${contactId}@example.com`) => [{ approved: { v: 1, contactId, email, steps: [0, 7].map((dayOffset, i) => ({ name: `Step ${i + 1}`, channel: 'email', dayOffset, subject: 'Hello', body: 'Hello there', enabled: true })), approvedAt: PAST.toISOString() } }];
 function reset(over: Row = {}) {
-  session = { user: { email: 'u1@example.com' } }; down = []; meanwhile = null; written = null; bothRead = null; log = [];
+  session = { user: { id: 'u1', email: 'u1@example.com' } }; down = []; readOnly = []; meanwhile = null; written = null; bothRead = null; log = [];
   const base = {
     contactId: 'lena', sequenceId: 'intro', sequenceName: 'Introduction', currentStep: 0, totalSteps: 2, status: 'active', nextSendAt: FUTURE, lastSentAt: PAST, completedAt: null,
-    pausedAt: null, pausedReason: null, stoppedReason: null, stepHistory: [{ stepIndex: 0 }], lastEmailId: 'e1', createdAt: PAST, updatedAt: PAST,
+    pausedAt: null, pausedReason: null, stoppedReason: null, stepHistory: approval('lena'), lastEmailId: 'e1', createdAt: PAST, updatedAt: PAST,
   };
   T = {
     referralContact: [
@@ -98,20 +102,21 @@ function reset(over: Row = {}) {
     ],
     followUpSequenceRun: [
       { ...base, id: 'run', userId: 'u1', ...(over.status === 'paused' ? { pausedAt: PAST, pausedReason: 'member' } : {}), ...over },
-      { ...base, id: 'theirs', userId: 'u2', contactId: 'other', status: 'paused', pausedReason: 'member' },
+      { ...base, id: 'theirs', userId: 'u2', contactId: 'other', status: 'paused', pausedReason: 'member', stepHistory: approval('other') },
     ],
     contactActivity: [],
   };
 }
-const send = async (body: string, id = 'run'): Promise<Answer> => {
-  const res: Response = await route.PATCH(new Request(`https://test.example/api/outreach/sequences/runs/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body }), { params: Promise.resolve({ id }) });
+const ORIGIN = { origin: 'https://test.example' };
+const send = async (body: string, id = 'run', headers: Row = {}): Promise<Answer> => {
+  const res: Response = await route.PATCH(new Request(`https://test.example/api/outreach/sequences/runs/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...ORIGIN, ...headers }, body }), { params: Promise.resolve({ id }) });
   return { status: res.status, body: await res.json() };
 };
 const patch = (action: unknown, id?: string) => send(JSON.stringify({ action }), id);
 /** Refused with exactly this sentence, and no table changed. */
-async function refused(call: () => Promise<Answer>, status: number, error: string) {
+async function refused(call: () => Promise<Answer>, status: number, error: string, code: string) {
   const before = structuredClone(T);
-  assert.deepEqual(await call(), { status, body: { error } });
+  assert.deepEqual(await call(), { status, body: { code, error } });
   assert.deepEqual(T, before, 'nothing changed');
 }
 /** It worked, and the answer is exactly the saved run. */
@@ -128,7 +133,7 @@ const FROM: Record<Action, string[]> = { pause: ['active'], resume: ['paused'], 
 const TOO_LATE: Record<Action, string> = { pause: 'Only active sequences can be paused.', resume: 'Only paused sequences can be resumed.', stop: 'This sequence has already finished.' };
 const ACTIONS = Object.keys(FROM) as Action[];
 for (const action of ACTIONS) for (const status of ['active', 'paused', 'stopped', 'completed', 'cancelled']) {
-  if (!FROM[action].includes(status)) test(`${action} on ${status} is refused`, async () => { reset({ status, nextSendAt: PAST }); await refused(() => patch(action), 400, TOO_LATE[action]); });
+  if (!FROM[action].includes(status)) test(`${action} on ${status} is refused`, async () => { reset({ status, nextSendAt: PAST }); await refused(() => patch(action), 409, TOO_LATE[action], 'not_allowed'); });
 }
 test('pause on active', async () => {
   reset(); const contact = structuredClone(lena()), was = structuredClone(run());
@@ -152,7 +157,21 @@ for (const status of FROM.stop) test(`stop on ${status}`, async () => {
   assert.deepEqual([lena().enrolledSequenceId, lena().nextFollowUpAt], [null, null]);
   assert.deepEqual(T.contactActivity, [{ contactId: 'lena', type: 'sequence_stopped', description: '"Introduction" stopped by you', metadata: { reason: 'member' } }]);
 });
-test('resume after the email address changed still works here', async () => { reset({ status: 'paused', pausedReason: 'email_changed' }); worked(await patch('resume')); });
+// ── Held follow-ups: Resume is refused, Stop works and keeps what is known about the last email ──
+const VERIFY = 'We could not verify the approval for these emails. Stop this sequence, then review the emails that were not sent.', ADDRESS = 'The email address changed after you approved these emails. Stop this sequence under Templates & sequences, then approve new emails.';
+const UNCLEAR = 'We could not confirm whether the last email was sent. Stop this sequence, then review the emails that were not sent.', FAILED = 'The last email was not sent. Stop this sequence, then review the emails that were not sent.';
+for (const [i, [code, error, over]] of ([
+  ['approval_missing', VERIFY, { pausedReason: 'member', stepHistory: [] }], ['approval_missing', VERIFY, { pausedReason: 'member', stepHistory: [{ stepIndex: 0 }] }],
+  ['email_changed', ADDRESS, { pausedReason: 'member', stepHistory: approval('lena', 'old@example.com') }], ['email_changed', ADDRESS, { pausedReason: 'email_changed' }],
+  ['review_changed', 'The sender, your practice details or test mode changed after you approved these emails. Stop this sequence, then review the emails that were not sent.', { pausedReason: 'review_changed' }], ['approval_missing', VERIFY, { pausedReason: 'approval_missing' }],
+  ['send_uncertain', UNCLEAR, { pausedReason: 'send_uncertain' }], ['send_failed', FAILED, { pausedReason: 'send_failed' }], ['send_uncertain', UNCLEAR, { pausedReason: 'send_uncertain', stepHistory: [] }],
+] as Array<[string, string, Row]>).entries()) test(`held ${i + 1}, ${code}: resume is refused, stop works`, async () => {
+  reset({ status: 'paused', ...over }); const { pausedReason, stepHistory } = run();
+  await refused(() => patch('resume'), 409, error, code);
+  worked(await patch('stop')); assert.deepEqual([run().status, run().nextSendAt, run().pausedReason, run().stepHistory], ['stopped', null, pausedReason, stepHistory]);
+});
+for (const reason of ['no_address', 'no_sender_name', 'no_reply_address']) test(`resume after the member added what was missing: ${reason}`, async () => { reset({ status: 'paused', pausedReason: reason, nextSendAt: null }); worked(await patch('resume')); assert.equal(run().status, 'active'); near(run().nextSendAt); });
+test('resume when the partner is gone is refused', async () => { reset({ status: 'paused' }); T.referralContact = []; await refused(() => patch('resume'), 409, ADDRESS, 'email_changed'); });
 
 // ── Something changes between reading and writing. Only that change may be left. ──
 async function overtaken(action: Action, from: string, change: Row) {
@@ -160,7 +179,7 @@ async function overtaken(action: Action, from: string, change: Row) {
   const others = structuredClone([T.referralContact, T.contactActivity]);
   meanwhile = () => { Object.assign(run(), change); };
   const want = { ...structuredClone(run()), ...change };
-  assert.deepEqual(await patch(action), { status: 409, body: { error: CHANGED } });
+  assert.deepEqual(await patch(action), { status: 409, body: { code: 'changed', error: CHANGED } });
   assert.deepEqual(run(), want);
   assert.deepEqual([T.referralContact, T.contactActivity], others);
 }
@@ -184,7 +203,7 @@ for (const [from, to] of [['active', 'paused'], ['paused', 'active']]) test(`sto
 });
 test('removed in between', async () => {
   reset(); meanwhile = () => { T.followUpSequenceRun = []; };
-  assert.deepEqual(await patch('pause'), { status: 404, body: { error: MISSING } }); assert.equal(T.contactActivity.length, 0);
+  assert.deepEqual(await patch('pause'), { status: 404, body: { code: 'not_found', error: MISSING } }); assert.equal(T.contactActivity.length, 0);
 });
 test('moved to another member in between', async () => {
   reset(); meanwhile = () => { run().userId = 'u2'; };
@@ -216,19 +235,23 @@ for (const [from, other] of [['paused', 'resume'], ['active', 'pause']] as const
 
 // ── Who and what is asked ──
 for (const action of ACTIONS) test(`${action}: another member's sequence looks like a missing one`, async () => {
-  reset(); await refused(() => patch(action, 'theirs'), 404, MISSING); await refused(() => patch(action, 'missing'), 404, MISSING);
+  reset(); await refused(() => patch(action, 'theirs'), 404, MISSING, 'not_found'); await refused(() => patch(action, 'missing'), 404, MISSING, 'not_found');
 });
-for (const action of ['cancel', 'Stop', 'constructor', '', null, 1, ['stop'], { stop: true }]) test(`unknown action ${JSON.stringify(action)}`, async () => { reset(); await refused(() => patch(action), 400, 'Unknown action.'); });
+for (const action of ['cancel', 'Stop', 'constructor', '', null, 1, ['stop'], { stop: true }]) test(`unknown action ${JSON.stringify(action)}`, async () => { reset(); await refused(() => patch(action), 400, 'Unknown action.', 'bad_input'); });
 for (const [name, body] of Object.entries({ 'broken JSON': '{"action":', empty: '', null: 'null', list: '[]', text: '"stop"', 'no action': '{}' })) {
-  test(`broken input: ${name}`, async () => { reset(); await refused(() => send(body), 400, 'Unknown action.'); });
+  test(`broken input: ${name}`, async () => { reset(); await refused(() => send(body), 400, 'Unknown action.', 'bad_input'); });
 }
-test('not signed in', async () => { reset(); session = null; await refused(() => patch('stop'), 401, 'Unauthorized'); });
+test('not signed in', async () => { reset(); session = null; await refused(() => patch('stop'), 401, 'Please sign in.', 'signed_out'); });
+for (const [who, user, headers] of [
+  ['staff signed in as the member', { impersonation: { adminId: 'a1' } }, {}], ['a preview account', { previewActor: 'free_new_user' }, {}], ['a token', {}, { authorization: 'Bearer made-up' }], ['another website', {}, { origin: 'https://elsewhere.example' }],
+] as Array<[string, Row, Row]>) test(`refused: ${who}`, async () => { reset({ status: 'paused' }); Object.assign(session!.user, user); await refused(() => send('{"action":"resume"}', 'run', headers), 403, 'Only the member can do this.', 'member_only'); });
+test('database down', async () => { reset(); down = ['followUpSequenceRun']; assert.deepEqual(await patch('stop'), { status: 500, body: { code: 'failed', error: 'The sequence could not be changed, so please try again.' } }); assert.equal(log.length, 1); assert.doesNotMatch(log[0], /example/); });
 
 // ── A side effect fails after the status changed: the change counts, and the log holds nothing personal ──
 for (const action of ACTIONS) for (const broken of [['referralContact'], ['contactActivity'], ['referralContact', 'contactActivity']]) {
   if (action === 'pause' && broken.includes('referralContact')) continue; // Pause does not touch the contact.
   test(`${action} counts when ${broken.join(' and ')} cannot be saved`, async () => {
-    reset({ status: FROM[action][0] }); down = broken;
+    reset({ status: FROM[action][0] }); readOnly = broken;
     worked(await patch(action));
     assert.equal(T.contactActivity.length, broken.includes('contactActivity') ? 0 : 1);
     if (action !== 'pause' && !broken.includes('referralContact')) assert.deepEqual(lena().nextFollowUpAt, run().nextSendAt);
@@ -236,6 +259,7 @@ for (const action of ACTIONS) for (const broken of [['referralContact'], ['conta
     for (const line of log) { assert.match(line, /P1001/); assert.match(line, /'run'/); assert.doesNotMatch(line, /lena|example|Introduction|@/i); }
   });
 }
+test('resume when the address cannot be read: nothing changes', async () => { reset({ status: 'paused' }); down = ['referralContact']; await refused(() => patch('resume'), 500, 'The sequence could not be changed, so please try again.', 'failed'); assert.equal(log.length, 1); assert.doesNotMatch(log[0], /example/); });
 test('a contact of another member is left alone', async () => { reset(); lena().userId = 'u2'; const was = structuredClone(lena()); worked(await patch('stop')); assert.deepEqual(lena(), was); });
 test('the saved run cannot be read back: still the state after the change', async () => {
   reset({ status: 'paused' }); written = () => { down = ['followUpSequenceRun']; };
@@ -255,7 +279,7 @@ async function onScreen(check: (s: Screen) => Promise<void>, answer?: () => Prom
   global.fetch = (async (url: string, init?: RequestInit) => {
     if (init?.method === 'PATCH') {
       assert.equal(url, '/api/outreach/sequences/runs/run');
-      return answer ? answer() : route.PATCH(new Request(`https://test.example${url}`, init), { params: Promise.resolve({ id: 'run' }) });
+      return answer ? answer() : route.PATCH(new Request(`https://test.example${url}`, { ...init, headers: { ...(init.headers as Row), ...ORIGIN } }), { params: Promise.resolve({ id: 'run' }) });
     }
     assert.equal(url, '/api/outreach/sequences'); lists++;
     return Response.json({ sequences: [], limits: null, runs: T.followUpSequenceRun.filter((r) => r.userId === 'u1').map((r) => ({ ...r, contact: lena() })) });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -22,12 +22,13 @@ import {
 } from '@/components/ui/dialog';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
-import { Checkbox } from '@/components/ui/checkbox';
 import { useRouter } from 'next/navigation';
 import { FindContactDetails } from '@/components/enrichment/find-contact-details';
 import { gradeLabel } from '@/lib/enrichment/grade';
 import { useNow } from '@/hooks/use-now';
 import { ContactEmailPanel } from '@/components/outreach/contact-email-panel';
+import { AddressField, FirstEmailResult, FirstEmailRoute, ReviewAfterBox, aboutFirst, canSendFirst } from '@/components/ai-team/followups/followup-review';
+import { useFirstEmail } from '@/components/ai-team/followups/use-followups';
 
 // MVP: one mail piece only — the handwritten introduction (Handwrite.io, real pen & ink).
 // Offered in-context for contacts we have not reached yet; it opens the Handwritten Introduction studio.
@@ -187,7 +188,6 @@ export function ReferralContactDetail({
   onOpenInbox?: (replyId: string) => void;
 }) {
   const now = useNow();
-  const [autoFollowUp, setAutoFollowUp] = useState(false);
   const router = useRouter();
   const [pendingTemplateId, setPendingTemplateId] = useState<string | null>(null);
   const [activities, setActivities] = useState<ContactActivity[]>([]);
@@ -206,11 +206,23 @@ export function ReferralContactDetail({
   const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [templateEmailDialog, setTemplateEmailDialog] = useState<{ open: boolean; template: any; }>({ open: false, template: null });
   const [templateEmailForm, setTemplateEmailForm] = useState({ recipientEmail: '', subject: '', message: '' });
-  const [sendingTemplateEmail, setSendingTemplateEmail] = useState(false);
   const [draftingIntro, setDraftingIntro] = useState(false);
   const [markingReplied, setMarkingReplied] = useState(false);
 
   const contactId = contact?.id;
+  // One email per press. Follow-ups are reviewed afterwards, on their own.
+  const firstEmail = useFirstEmail({
+    contactId, savedEmail: contact?.email, open: open && templateEmailDialog.open,
+    onSent: (data) => {
+      if (data.downgraded) toast.warning(data.downgradeReason || 'Sent as plain text — branded emails are a Pro feature.');
+      onUpdate();
+    },
+  });
+  const sendingTemplateEmail = firstEmail.stage.at === 'sending';
+  const autoOpened = useRef<string | null>(null);
+  const emailOpener = useRef<HTMLElement | null>(null);
+  const showEmailForm = firstEmail.stage.at === 'form' || sendingTemplateEmail;
+  const closeTemplateEmail = () => setTemplateEmailDialog({ open: false, template: null });
   const contactStage = contact?.stage;
 
   const fetchActivities = useCallback(async () => {
@@ -253,25 +265,11 @@ export function ReferralContactDetail({
       setNotes(contact.notes || '');
       setShowLogForm(false);
       setEditingNotes(false);
-      setAutoFollowUp(false);
-      setPendingTemplateId(initialTemplateId || null);
-    }
+      // Once per opening: saving or sending loads the contact again, and must not open the email a second time.
+      const wanted = initialTemplateId ? `${contact.id} ${initialTemplateId}` : null;
+      if (autoOpened.current !== wanted) { autoOpened.current = wanted; setPendingTemplateId(initialTemplateId || null); }
+    } else if (!open) autoOpened.current = null;
   }, [open, contact, fetchActivities, fetchTemplates, initialTemplateId]);
-
-  const enrollInFollowUps = async () => {
-    if (!contact?.id) return;
-    try {
-      const res = await fetch('/api/follow-up-sequences', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contactIds: [contact.id] }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.created > 0) toast.success('Automatic follow-ups scheduled if they do not reply.');
-      }
-    } catch {}
-  };
 
   const saveNotes = async () => {
     if (!contact?.id) return;
@@ -380,6 +378,7 @@ export function ReferralContactDetail({
       subject,
       message: content,
     });
+    if (!templateEmailDialog.open) emailOpener.current = document.activeElement as HTMLElement | null;
     setTemplateEmailDialog({ open: true, template: tpl });
   };
 
@@ -392,38 +391,7 @@ export function ReferralContactDetail({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingTemplateId, templates, loadingTemplates]);
 
-  const sendTemplateEmail = async () => {
-    if (!contact?.id) return;
-    setSendingTemplateEmail(true);
-    try {
-      const res = await fetch('/api/referral-contacts/send-outreach', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contactId: contact.id,
-          recipientEmail: templateEmailForm.recipientEmail,
-          subject: templateEmailForm.subject,
-          message: templateEmailForm.message,
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}));
-        if (data?.sandbox) toast.success(`Test mode: the email went to ${data.sandboxTarget || 'your own inbox'} instead of ${contact.name}.`);
-        else toast.success(`Email sent to ${contact.name}!`);
-        if (data?.downgraded) toast.warning(data.downgradeReason || 'Sent as plain text — branded emails are a Pro feature.');
-        setTemplateEmailDialog({ open: false, template: null });
-        if (autoFollowUp) await enrollInFollowUps();
-        onUpdate();
-      } else {
-        const err = await res.json().catch(() => ({}));
-        toast.error(err?.reason || err?.error || 'Failed to send email');
-      }
-    } catch {
-      toast.error('Send failed');
-    } finally {
-      setSendingTemplateEmail(false);
-    }
-  };
+  const sendTemplateEmail = () => { void firstEmail.send(templateEmailForm); };
 
   // §4.3 — grounded AI introduction (same text is reused for the handwritten card)
   const draftIntroWithAI = async () => {
@@ -939,66 +907,60 @@ export function ReferralContactDetail({
       </SheetContent>
 
       {/* Template Email Send Dialog */}
-      <Dialog open={templateEmailDialog.open} onOpenChange={(open) => { if (!open) setTemplateEmailDialog({ open: false, template: null }); }}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Mail className="w-5 h-5" /> Send Outreach Email</DialogTitle>
-            <DialogDescription>
-              Template pre-filled for {contact?.name}. Edit anything before sending.
-            </DialogDescription>
+      <Dialog open={templateEmailDialog.open} onOpenChange={(open) => { if (!open) closeTemplateEmail(); }}>
+        <DialogContent className="max-h-[92dvh] max-w-lg overflow-y-auto p-4 pt-11 sm:p-6" onCloseAutoFocus={(e) => { e.preventDefault(); emailOpener.current?.focus?.(); }}>
+          {contact && <FirstEmailResult email={firstEmail} source="contact" contact={contact} onClose={closeTemplateEmail} />}
+          <DialogHeader className={showEmailForm ? '' : 'sr-only'}>
+            <DialogTitle className="flex items-center gap-2"><Mail className="w-5 h-5" /> Email {contact?.name}</DialogTitle>
+            <DialogDescription>{contact?.practiceName || 'Edit anything before sending.'}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
+          {showEmailForm && <>
+          <fieldset disabled={sendingTemplateEmail} className="min-w-0 space-y-3">
+            <AddressField id="contact-email-to" value={templateEmailForm.recipientEmail} onChange={(recipientEmail) => setTemplateEmailForm(f => ({ ...f, recipientEmail }))} placeholder="provider@example.com" />
+            <FirstEmailRoute email={firstEmail} to={templateEmailForm.recipientEmail} name={contact?.name || ''} savedEmail={contact?.email} />
             <div>
-              <Label className="text-xs">Recipient Email</Label>
+              <Label htmlFor="contact-email-subject">Subject</Label>
               <Input
-                value={templateEmailForm.recipientEmail}
-                onChange={e => setTemplateEmailForm(f => ({ ...f, recipientEmail: e.target.value }))}
-                placeholder="provider@example.com"
-                className="mt-1"
-              />
-            </div>
-            <div>
-              <Label className="text-xs">Subject</Label>
-              <Input
+                id="contact-email-subject"
+                required
                 value={templateEmailForm.subject}
                 onChange={e => setTemplateEmailForm(f => ({ ...f, subject: e.target.value }))}
-                className="mt-1"
+                className="mt-1 min-h-[44px]"
               />
             </div>
             <div>
               <div className="flex items-center justify-between">
-                <Label className="text-xs">Message</Label>
+                <Label htmlFor="contact-email-message">Message</Label>
                 {templateEmailDialog.template?.id === 'tpl_intro_email' && (
-                  <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={draftIntroWithAI} disabled={draftingIntro}>
+                  <Button type="button" variant="ghost" size="sm" className="min-h-[44px] gap-1 text-xs" onClick={draftIntroWithAI} disabled={draftingIntro}>
                     {draftingIntro ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                     Write with AI
                   </Button>
                 )}
               </div>
               <Textarea
+                id="contact-email-message"
+                required
                 value={templateEmailForm.message}
                 onChange={e => setTemplateEmailForm(f => ({ ...f, message: e.target.value }))}
                 className="mt-1 h-48 text-sm"
               />
             </div>
-            <label className="flex items-start gap-2.5 rounded-lg border bg-muted/40 p-3 cursor-pointer">
-              <Checkbox checked={autoFollowUp} onCheckedChange={(v) => setAutoFollowUp(v === true)} className="mt-0.5" />
-              <span className="text-xs leading-relaxed">
-                <span className="font-medium">Follow up automatically if no reply</span>
-                <span className="block text-muted-foreground">We&apos;ll schedule a short, polite follow-up sequence for you. Cancel any time from Follow-Ups.</span>
-              </span>
-            </label>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setTemplateEmailDialog({ open: false, template: null })}>Cancel</Button>
+            <ReviewAfterBox email={firstEmail} id="contact-email-after" />
+          </fieldset>
+          <DialogFooter className="gap-2 sm:space-x-0">
+            <Button variant="outline" className="min-h-[44px]" onClick={closeTemplateEmail}>Cancel</Button>
             <Button
               data-agent-send
               onClick={sendTemplateEmail}
-              disabled={sendingTemplateEmail || !templateEmailForm.recipientEmail || !templateEmailForm.message}
+              {...aboutFirst(firstEmail, { id: contact?.id, name: contact?.name || '' }, templateEmailForm)}
+              className="min-h-[44px]"
+              disabled={draftingIntro || !canSendFirst(firstEmail, templateEmailForm)}
             >
-              {sendingTemplateEmail ? <><Loader2 className="w-4 h-4 animate-spin mr-1" /> Sending...</> : <><Send className="w-4 h-4 mr-1" /> Send Email</>}
+              {sendingTemplateEmail ? <><Loader2 className="w-4 h-4 animate-spin mr-1" /> Sending…</> : <><Send className="w-4 h-4 mr-1" /> {firstEmail.route.state === 'ready' && firstEmail.route.sandbox ? 'Send test email' : 'Send email'}</>}
             </Button>
           </DialogFooter>
+          </>}
         </DialogContent>
       </Dialog>
 

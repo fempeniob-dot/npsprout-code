@@ -54,6 +54,8 @@ import { ReachOutDialog, EmailStatusChip, EMAIL_RE as HANDOFF_EMAIL_RE, type Han
 import { ALL_CAMPAIGNS, CampaignBar, CampaignNameField, DuplicateCampaignDialog, LeadSkeletonGrid, ManageCampaignsDialog, ProvenancePill, withinWindow, type DateWindow } from '@/components/discover-campaigns';
 import { defaultCampaignName, type CampaignFull, type CampaignSummary } from '@/lib/lead-search/campaigns';
 import { FollowUpSequencesClient } from '@/components/follow-up-sequences-client';
+import { AddressField, FirstEmailResult, FirstEmailRoute, ReviewAfterBox, aboutFirst, canSendFirst } from '@/components/ai-team/followups/followup-review';
+import { useFirstEmail } from '@/components/ai-team/followups/use-followups';
 import { GatedPage } from '@/components/gated-page';
 import { EmailComposer } from '@/components/outreach/email-composer';
 import { OutreachStatsStrip } from '@/components/outreach/outreach-stats-strip';
@@ -355,7 +357,6 @@ export function ReferralBuilderClient({ initialTab = 'discover', initialMailSub 
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
   // Email send from coach
-  const [sendingEmail, setSendingEmail] = useState<string | null>(null);
   const [emailDialog, setEmailDialog] = useState<{ open: boolean; nudge: FollowUpNudge | null }>({ open: false, nudge: null });
   const [emailForm, setEmailForm] = useState({ recipientEmail: '', subject: '', message: '' });
   const [emailBranded, setEmailBranded] = useState(false);
@@ -376,7 +377,6 @@ export function ReferralBuilderClient({ initialTab = 'discover', initialMailSub 
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailTemplateId, setDetailTemplateId] = useState<string | null>(null);
-  const [coachAutoFollowUp, setCoachAutoFollowUp] = useState(false);
   // Calm mode: until the pipeline has a few real contacts, show just Pipeline + Discover.
   const [showAllTools, setShowAllTools] = useState(false);
   // Handwritten intro hand-off: the lead to preselect in Postcard Studio, and the method chooser after "Add & reach out".
@@ -1095,7 +1095,22 @@ export function ReferralBuilderClient({ initialTab = 'discover', initialMailSub 
     finally { setAddingReferral(null); }
   };
 
+  // One email per press. Follow-ups are reviewed afterwards, on their own.
+  const coachContact = emailDialog.nudge ? contacts.find(c => c.id === emailDialog.nudge!.contactId) : undefined;
+  const coachEmail = useFirstEmail({
+    contactId: emailDialog.nudge?.contactId, savedEmail: coachContact?.email, open: emailDialog.open,
+    onSent: (data) => {
+      if (data.downgraded) toast.warning(data.downgradeReason || 'Sent as plain text — branded emails are a Pro feature.');
+      fetchContacts();
+    },
+  });
+  const sendingEmail = coachEmail.stage.at === 'sending', showCoachForm = coachEmail.stage.at === 'form' || sendingEmail;
+  const coachDraft = { ...emailForm, format: emailBranded ? 'branded' : 'plain' };
+  const coachOpener = useRef<HTMLElement | null>(null);
+  const closeEmailDialog = () => setEmailDialog({ open: false, nudge: null });
+
   const openEmailDialog = (nudge: FollowUpNudge) => {
+    coachOpener.current = document.activeElement as HTMLElement | null;
     const contact = contacts.find(c => c.id === nudge.contactId);
     setEmailForm({
       recipientEmail: contact?.email || '',
@@ -1123,52 +1138,7 @@ export function ReferralBuilderClient({ initialTab = 'discover', initialMailSub 
     finally { setPreviewingEmail(false); }
   };
 
-  const sendOutreachEmail = async () => {
-    if (!emailDialog.nudge) return;
-    setSendingEmail(emailDialog.nudge.contactId);
-    try {
-      const res = await fetch('/api/referral-contacts/send-outreach', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contactId: emailDialog.nudge.contactId,
-          recipientEmail: emailForm.recipientEmail,
-          subject: emailForm.subject,
-          message: emailForm.message,
-          format: emailBranded ? 'branded' : 'plain',
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}));
-        if (data?.sandbox) {
-          toast.success(`Test mode: the email went to ${data.sandboxTarget || 'your own inbox'} instead of ${emailDialog.nudge.contactName}.`);
-        } else {
-          toast.success(`Email sent to ${emailDialog.nudge.contactName}!`);
-        }
-        if (data?.downgraded) toast.warning(data.downgradeReason || 'Sent as plain text — branded emails are a Pro feature.');
-        if (coachAutoFollowUp) {
-          try {
-            const fu = await fetch('/api/follow-up-sequences', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ contactIds: [emailDialog.nudge.contactId] }),
-            });
-            if (fu.ok) {
-              const d = await fu.json();
-              if (d.created > 0) toast.success('Automatic follow-ups scheduled if they do not reply.');
-            }
-          } catch {}
-        }
-        setEmailDialog({ open: false, nudge: null });
-        setCoachAutoFollowUp(false);
-        fetchContacts();
-      } else {
-        const err = await res.json().catch(() => ({}));
-        toast.error(err?.reason || err?.error || 'Failed to send email');
-      }
-    } catch { toast.error('Network error'); }
-    finally { setSendingEmail(null); }
-  };
+  const sendOutreachEmail = () => { void coachEmail.send(coachDraft); };
 
   const openContactDetail = (contact: Contact, templateId: string | null = null) => {
     setSelectedContact(contact);
@@ -2230,37 +2200,34 @@ export function ReferralBuilderClient({ initialTab = 'discover', initialMailSub 
       />
 
       {/* Email Send Dialog */}
-      <Dialog open={emailDialog.open} onOpenChange={(open) => { if (!open) setEmailDialog({ open: false, nudge: null }); }}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Mail className="w-5 h-5" /> Send Outreach Email</DialogTitle>
+      <Dialog open={emailDialog.open} onOpenChange={(open) => { if (!open) closeEmailDialog(); }}>
+        <DialogContent className="max-h-[92dvh] max-w-lg overflow-y-auto p-4 pt-11 sm:p-6" onCloseAutoFocus={(e) => { e.preventDefault(); coachOpener.current?.focus?.(); }}>
+          {emailDialog.nudge && <FirstEmailResult email={coachEmail} source="coach" contact={{ id: emailDialog.nudge.contactId, name: emailDialog.nudge.contactName, practiceName: coachContact?.practiceName }} onClose={closeEmailDialog} />}
+          <DialogHeader className={showCoachForm ? '' : 'sr-only'}>
+            <DialogTitle className="flex items-center gap-2"><Mail className="w-5 h-5" /> Send outreach email</DialogTitle>
             <DialogDescription>
-              Send this message directly to {emailDialog.nudge?.contactName}. You can edit before sending.
+              {[emailDialog.nudge?.contactName, coachContact?.practiceName].filter(Boolean).join(' · ')}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
+          {showCoachForm && <>
+          <fieldset disabled={sendingEmail} className="min-w-0 space-y-4">
+            <AddressField id="coach-email-to" value={emailForm.recipientEmail} onChange={(recipientEmail) => setEmailForm(f => ({ ...f, recipientEmail }))} placeholder="provider@example.com" />
+            <FirstEmailRoute email={coachEmail} to={emailForm.recipientEmail} name={emailDialog.nudge?.contactName || ''} savedEmail={coachContact?.email} />
             <div>
-              <Label>Recipient Email</Label>
+              <Label htmlFor="coach-email-subject">Subject</Label>
               <Input
-                type="email"
-                placeholder="provider@example.com"
-                value={emailForm.recipientEmail}
-                onChange={(e) => setEmailForm(f => ({ ...f, recipientEmail: e.target.value }))}
-              />
-              {!emailForm.recipientEmail && (
-                <p className="text-xs text-amber-600 mt-1">No email on file. Enter the provider&apos;s email address.</p>
-              )}
-            </div>
-            <div>
-              <Label>Subject</Label>
-              <Input
+                id="coach-email-subject"
+                required
                 value={emailForm.subject}
                 onChange={(e) => setEmailForm(f => ({ ...f, subject: e.target.value }))}
+                className="min-h-[44px]"
               />
             </div>
             <div>
-              <Label>Message</Label>
+              <Label htmlFor="coach-email-message">Message</Label>
               <Textarea
+                id="coach-email-message"
+                required
                 value={emailForm.message}
                 onChange={(e) => setEmailForm(f => ({ ...f, message: e.target.value }))}
                 rows={8}
@@ -2277,25 +2244,21 @@ export function ReferralBuilderClient({ initialTab = 'discover', initialMailSub 
                 </button>
               </span>
             </label>
-            <label className="flex items-start gap-2.5 rounded-lg border bg-muted/40 p-3 cursor-pointer">
-              <Checkbox checked={coachAutoFollowUp} onCheckedChange={(v) => setCoachAutoFollowUp(v === true)} className="mt-0.5" />
-              <span className="text-xs leading-relaxed">
-                <span className="font-medium">Follow up automatically if no reply</span>
-                <span className="block text-muted-foreground">We&apos;ll schedule a short, polite follow-up sequence for you. Cancel any time from Follow-Ups.</span>
-              </span>
-            </label>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEmailDialog({ open: false, nudge: null })}>Cancel</Button>
+            <ReviewAfterBox email={coachEmail} id="coach-email-after" />
+          </fieldset>
+          <DialogFooter className="gap-2 sm:space-x-0">
+            <Button variant="outline" className="min-h-[44px]" onClick={closeEmailDialog}>Cancel</Button>
             <Button
               data-agent-send
               onClick={sendOutreachEmail}
-              disabled={!emailForm.recipientEmail || !emailForm.message || !!sendingEmail}
-              className="gap-1.5"
+              {...aboutFirst(coachEmail, { id: emailDialog.nudge?.contactId, name: emailDialog.nudge?.contactName || '' }, coachDraft)}
+              disabled={!canSendFirst(coachEmail, coachDraft)}
+              className="min-h-[44px] gap-1.5"
             >
-              {sendingEmail ? <><Loader2 className="w-4 h-4 animate-spin" /> Sending…</> : <><Send className="w-4 h-4" /> Send Email</>}
+              {sendingEmail ? <><Loader2 className="w-4 h-4 animate-spin" /> Sending…</> : <><Send className="w-4 h-4" /> {coachEmail.route.state === 'ready' && coachEmail.route.sandbox ? 'Send test email' : 'Send email'}</>}
             </Button>
           </DialogFooter>
+          </>}
         </DialogContent>
       </Dialog>
     </div>

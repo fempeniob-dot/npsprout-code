@@ -27,15 +27,13 @@ export const DEFAULT_INTRO_STEPS: SequenceStep[] = [
     channel: 'email',
     name: 'Introduction',
     enabled: true,
-    subject: 'Introduction from {{my_name}} — {{my_specialty|psychiatric care}} nearby',
+    subject: 'Introduction from {{my_name}}',
     body: [
       'Hi {{salutation|there}},',
       '',
-      "I'm {{my_name}}, {{my_credential|PMHNP}} at {{my_practice|my practice}}. I work with adults and adolescents who need {{my_specialty|psychiatric medication management and therapy}}, and I often partner with {{specialty|primary care}} practices like {{practice|yours}} when a patient needs timely psychiatric support.",
+      "I'm {{my_name}}, and I'm writing to introduce {{my_practice|my practice}} to {{practice|your office}}. Our work focuses on {{my_specialty|psychiatric care}}.",
       '',
-      'New patients are usually seen within one to two weeks, I send a brief summary back to the referring clinician after the first visit, and I keep you in the loop on medication changes.',
-      '',
-      "If it would be useful, I'd be glad to send a one-page referral sheet or set up a short call. Either way, thank you for the work you do for our shared community.",
+      "If it would be useful, I'd be glad to send more information or set up a short call. Either way, thank you for the work you do.",
       '',
       'Warm regards,',
     ].join('\n'),
@@ -45,13 +43,13 @@ export const DEFAULT_INTRO_STEPS: SequenceStep[] = [
     channel: 'email',
     name: 'Gentle follow-up',
     enabled: true,
-    subject: 'Re: Introduction from {{my_name}}',
+    subject: 'Following up from {{my_name}}',
     body: [
       'Hi {{salutation|there}},',
       '',
-      "Following up on my note from last week in case it landed at a busy moment. I'm accepting new patients for {{my_specialty|psychiatric care}} and can usually offer an intake within two weeks.",
+      "I'm following up on my earlier note about {{my_practice|my practice}}. I'm happy to answer any questions about {{my_specialty|psychiatric care}}.",
       '',
-      "If there's a colleague at {{practice|your office}} who handles referrals, I'm happy to send the details their way instead.",
+      'If someone else at {{practice|your office}} handles referrals, please feel free to share this with them.',
       '',
       'Thank you,',
     ].join('\n'),
@@ -61,13 +59,13 @@ export const DEFAULT_INTRO_STEPS: SequenceStep[] = [
     channel: 'email',
     name: 'Final note',
     enabled: true,
-    subject: 'Last note — {{my_practice|referral partner}} for {{practice|your patients}}',
+    subject: 'A last note from {{my_name}}',
     body: [
       'Hi {{salutation|there}},',
       '',
-      "I'll keep this short: if a patient ever needs {{my_specialty|psychiatric support}} and you'd like a partner who communicates back promptly, I'd be honored to help. My contact details are below, and this will be my last note unless I hear from you.",
+      "I'll keep this short. If you would ever like to talk about {{my_specialty|psychiatric care}}, my contact details are below. This will be my last note unless I hear from you.",
       '',
-      'Wishing you and your team a good season,',
+      'Best wishes to you and your team,',
     ].join('\n'),
   },
   {
@@ -76,9 +74,17 @@ export const DEFAULT_INTRO_STEPS: SequenceStep[] = [
     name: 'Handwritten card (optional)',
     enabled: false,
     subject: '',
-    body: 'Dear {{salutation|Doctor}}, a brief handwritten hello from {{my_name}} at {{my_practice}}. If a patient ever needs {{my_specialty}}, I would be glad to help. Warmly, {{my_first_name}}',
+    body: 'Dear {{salutation|colleague}}, a brief handwritten hello from {{my_name}} at {{my_practice|my practice}}. If you would ever like to talk about {{my_specialty|psychiatric care}}, I would be glad to hear from you. Warmly, {{my_first_name}}',
   },
 ];
+
+/**
+ * Members cannot edit the system default, so its wording always comes from the code. A row saved by an earlier
+ * version can still hold claims nobody checked, and those must not reach a partner. The saved row is not changed.
+ */
+export function withCurrentWording<T extends { isSystem: boolean; isDefault: boolean; steps: unknown }>(sequence: T): T {
+  return sequence.isSystem && sequence.isDefault ? { ...sequence, steps: DEFAULT_INTRO_STEPS } : sequence;
+}
 
 export function parseSteps(raw: unknown): SequenceStep[] {
   if (!Array.isArray(raw)) return [];
@@ -121,7 +127,7 @@ export function validateSteps(steps: SequenceStep[], plan: string | null | undef
 /** Ensures the system default sequence row exists (idempotent) and returns it. */
 export async function ensureDefaultSequence() {
   const existing = await prisma.outreachSequence.findFirst({ where: { isSystem: true, isDefault: true } });
-  if (existing) return existing;
+  if (existing) return withCurrentWording(existing);
   return prisma.outreachSequence.create({
     data: {
       name: 'Introduction sequence',

@@ -76,7 +76,7 @@ const MARKED: [string, string, number][] = [
   ['components/outreach/outreach-tab.tsx', "onClick={() => runAction(r.id, 'resume')}", 1],
   ['components/np-inbox/np-inbox-client.tsx', 'onClick={sendReply}', 2],
   ['components/np-inbox/messages-view.tsx', 'onClick={send}', 1], ['components/np-inbox/messages-view.tsx', 'onClick={sendTemplate}', 1],
-  ['components/follow-up-sequences-client.tsx', 'onClick={enrollContacts}', 1], ['components/follow-up-sequences-client.tsx', "onClick={() => updateRun(run.id, 'resume')}", 1],
+  ['components/follow-up-sequences-client.tsx', "onClick={() => updateRun(run.id, 'resume')}", 1],
   ['components/referral-builder-client.tsx', 'onClick={sendOutreachEmail}', 1], ['components/referral-contact-detail.tsx', 'onClick={sendTemplateEmail}', 1],
   ['components/postcard-studio.tsx', 'onClick={sendPostcards}', 1], ['components/card-creator.tsx', 'onClick={submitHandwrittenOrder}', 1],
   ['components/community-groups-client.tsx', 'onClick={schedulePost}', 1],
@@ -86,6 +86,8 @@ for (const [file, handler, count] of MARKED) {
   assert.equal(uses.length - 1, count, `${file}: ${handler}`);
   for (const before of uses.slice(0, -1)) assert(/\bdata-agent-send\s+(?:[\w-]+=(?:"[^"]*"|\{[^{}]*\})\s+)*$/.test(before.slice(before.lastIndexOf('<'))), `${file}: ${handler} needs data-agent-send`);
 }
+// Enroll Contacts only opens reviews: nothing on that page asks the server to start several people at once.
+for (const file of ['components/follow-up-sequences-client.tsx', 'components/referral-contact-detail.tsx', 'components/referral-builder-client.tsx']) assert(!/contactIds\b[^\n]*\n?[^\n]*follow-up-sequences|follow-up-sequences'[^}]*method: 'POST'/.test(read(file)), `${file} starts no sequence by itself`);
 // The opt-out sends nothing: it only picks the delivery method, and is used in that one place.
 assert.equal(read('components/outreach/email-composer.tsx').split('data-agent-send="choice-only" onClick={() => setMode(o.v)}').length, 2);
 for (const [file] of MARKED) assert.equal(read(file).split('choice-only').length - 1, file.endsWith('email-composer.tsx') ? 1 : 0, file);
@@ -150,7 +152,7 @@ const change = (status: string) => ({ messageId: status, agentId: 'webster', at:
 // The timer that reads the list again every 20 seconds is not needed here.
 Object.assign(g.window, { setInterval: () => 0, clearInterval: () => {} });
 const show = async (what: any, needs: object[], done: object[] = []) => {
-  g.fetch = async (url: string) => (String(url).includes('/today') ? { ok: true, json: async () => ({ needs, done, stats: [] }) } : { ok: false, json: async () => ({}) });
+  g.fetch = async (url: string) => (String(url).includes('/today') ? { ok: true, json: async () => ({ needs, done, stats: [] }) } : String(url).includes('messageId=') ? { ok: true, status: 200, json: async () => ({ status: 'pending', preview: (needs as any[]).find(one => String(url).endsWith(`messageId=${one.messageId}`))?.action.preview }) } : { ok: false, json: async () => ({}) });
   await ui.show(createElement(what));
 };
 
@@ -493,8 +495,10 @@ async function screens() {
     [emails(3, { code: 'no_address', message: 'Add it.' }), [], ['Add address', 'Not now']],
     [emails(3, { code: 'no_reply_address', message: 'Set it up.' }), [], ['Set up reply address', 'Not now']],
   ] as [object, string[], string[]][]) { await ui.show(createElement(FollowupApproval, { ...calls, preview })); check('Follow-up emails', marked, free); }
+  for (const state of ['failed', 'changed']) { await ui.show(createElement(FollowupApproval, { ...calls, preview: { ...emails(3), reading: { state, again: nothing } } })); check(`Follow-up emails, ${state}`, ['Approve all 3'], ['Load fresh review', 'Not now']); }
   const run = { runId: 'r1', contactId: 'c1', contactName: 'Lena Park', practiceName: null, to: 'lena@example.com', test: false, status: 'on', reason: null, sent: 1, left: 1, firstEmailSent: true, seen: false, replyId: null, footer: '', steps: [{ name: 'Two', channel: 'email', subject: 'Hello', body: 'Hello', state: 'planned', at: later }] };
   const after = { busy: false, onStop: nothing, onPause: nothing, onResume: nothing, onAddAddress: nothing, onSetUpReplies: nothing, onReply: nothing, onPlanStep: nothing, onSeen: nothing };
+  for (const reason of ['email_changed', 'approval_missing', 'review_changed', 'send_uncertain', 'send_failed']) { await ui.show(createElement(FollowupRun, { ...after, run: { ...run, status: 'paused', reason } })); check(`Held, ${reason}`, [], ['Stop follow-ups']); }
   await ui.show(createElement(FollowupRun, { ...after, run })); check('Follow-ups that are on', [], ['Stop follow-ups']);
   await ui.show(createElement(FollowupRun, { ...after, run: { ...run, status: 'paused', reason: 'member' } })); check('Paused follow-ups', ['Resume follow-ups'], ['Stop follow-ups']);
   const note = async (name: string, run: () => unknown) => { try { await run(); } catch (error) { problems.push(`${name}: ${error instanceof Error ? error.message.split('\n').slice(0, 8).join(' ') : error}`); } };

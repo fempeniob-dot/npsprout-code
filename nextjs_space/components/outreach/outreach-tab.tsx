@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import type { ComposerContact } from './email-composer';
 import { InboxPanel } from './inbox-panel';
+import { REVIEW } from '@/components/ai-team/followups/words';
+import { agentAbout } from '@/lib/browser-vision/send-actions';
 import { MailboxPanel } from './mailbox-panel';
 import { CoachTour, GuideMeButton } from '@/components/coach-tour';
 import type { ReplyRequest } from './inbox-types';
@@ -35,7 +37,7 @@ interface EmailRow {
 interface Step { dayOffset: number; channel: 'email' | 'handwritten'; name: string; subject: string; body: string; format?: string; enabled: boolean }
 interface Sequence { id: string; name: string; description: string | null; steps: Step[]; isSystem: boolean; isDefault: boolean; editable: boolean }
 interface Run {
-  id: string; sequenceId: string; sequenceName: string; status: string; currentStep: number; totalSteps: number; nextSendAt: string | null; lastSentAt: string | null; completedAt: string | null; stoppedReason: string | null; pausedAt: string | null; createdAt: string;
+  id: string; sequenceId: string; sequenceName: string; status: string; currentStep: number; totalSteps: number; nextSendAt: string | null; lastSentAt: string | null; completedAt: string | null; stoppedReason: string | null; pausedAt: string | null; pausedReason?: string | null; createdAt: string;
   contact: { id: string; name: string; practiceName: string | null; email: string | null; stage: string } | null;
 }
 interface SeqLimits { activeEnrollments: number; activeNow: number; customSequences: number; customUsed: number; handwrittenSteps: boolean }
@@ -290,13 +292,18 @@ function SequencesPanel({ refreshKey }: { refreshKey: number }) {
   }, []);
   useEffect(() => { load(); }, [load, refreshKey]);
 
+  /** Runs the server refused to resume, and why. They stay on hold until the member stops them. */
+  const [held, setHeld] = useState<Record<string, string>>({});
   const runAction = async (id: string, action: 'pause' | 'resume' | 'stop') => {
     setBusy(id);
     try {
       const r = await fetch(`/api/outreach/sequences/runs/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
       const d = await r.json().catch(() => null);
       if (r.ok && d?.run) toast.success(action === 'stop' ? 'Sequence stopped.' : action === 'pause' ? 'Paused.' : 'Resumed.');
-      else toast.error(typeof d?.error === 'string' && d.error ? d.error : UNSURE);
+      else {
+        toast.error(typeof d?.error === 'string' && d.error ? d.error : UNSURE);
+        if (r.status === 409 && REVIEW.held[d?.code]) setHeld((old) => ({ ...old, [id]: d.code }));
+      }
       // Also after a refusal: it usually means the list on screen is old.
       load();
     } catch {
@@ -337,6 +344,7 @@ function SequencesPanel({ refreshKey }: { refreshKey: number }) {
 
   const activeRuns = runs.filter((r) => r.status === 'active' || r.status === 'paused');
   const pastRuns = runs.filter((r) => r.status !== 'active' && r.status !== 'paused');
+  const holdOf = (r: Run) => (r.status !== 'paused' ? null : held[r.id] ?? (r.pausedReason && REVIEW.held[r.pausedReason] ? r.pausedReason : null));
   const canCreate = limits ? limits.customSequences === -1 || limits.customUsed < limits.customSequences : false;
 
   return (
@@ -375,18 +383,19 @@ function SequencesPanel({ refreshKey }: { refreshKey: number }) {
       <Card>
         <CardHeader className="pb-3"><CardTitle className="text-base">Active enrollments</CardTitle><CardDescription>Follow-ups stop on their own when a practice replies, clicks, opts out or moves stage.</CardDescription></CardHeader>
         <CardContent className="space-y-2">
-          {!loading && activeRuns.length === 0 && <p className="text-sm text-muted-foreground py-4 text-center">Nobody is in a sequence right now. Start one from a new email’s Delivery step.</p>}
+          {!loading && activeRuns.length === 0 && <p className="text-sm text-muted-foreground py-4 text-center">Nobody is in a sequence right now. Choose Enroll Contacts in Follow-Ups to review one partner at a time.</p>}
           {activeRuns.map((r) => (
             <div key={r.id} className="rounded-lg border p-3 flex flex-col sm:flex-row sm:items-center gap-2">
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate flex items-center gap-2">{r.contact?.name ?? 'Contact removed'} <Badge className={`text-[10px] capitalize hover:bg-inherit ${r.status === 'paused' ? STATUS_STYLE.scheduled : STATUS_STYLE.opened}`}>{r.status}</Badge></p>
-                <p className="text-xs text-muted-foreground">{r.sequenceName} · step {Math.min(r.currentStep + 1, r.totalSteps)} of {r.totalSteps}{r.status === 'active' && r.nextSendAt ? ` · next ${when(r.nextSendAt)}` : ''}</p>
+                <p className="text-xs text-muted-foreground">{r.sequenceName} · step {Math.min(r.currentStep + 1, r.totalSteps)} of {r.totalSteps}{r.status === 'active' && r.nextSendAt && !holdOf(r) ? ` · next ${when(r.nextSendAt)}` : ''}</p>
+                {holdOf(r) && <p className="text-xs mt-1">{REVIEW.held[holdOf(r)!]} {REVIEW.heldHelp}</p>}
               </div>
               <div className="flex gap-1 shrink-0">
-                {r.status === 'active' ? (
+                {holdOf(r) ? null : r.status === 'active' ? (
                   <Button size="sm" variant="outline" className="h-7 text-xs gap-1" disabled={busy === r.id} onClick={() => runAction(r.id, 'pause')}><Pause className="w-3 h-3" /> Pause</Button>
                 ) : (
-                  <Button size="sm" variant="outline" className="h-7 text-xs gap-1" disabled={busy === r.id} data-agent-send onClick={() => runAction(r.id, 'resume')}><Play className="w-3 h-3" /> Resume</Button>
+                  <Button size="sm" variant="outline" className="h-7 text-xs gap-1" disabled={busy === r.id} data-agent-send onClick={() => runAction(r.id, 'resume')} {...agentAbout(r.contact ? `Follow-ups to ${r.contact.name} (${r.contact.email ?? 'no email address'})` : '', [r.id, r.contact, r.sequenceName, r.currentStep, r.totalSteps, r.nextSendAt])}><Play className="w-3 h-3" /> Resume</Button>
                 )}
                 <Button size="sm" variant="ghost" className="h-7 text-xs gap-1 text-red-700 dark:text-red-300" disabled={busy === r.id} onClick={() => runAction(r.id, 'stop')}><Square className="w-3 h-3" /> Stop</Button>
               </div>

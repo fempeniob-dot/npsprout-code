@@ -17,6 +17,8 @@ export function fakeInbox(options: { empty?: boolean; noRequest?: boolean } = {}
     texts: [{ id: 't1', channel: 'sms', channels: [], status: 'open', handling: 'staff', tags: [], missedCallAt: null, contact: { id: 'mc1', name: 'Jordan Sample', phone: '+15035550150', phoneDisplay: '(503) 555-0150', smsConsent: 'opted_in', leadSource: null, smsConsentAt: null, status: 'new' }, assignedTo: null, lastMessageAt: ago(20), lastPreview: 'Are you open Thursday evenings?', unreadCount: 1, window: { applies: false, open: true, explanation: null }, messages: [{ id: 'x1', direction: 'inbound', kind: 'message', body: 'Are you open Thursday evenings?', channel: null, authorType: 'contact', authorName: null, deliveryStatus: 'received', error: null, createdAt: ago(20) }] }],
     approvals: [{ messageId: 'p1', agentId: 'maildred', text: 'Follow-ups', createdAt: ago(2), action: { tool: 'np_start_followups', title: 'Follow-up emails to Lena Park', summary: '', preview: { contactId: 'c3', to: 'lena@example.com', contactName: 'Lena Park', practiceName: 'Example Family Clinic', test: false, blocked: null, footer: 'Willow Street Psychiatry\n1 Example Street, Portland, OR 97201\nOpt out', emails: [{ name: 'Introduction', channel: 'email', subject: 'Introducing Willow Street Psychiatry', body: 'Hello Lena,\n\nMay I send you a short note?', plannedFor: ago(0), rightAway: true }, { name: 'Second', channel: 'email', subject: 'A quick follow-up', body: 'Hello Lena,\n\nI wanted to check that my note reached you.', plannedFor: ago(-150), rightAway: false }] } } }],
     runs: [] as any[],
+    /** Approvals that were answered. They leave the waiting list, but can still be read. */
+    answered: {} as Record<string, { status: string; runId?: string; plan: any }>,
   };
   if (options.empty) { db.replies = []; db.mail = []; db.site = []; db.texts = []; db.approvals = []; }
   const state = { suppressed: new Set(['hannah@willamette.example']), number: '+15035550199' as string | null, connected: true, sandbox: null as string | null, drafts: ['Hi David,\n\nThank you for writing back. Our wait for a first video visit is about 7 days.\n\nBest,\nMaya'], fail: {} as Record<string, Reply | Error>, sent: [] as any[], requestIds: new Set<string>() };
@@ -27,12 +29,22 @@ export function fakeInbox(options: { empty?: boolean; noRequest?: boolean } = {}
     if (p === '/api/ai-team/me') return ok({ agents: [], plan: { total: 0, done: 0, items: [] }, approvals: db.approvals.length });
     if (p === '/api/ai-team/approvals') return ok({ approvals: db.approvals });
     if (p === '/api/ai-team/actions/confirm') {
-      const plan = db.approvals.find(one => one.messageId === body.messageId); db.approvals = db.approvals.filter(one => one !== plan);
-      if (body.decision !== 'APPROVE') return ok({ ok: true, status: body.decision === 'CANCEL' ? 'cancelled' : 'pending', summary: '' });
+      const before = db.answered[body.messageId], plan = db.approvals.find(one => one.messageId === body.messageId) ?? before?.plan;
+      if (!plan) return no(404, 'Not found.');
+      if (body.decision === 'REOPEN') { if (before?.status === 'cancelled') { delete db.answered[body.messageId]; db.approvals.push(plan); } return ok({ ok: true, status: 'pending', summary: '' }); }
+      if (before?.status === 'executed') return ok({ ok: true, status: 'executed', summary: 'Started', runId: before.runId });
+      db.approvals = db.approvals.filter(one => one !== plan);
+      db.answered[body.messageId] = { status: body.decision === 'APPROVE' ? 'executed' : 'cancelled', plan, ...(body.decision === 'APPROVE' ? { runId: 'run1' } : {}) };
+      if (body.decision !== 'APPROVE') return ok({ ok: true, status: 'cancelled', summary: '' });
       db.runs.push({ runId: 'run1', contactId: 'c3', contactName: 'Lena Park', practiceName: 'Example Family Clinic', to: 'lena@example.com', test: false, status: 'on', reason: null, sent: 1, left: 1, firstEmailSent: true, seen: true, replyId: null, footer: 'Opt out', steps: [{ name: 'Introduction', channel: 'email', subject: 'Introducing', body: 'Hello', state: 'sent', at: now() }, { name: 'Second', channel: 'email', subject: 'A quick follow-up', body: 'Hello', state: 'planned', at: ago(-150) }] });
       return ok({ ok: true, status: 'executed', summary: 'Started', runId: 'run1' });
     }
-    if (p === '/api/outreach/followups') return url.searchParams.get('messageId') ? no(404, 'Not found.') : ok({ runs: db.runs });
+    if (p === '/api/outreach/followups') {
+      const messageId = url.searchParams.get('messageId'); if (!messageId) return ok({ runs: db.runs });
+      const waiting = db.approvals.find(one => one.messageId === messageId), before = db.answered[messageId];
+      if (waiting) return ok({ status: 'pending', preview: waiting.action.preview });
+      return before ? ok({ status: before.status, ...(before.runId ? { runId: before.runId } : {}), preview: before.plan.action.preview }) : no(404, 'Not found.');
+    }
     if (p.startsWith('/api/outreach/sequences/runs/')) { const run = db.runs[0]; run.status = body.action === 'stop' ? 'stopped' : body.action === 'pause' ? 'paused' : 'on'; run.reason = body.action === 'stop' ? 'member' : null; run.steps[1].state = 'not_sent'; return ok(); }
     if (p === '/api/outreach/allow-again') {
       if (method === 'POST') { if (body.ticket !== 'made-up-ticket') return { status: 409, body: { code: 'not_opened', error: 'Read it before you answer.' } }; state.suppressed.delete('hannah@willamette.example'); return ok({ allowed: true }); }

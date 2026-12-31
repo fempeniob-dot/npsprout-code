@@ -37,7 +37,7 @@ const { getAgent } = require('../lib/copilot/agents');
 const { OneTapCard } = require('../components/ai-team/change-card');
 const { getAiAgent } = require('../lib/ai-team/agents');
 
-const decide = async (decision: string) => { const res = await POST(new Request('https://app.example/api', { method: 'POST', body: JSON.stringify({ messageId: 'm1', decision }) })); return { code: res.status, ...(await res.json()) }; };
+const decide = async (decision: string) => { const res = await POST(new Request('https://app.example/api', { method: 'POST', body: JSON.stringify({ messageId: 'm1', decision }) })); return { ...(await res.json()), http: res.status }; };
 let tree: ReactTestRenderer;
 const inner = (node: any): string => (node === null || node === undefined ? '' : typeof node === 'string' ? node : Array.isArray(node) ? node.map(inner).join('') : inner(node.children));
 const screen = () => inner(tree.toJSON()), buttons = () => tree.root.findAll(n => n.type === 'button' && n.props['aria-expanded'] === undefined);
@@ -62,35 +62,43 @@ async function main() {
   const fresh = () => { saved = { id: 'm1', meta: { kind: 'say', pendingAction: structuredClone(made.pendingAction) } }; started = []; };
   fresh();
   const later = await decide('CANCEL'); assert.equal(later.status, 'cancelled'); assert.match(later.summary, /kept/); assert.deepEqual(saved.meta.pendingAction.payload.plan, plan);
-  assert.equal((await decide('APPROVE')).code, 409); assert.equal(started.length, 0);
+  assert.equal((await decide('APPROVE')).http, 409); assert.equal(started.length, 0);
   assert.equal((await decide('REOPEN')).status, 'pending'); assert.equal(started.length, 0);
   // A missing address: the same emails wait, and can be approved after it is added.
   startAnswer = { ok: false, code: 'no_address', error: 'Add your practice address before you send emails.' };
   const blocked = await decide('APPROVE'); assert.deepEqual([blocked.ok, blocked.status, blocked.code], [false, 'pending', 'no_address']); assert.equal(saved.meta.pendingAction.status, 'pending'); assert.equal(saved.meta.pendingAction.summary, 'Nothing is sent until you approve.');
   startAnswer = { ok: true, runId: 'r1', summary: 'The first email went to Lena Park.' };
   const done = await decide('APPROVE'); assert.equal(done.status, 'executed'); assert.equal(done.runId, 'r1'); assert.equal(saved.meta.pendingAction.runId, 'r1'); assert.deepEqual(started.at(-1)!.plan, plan);
-  assert.equal((await decide('APPROVE')).code, 409); assert.equal((await decide('REOPEN')).code, 409); assert.equal(started.length, 2, 'a second press never sends again');
-  // Two presses at once: one of them starts it.
-  fresh(); const both = await Promise.all([decide('APPROVE'), decide('APPROVE')]); assert.deepEqual(both.map(x => x.code).sort(), [200, 409]); assert.equal(started.length, 1);
+  // A second press gets the first answer again. Nothing is started, and no email goes out.
+  const second = await decide('APPROVE'); assert.deepEqual([second.http, second.ok, second.status, second.runId, second.summary], [200, true, 'executed', 'r1', done.summary]);
+  assert.equal((await decide('REOPEN')).http, 409); assert.equal(started.length, 2, 'a second press never sends again');
+  // Two presses at once: one of them starts it, and both get its answer.
+  fresh(); const both = await Promise.all([decide('APPROVE'), decide('APPROVE')]); assert.deepEqual(both.map(x => x.http).sort(), [200, 200]); assert.deepEqual(both.map(x => x.runId), ['r1', 'r1']); assert.equal(started.length, 1, 'one start, so one first email');
   // Nobody else, and not while previewing an account.
-  fresh(); session = { user: { id: 'u2' } }; assert.equal((await decide('APPROVE')).code, 404);
+  fresh(); session = { user: { id: 'u2' } }; assert.equal((await decide('APPROVE')).http, 404);
   session = { user: { id: 'u1' }, previewing: true }; await decide('APPROVE'); assert.equal(started.length, 0); session = { user: { id: 'u1' } };
   // Reopening is only for these emails.
-  saved = { id: 'm1', meta: { pendingAction: { id: 'x', tool: 'np_send_outreach', status: 'cancelled' } } }; assert.equal((await decide('REOPEN')).code, 409);
+  saved = { id: 'm1', meta: { pendingAction: { id: 'x', tool: 'np_send_outreach', status: 'cancelled' } } }; assert.equal((await decide('REOPEN')).http, 409);
 
   // The card.
   const listeners: Row = {}, got: string[] = []; let answer: Row = { preview: preview() };
   (globalThis as any).window = { addEventListener: (n: string, f: any) => { (listeners[n] ||= []).push(f); }, removeEventListener: () => {}, dispatchEvent: () => {}, setInterval, clearInterval };
-  (globalThis as any).document = { visibilityState: 'visible' }; (globalThis as any).fetch = async (url: string) => { got.push(url); return { ok: true, json: async () => answer }; };
+  (globalThis as any).document = { visibilityState: 'visible' }; (globalThis as any).fetch = async (url: string) => { got.push(url); return { ok: !answer.error, status: answer.error ? 500 : 200, json: async () => answer }; };
   const settled: string[] = [], card = (status: string, extra: Row = {}) => <OneTapCard agent={getAiAgent('maildred')} messageId="m1" action={{ ...made.pendingAction, ...extra }} status={status} onSettle={(d: string) => settled.push(d)} />;
-  await act(async () => { tree = create(card('pending')); });
+  await act(async () => { tree = create(card('pending') as any); });
   assert(screen().includes('Approve 2 emails to Lena Park?')); assert(got[0].includes('messageId=m1')); await press('Approve all 2'); await press('Not now');
   answer = { preview: preview({ blocked: { code: 'no_address', message: 'Add your practice address before you send emails.' } }) };
   await act(async () => { for (const f of listeners.focus) f(); });
   assert(!buttons().some(b => inner(b).startsWith('Approve'))); await press('Add address'); assert.deepEqual(went, ['/practice-info?view=form']);
-  await act(async () => { tree.update(card('cancelled')); }); assert(screen().includes('Nothing was sent. The emails are kept.')); await press('Look at them again');
+  // Something changed, or could not be read: approving waits for a fresh look.
+  const back = () => act(async () => { for (const f of listeners.focus) f(); }), approve = () => buttons().find(b => inner(b).startsWith('Approve'))!;
+  answer = { error: 'Not now' }; await back(); assert(!approve(), 'the address is still missing'); await press('Load fresh review');
+  answer = { status: 'pending', preview: preview() }; await press('Load fresh review'); assert.equal(approve().props.disabled, false);
+  answer = { status: 'pending', preview: preview({ to: 'leo@example.com' }) }; await back(); assert.equal(approve().props.disabled, true, 'another address'); assert(screen().includes('This review changed'));
+  await press('Load fresh review'); assert.equal(approve().props.disabled, false); assert(screen().includes('leo@example.com')); assert.deepEqual(settled, ['APPROVE', 'CANCEL'], 'looking again approves nothing');
+  await act(async () => { tree.update(card('cancelled') as any); }); assert(screen().includes('Nothing was sent. The emails are kept.')); await press('Look at them again');
   assert.deepEqual(settled, ['APPROVE', 'CANCEL', 'REOPEN']);
-  await act(async () => { tree.update(card('failed', { summary: 'Lena Park opted out of your emails.' })); }); assert(screen().includes('The first email was not sent')); assert(screen().includes('opted out'));
+  await act(async () => { tree.update(card('failed', { summary: 'Lena Park opted out of your emails.' }) as any); }); assert(screen().includes('The first email was not sent')); assert(screen().includes('opted out'));
   await act(async () => tree.unmount());
   console.log('follow-ups from the chat: ok'); process.exit(0);
 }

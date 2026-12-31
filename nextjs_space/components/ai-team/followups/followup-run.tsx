@@ -22,6 +22,10 @@ export interface FollowupRunProps {
   onRetry?: () => void;
 }
 
+const HELD = ['email_changed', 'approval_missing', 'review_changed', 'send_uncertain', 'send_failed'];
+/** The member fixes these first. The button for it comes before Resume. */
+const SETUP = ['no_address', 'no_sender_name', 'no_reply_address'];
+
 type View = 'on' | 'paused' | 'stopped' | 'done' | 'failed' | 'replied' | 'optedOut';
 
 function viewOf(run: FollowupStatus): View {
@@ -125,9 +129,10 @@ export function FollowupRun({ run, busy, error, onStop, onResume, onAddAddress, 
       <Calm>{OPEN.pausedBecause[run.reason ?? ''] ?? OPEN.pausedOther}</Calm>
       <Actions>
         {run.reason === 'no_address' && <Action go busy={busy} onClick={onAddAddress}>{APPROVED.addAddress}</Action>}
+        {run.reason === 'no_sender_name' && <Action go busy={busy} onClick={onAddAddress}>{APPROVED.addName}</Action>}
         {run.reason === 'no_reply_address' && <Action go busy={busy} onClick={onSetUpReplies}>{OPEN.setUpReplies}</Action>}
-        {/* After an address change the server pauses again at once, so there is nothing to resume. */}
-        {run.reason !== 'email_changed' && <Action go={run.reason !== 'no_address' && run.reason !== 'no_reply_address'} sends about={aboutRun(run, 'next')} busy={busy} onClick={press(onResume)}>{OPEN.resume}</Action>}
+        {/* These are on hold until the member stops them and reviews what is left. The server refuses to resume them. */}
+        {!HELD.includes(run.reason ?? '') && <Action go={!SETUP.includes(run.reason ?? '')} sends about={aboutRun(run, 'next')} busy={busy} onClick={press(onResume)}>{OPEN.resume}</Action>}
         <Action busy={busy} onClick={press(onStop)}>{APPROVED.stop}</Action>
       </Actions>
     </>}

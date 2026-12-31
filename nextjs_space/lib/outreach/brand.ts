@@ -57,7 +57,8 @@ export interface OutreachIdentity extends OutreachBrand {
 export function loadOutreachIdentity(user: UserLike, appUrl?: string): OutreachIdentity {
   const p = user.practiceProfile;
   const w = user.websiteSettings;
-  const senderName = (user.name || [user.firstName, user.lastName].filter(Boolean).join(' ') || 'Your Provider').trim();
+  // Empty when the member saved no name. Sending is refused then, as it is without a postal address.
+  const senderName = (user.name?.trim() || [user.firstName, user.lastName].filter(Boolean).join(' ')).trim();
   const specialtyList = (p?.specialties && p.specialties.length ? p.specialties : p?.topSpecialties) || [];
   const zip = p?.officeZip || p?.zipCode || '';
   const street = p?.streetAddress?.trim();
@@ -74,7 +75,7 @@ export function loadOutreachIdentity(user: UserLike, appUrl?: string): OutreachI
   return {
     senderName,
     senderFirstName: senderName.split(/\s+/)[0] || senderName,
-    credentials: (p?.certifications && p.certifications[0]) || 'PMHNP-BC',
+    credentials: (p?.certifications && p.certifications[0]) || '',
     practiceName: p?.practiceName || '',
     specialty: specialtyList.slice(0, 2).join(' & '),
     tagline: p?.tagline || '',
