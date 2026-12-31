@@ -21,7 +21,7 @@ import { OUTSIDE_REASON, type DirectChange, type DirectContext } from './direct-
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 type Pair = { before: string; after: string };
 type WebsiteUndo = { websiteId: string; draft: Pair };
-type Plan = { websiteId: string; slug: string; revision: number; changes: WebsiteChange[]; title: string; reasons: string[]; result: EditResult; nextDraft: WebsiteDocument; parts: DraftChange[] };
+type Plan = { websiteId: string; slug: string; revision: number; before: string; changes: WebsiteChange[]; title: string; reasons: string[]; result: EditResult; nextDraft: WebsiteDocument; parts: DraftChange[] };
 
 /** Only the signed-in owner changes a practice, never someone looking at a preview of an account. */
 export async function ownAuthor(userId: string): Promise<Author> {
@@ -67,7 +67,7 @@ export async function planWebsiteChange(userId: string, input: { revision?: unkn
   const nextDraft = checkedDocument(result.document);
   checkBuilds(nextDraft, result.pages, website.slug);
   const title = (typeof input.summary === 'string' && input.summary.trim() ? input.summary.trim() : result.lines[0]).slice(0, 160);
-  return { websiteId: website.id, slug: website.slug, revision: site.revision, changes, title, reasons: ctx.outsideText ? [OUTSIDE_REASON] : [], result, nextDraft, parts: draftChanges(draft, nextDraft) };
+  return { websiteId: website.id, slug: website.slug, revision: site.revision, before: stable(draft), changes, title, reasons: ctx.outsideText ? [OUTSIDE_REASON] : [], result, nextDraft, parts: draftChanges(draft, nextDraft) };
 }
 
 /** The same for a change that a button of the builder makes: `change` works on the newest draft. */
@@ -77,7 +77,7 @@ export async function planDraft(userId: string, websiteId: string, title: string
   if (!website || !site) throw new WebsiteEditError('There is no website on this account yet.');
   const draft = checkedDocument(site.draft), result = change(draft, site.revision), nextDraft = checkedDocument(result.document);
   checkBuilds(nextDraft, result.pages, website.slug);
-  return { websiteId, slug: website.slug, revision: site.revision, changes: [], title: title.slice(0, 160), reasons: [], result, nextDraft, parts: draftChanges(draft, nextDraft) };
+  return { websiteId, slug: website.slug, revision: site.revision, before: stable(draft), changes: [], title: title.slice(0, 160), reasons: [], result, nextDraft, parts: draftChanges(draft, nextDraft) };
 }
 
 const keep = (tx: Tx, id: string, author: Author, revision: number, name: string) =>
@@ -88,7 +88,7 @@ export async function carryOut(plan: Plan, author: Author): Promise<DirectChange
   const { websiteId: id } = plan;
   const undo = await prisma.$transaction(async tx => {
     const site = await ensureHistory(tx, await lockWebsite(tx, id, author.id), author);
-    if (site.revision !== plan.revision) throw new WebsiteEditError('The website changed while I was working. Read it again and retry once.');
+    if (site.revision !== plan.revision || stable(checkedDocument(site.draft)) !== plan.before) throw new WebsiteEditError('The website changed while I was working. Read it again and retry once.');
     const before = await keep(tx, id, author, site.revision, `Before: ${plan.title}`);
     const { revision } = await mutateWebsite(tx, id, author, { action: 'save', document: plan.nextDraft, revision: site.revision }) as { revision: number };
     const after = await keep(tx, id, author, revision, plan.title);
