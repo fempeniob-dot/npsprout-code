@@ -5,8 +5,11 @@ import { appUrl } from '@/lib/jobs/auth';
 import { fillTemplate, mergeTemplates } from './playbook';
 import type { MetaEvent } from './meta';
 import { recordEcho, recordIncoming, respond } from './pipeline';
+import { isChannelEnabled } from '@/lib/messaging/flags';
+import { MEMBER_WIDGET_GREETING, recordMemberInboundMessage, recordMemberMetaEcho } from '@/lib/messaging/member-inbound';
+import type { WidgetConfigView } from '@/lib/messaging/channel-contracts';
 
-export type MetaOutcome = 'no_channel' | 'duplicate' | 'responded' | 'echo_own' | 'echo_recorded' | 'echo_ignored' | 'echo_app';
+export type MetaOutcome = 'no_channel' | 'duplicate' | 'responded' | 'member_recorded' | 'member_off' | 'echo_own' | 'echo_recorded' | 'echo_ignored' | 'echo_app';
 
 /** The connected account is the recipient of a customer message and the sender of an echo. */
 export async function findMetaChannel(e: MetaEvent): Promise<BrandVoiceChannel | null> {
@@ -16,10 +19,23 @@ export async function findMetaChannel(e: MetaEvent): Promise<BrandVoiceChannel |
   return prisma.brandVoiceChannel.findFirst({ where: { kind, externalId: { in: candidates } }, orderBy: { createdAt: 'asc' } });
 }
 
+/** A member's own channel (D43, D48): the message goes to the member's inbox. Nothing answers by itself and nothing goes to the AI. */
+async function handleMemberMetaEvent(channel: { id: string; userId: string; kind: string }, e: MetaEvent, at: Date): Promise<MetaOutcome> {
+  if (!isChannelEnabled(channel.kind as 'facebook' | 'instagram')) return 'member_off';
+  if (e.isEcho) {
+    if (e.appId && process.env.META_APP_ID && e.appId === process.env.META_APP_ID) return 'echo_app';
+    const r = await recordMemberMetaEcho({ channel, recipientId: e.recipientId, text: e.text, mid: e.mid, at });
+    return r === 'own' ? 'echo_own' : r === 'recorded' ? 'echo_recorded' : 'echo_ignored';
+  }
+  const r = await recordMemberInboundMessage({ channel, externalUserId: e.senderId, text: e.text, providerSid: e.mid, receivedAt: at });
+  return !r.ok || r.duplicate ? 'duplicate' : 'member_recorded';
+}
+
 export async function handleMetaEvent(e: MetaEvent): Promise<MetaOutcome> {
   const channel = await findMetaChannel(e);
   if (!channel) return 'no_channel';
   const at = new Date(e.timestamp);
+  if (channel.userId) return handleMemberMetaEvent({ id: channel.id, userId: channel.userId, kind: channel.kind }, e, at);
   if (e.isEcho) {
     // Echoes stamped with our own Meta app id are always our sends.
     if (e.appId && process.env.META_APP_ID && e.appId === process.env.META_APP_ID) return 'echo_app';
@@ -64,6 +80,11 @@ export function widgetConfig(channel: NonNullable<Awaited<ReturnType<typeof find
     online: channel.status === 'active',
     color: '#23864f',
   };
+}
+
+/** The chat on a member's website. A person answers, so it never says it is automated, and it always shows 911 and 988. */
+export function memberWidgetConfig(channel: NonNullable<Awaited<ReturnType<typeof findWidgetChannel>>>): WidgetConfigView {
+  return { mode: 'member', title: channel.agent.practiceName || channel.agent.name, greeting: MEMBER_WIDGET_GREETING, online: channel.status === 'active', color: '#23864f', sos: true };
 }
 
 /** What a visitor may see: their own messages and replies that were actually sent. Drafts never leave the server. */

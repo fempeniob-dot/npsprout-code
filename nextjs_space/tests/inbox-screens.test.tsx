@@ -1,16 +1,163 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
 import React from 'react';
 import { loadScreen, page, screen } from './support/press';
 import { fakeInbox } from './support/fake-inbox';
+import { fakeInboxChannels } from './support/fake-inbox-channels';
 
 // The Inbox on made-up people: every button is pressed, and what the server kept is checked.
 const { UnifiedInbox } = loadScreen(() => require('../components/unified-inbox/unified-inbox'));
+const { WebsiteChatPanel } = loadScreen(() => require('../components/website-builder/settings/panels'));
+const { INBOX_POLL_MS } = loadScreen(() => require('../components/unified-inbox/use-inbox'));
 const ui = screen(), g = globalThis as any;
-const start = async (mode: 'agents' | 'manual', server = fakeInbox(), more = '') => { page.pathname = '/inbox'; page.search = `view=${mode}${more}`; g.fetch = server.fetch; await ui.show(<UnifiedInbox />); return server; };
+const start = async (mode: 'agents' | 'manual', server: any = fakeInbox(), more = '') => { page.pathname = '/inbox'; page.search = `view=${mode}${more}`; g.fetch = server.fetch; await ui.show(<UnifiedInbox />); return server; };
 const reply = (server: any, id: string) => server.db.replies.find((one: any) => one.id === id);
 
+async function testWidgetMemberMode() {
+  const src = fs.readFileSync(path.join(process.cwd(), 'public/brand-voice-widget-v1.js'), 'utf8');
+  class Node {
+    tagName: string; className = ''; textContent = ''; id = ''; type = ''; value = ''; placeholder = ''; maxLength = 0;
+    style: Record<string, string> = {}; attrs: Record<string, string> = {}; children: Node[] = [];
+    listeners: Record<string, ((e?: any) => void)[]> = {}; parent: Node | null = null;
+    classList = {
+      _set: new Set<string>(),
+      toggle: (cls: string, force?: boolean) => { const on = force ?? !this.classList._set.has(cls); if (on) this.classList._set.add(cls); else this.classList._set.delete(cls); this.className = Array.from(this.classList._set).join(' '); },
+      contains: (cls: string) => this.classList._set.has(cls),
+    };
+    constructor(tag = 'div') { this.tagName = tag.toUpperCase(); }
+    appendChild(child: Node) { child.parent = this; this.children.push(child); return child; }
+    removeChild(child: Node) { this.children = this.children.filter(c => c !== child); return child; }
+    get firstChild() { return this.children[0] || null; }
+    setAttribute(k: string, v: string) { this.attrs[k] = v; }
+    getAttribute(k: string) { return this.attrs[k] ?? null; }
+    removeAttribute(k: string) { delete this.attrs[k]; }
+    addEventListener(k: string, fn: (e?: any) => void) { (this.listeners[k] ||= []).push(fn); }
+    dispatch(k: string, ev: any = {}) { (this.listeners[k] || []).forEach(fn => fn({ preventDefault() {}, ...ev })); }
+    focus() { focused = this; }
+    attachShadow() { return this; }
+    set innerHTML(_v: string) { /* static svg only on admin bubble */ }
+    scrollTop = 0; scrollHeight = 0;
+  }
+  let focused: Node | null = null;
+  const body = new Node('body');
+  const script = new Node('script');
+  script.setAttribute('data-key', 'bvw_testKey1234567890');
+  (script as any).src = 'https://app.example/brand-voice-widget-v1.js';
+  const docListeners: Record<string, ((e?: any) => void)[]> = {};
+  const calls: { url: string; method: string; body?: any }[] = [];
+  let nextPost: () => Promise<any> = async () => ({ ok: true, json: async () => ({ config: cfg, messages: [], awaitingTeam: true }) });
+  let nextGet: () => any = () => ({ config: cfg, messages: [], awaitingTeam: false }), poll: () => void = () => {};
+  const cfg = { mode: 'member', title: 'Message us', greeting: 'Hello. Write your question here. Please leave out health details.', online: true, color: '#23864f', sos: true };
+  const doc = {
+    currentScript: script,
+    hidden: false,
+    body,
+    querySelector: () => script,
+    createElement: (tag: string) => new Node(tag),
+    createTextNode: (t: string) => { const n = new Node('#text'); n.textContent = t; return n; },
+    addEventListener: (k: string, fn: (e?: any) => void) => { (docListeners[k] ||= []).push(fn); },
+  };
+  const win = {
+    location: { href: 'https://site.example/' },
+    crypto: { getRandomValues: (a: Uint8Array) => a.fill(7) },
+    localStorage: { getItem: () => null, setItem: () => {} },
+    document: doc,
+    URL,
+    setTimeout: (fn: () => void) => { fn(); return 1; },
+    setInterval: (fn: () => void) => { poll = fn; return 1; },
+    clearInterval: () => {},
+    fetch: async (url: string, init?: any) => {
+      const method = init?.method || 'GET';
+      const body = init?.body ? JSON.parse(init.body) : undefined;
+      calls.push({ url: String(url), method, body });
+      if (method === 'GET') return { ok: true, json: async () => nextGet() };
+      return nextPost();
+    },
+  };
+  vm.runInNewContext(src, { window: win, document: doc, URL, console, setTimeout: win.setTimeout, setInterval: win.setInterval, clearInterval: win.clearInterval, fetch: win.fetch });
+  await new Promise(r => setTimeout(r, 10));
+  const walk = (n: Node): Node[] => [n, ...n.children.flatMap(walk)];
+  const host = body.children[0];
+  const all = () => walk(host);
+  const textOf = (n: Node): string => n.textContent + n.children.map(textOf).join('');
+  const launch = all().find(n => n.className === 'launch')!;
+  assert.equal(launch.textContent, 'Chat with us');
+  assert.equal(launch.style.display, 'inline-flex');
+  launch.dispatch('click');
+  await new Promise(r => setTimeout(r, 10));
+  const panel = all().find(n => n.tagName === 'SECTION')!;
+  assert(panel.classList.contains('open') && panel.classList.contains('member'));
+  assert(all().some(n => n.tagName === 'A' && n.getAttribute('href') === 'tel:911' && n.textContent === 'Call 911'));
+  assert(all().some(n => n.tagName === 'A' && n.getAttribute('href') === 'tel:988' && n.textContent === 'Call or text 988'));
+  assert(textOf(host).includes('This chat is not for emergencies.'));
+  assert(textOf(host).includes('Please leave out health details.'));
+  // Failed send preserves visitor text
+  const input = all().find(n => n.id === 'np-chat-input')!;
+  const chatForm = all().find(n => n.tagName === 'FORM')!;
+  input.value = 'Do you see adults?';
+  nextPost = async () => ({ ok: false, json: async () => ({ error: 'Network down' }) });
+  chatForm.dispatch('submit');
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(input.value, 'Do you see adults?', 'failed send preserves typed text');
+  assert(textOf(host).includes('Your message was not sent. It is still here. Try again.'));
+  poll(); await new Promise(r => setTimeout(r, 10));
+  assert(textOf(host).includes('Your message was not sent. It is still here. Try again.'), 'the next check does not wipe the "not sent" message');
+  // Crisis response shows role="alert"
+  nextPost = async () => ({ ok: true, json: async () => ({ config: cfg, messages: [{ id: 'c1', from: 'crisis_notice', text: 'If you are in danger, call 911 now. You can also call or text 988 to reach the Suicide and Crisis Lifeline.', at: new Date().toISOString() }], awaitingTeam: true }) });
+  chatForm.dispatch('submit');
+  await new Promise(r => setTimeout(r, 10));
+  assert(all().some(n => n.getAttribute('role') === 'alert' && textOf(n).includes('call 911 now') && textOf(n).includes('988')));
+  const alertNode = all().find(n => n.className === 'm alert')!;
+  nextGet = () => ({ config: cfg, messages: [{ id: 'c1', from: 'crisis_notice', text: 'If you are in danger, call 911 now. You can also call or text 988 to reach the Suicide and Crisis Lifeline.', at: 'x' }], awaitingTeam: true });
+  poll(); await new Promise(r => setTimeout(r, 10));
+  assert.equal(all().find(n => n.className === 'm alert'), alertNode, 'an unchanged chat is not drawn again, so a screen reader does not repeat the alert');
+  // Away contact capture validation + submit
+  const awayLink = all().find(n => n.className === 'away-link')!;
+  awayLink.dispatch('click');
+  const awayInput = all().find(n => n.id === 'np-chat-contact')!;
+  const awayForm = all().filter(n => n.tagName === 'FORM')[1];
+  awayInput.value = 'not-a-contact';
+  awayForm.dispatch('submit');
+  assert.equal(awayInput.getAttribute('aria-invalid'), 'true');
+  assert(textOf(host).includes('Enter an email address or a phone number.'));
+  // The server kept an urgent message but could not use the contact: never say that it was saved.
+  input.value = 'urgent words'; awayInput.value = 'jo@example';
+  nextPost = async () => ({ ok: true, json: async () => ({ config: cfg, messages: [], awaitingTeam: true, contactSaved: false }) });
+  awayForm.dispatch('submit');
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(calls[calls.length - 1].body.text, 'urgent words', 'a typing mistake in the contact never holds back the message');
+  assert(!textOf(host).includes('Your message and contact details were sent.'));
+  assert(textOf(host).includes('Enter an email address or a phone number.'));
+  awayInput.value = 'visitor@example.com';
+  nextPost = async () => { throw new TypeError('Failed to fetch'); };
+  awayForm.dispatch('submit');
+  await new Promise(r => setTimeout(r, 10));
+  assert(!textOf(host).includes('Failed to fetch')); assert(textOf(host).includes('Your message was not sent. It is still here. Try again.'));
+  nextPost = async () => ({ ok: true, json: async () => ({ config: cfg, messages: [], awaitingTeam: true, contactSaved: true }) });
+  awayForm.dispatch('submit');
+  await new Promise(r => setTimeout(r, 10));
+  assert(textOf(host).includes('Thank you. Your message and contact details were sent.'));
+  // Escape closes and returns focus to launcher
+  (docListeners.keydown || []).forEach(fn => fn({ key: 'Escape', preventDefault() {} }));
+  assert(!panel.classList.contains('open'));
+  assert.equal(focused, launch, 'Escape returns focus to launcher');
+  launch.dispatch('click'); await new Promise(r => setTimeout(r, 10));
+  assert.equal(chatForm.style.display, 'grid', 'after leaving a contact the visitor can open the chat and write again');
+  assert(!/\.(innerHTML)\s*=.*(m\.text|greeting|title|error)/.test(src), 'widget never injects dynamic text with innerHTML');
+}
+
 async function main() {
+  // ── The 8-second check runs only while the tab is seen ──
+  const realInterval = g.setInterval; let tick: (() => void) | null = null;
+  g.setInterval = (fn: () => void, ms: number) => { if (ms === INBOX_POLL_MS) tick = fn; return realInterval(() => {}, 1e8); };
+  const polled = await start('manual'); g.setInterval = realInterval; assert(tick, 'the inbox checks again by itself');
+  const before = polled.calls.length; g.document.visibilityState = 'hidden'; (tick as any)(); await ui.settle(); assert.equal(polled.calls.length, before, 'a hidden tab does not check');
+  g.document.visibilityState = 'visible'; (tick as any)(); await ui.settle(); assert(polled.calls.length > before, 'a visible tab checks');
+
   // ── The list ──
+  assert.equal(INBOX_POLL_MS, 8000, 'active-tab poll runs every 8 seconds');
   let server = await start('manual'); ui.has('Waiting for you'); ui.has('3 messages are waiting for you'); ui.has('2 emails ready for your OK');
   assert.equal(ui.every('button').filter((one: any) => one.props.className === 'row' && ui.inner(one).startsWith('David Morales')).length, 1, 'one email is listed once, not twice');
   const filter = ui.every('select').find((one: any) => one.props['aria-label'] === 'Show');
@@ -20,7 +167,7 @@ async function main() {
   await ui.more('Copy my practice email', 'More: Inbox'); assert.deepEqual(ui.copied, ['maya@npsprout.example']); await ui.press('More: Inbox'); assert.equal(ui.link('Use the older layout'), '/inbox?view=older');
 
   // ── Manual: reply to a partner ──
-  server = await start('manual'); await ui.open('David Morales'); ui.has('How long is your wait right now?'); assert(!server.calls.some(call => call.path === '/api/inbox/draft'), 'Ava does not write on her own in Manual mode'); assert(server.db.mail[0].readAt, 'the copy in the practice mailbox is read too');
+  server = await start('manual'); await ui.open('David Morales'); ui.has('How long is your wait right now?'); assert(!server.calls.some((call: any) => call.path === '/api/inbox/draft'), 'Ava does not write on her own in Manual mode'); assert(server.db.mail[0].readAt, 'the copy in the practice mailbox is read too');
   await ui.press('Reply to David'); await ui.press('Send reply'); ui.has('Write your reply first.'); await ui.press('Cancel'); await ui.press('Reply to David'); await ui.press('Suggest a reply'); ui.has('Improve my reply'); assert(ui.every('textarea')[0].props.value.includes('7 days'));
   await ui.type('ib-reply', 'Hi David, about [add: days].'); await ui.press('Send reply'); ui.has('Fill in the part in brackets first'); assert.equal(server.state.sent.length, 0); await ui.type('ib-reply', 'Hi David, about 7 days.'); await ui.press('Send reply');
   assert.equal(server.state.sent.length, 1); assert.equal(server.state.sent[0].to, 'david@cedar.example'); assert.equal(server.state.sent[0].subject, 'Re: Referral wait times'); assert(server.state.sent[0].body.startsWith('Hi David, about 7 days.') && server.state.sent[0].body.includes('David Morales wrote:')); ui.has('You replied just now');
@@ -28,18 +175,17 @@ async function main() {
 
   // ── Not sent, then sent once ──
   server = fakeInbox(); server.state.fail['/emails/send'] = new Error('offline'); await start('manual', server); await ui.open('David Morales'); await ui.press('Reply to David'); await ui.type('ib-reply', 'Hello David'); await ui.press('Send reply'); ui.has('This was not sent.'); assert.equal(ui.every('textarea')[0].props.value, 'Hello David'); await ui.press('Try again'); ui.has('You replied just now');
-  const ids = server.calls.filter(call => call.path.endsWith('/emails/send')).map(call => call.body.requestId); assert.equal(ids[0], ids[1]); assert.equal(server.state.sent.length, 1);
+  const ids = server.calls.filter((call: any) => call.path.endsWith('/emails/send')).map((call: any) => call.body.requestId); assert.equal(ids[0], ids[1]); assert.equal(server.state.sent.length, 1);
   server = fakeInbox(); server.state.sandbox = 'maya@npsprout.example'; await start('manual', server); await ui.open('David Morales'); await ui.press('Reply to David'); await ui.type('ib-reply', 'Hello'); await ui.press('Send reply'); ui.has('Test mode is on. This went only to maya@npsprout.example, not to David.');
 
   // ── Agents: Ava writes, the member sends ──
-  server = fakeInbox(); server.state.drafts.push('Hi David,\n\nShorter.\n\nMaya'); await start('agents', server); ui.has('Start with'); await ui.open('David Morales'); assert.equal(server.calls.filter(call => call.path === '/api/inbox/draft').length, 1); ui.has('Your reply, written by Ava'); ui.has('I wrote an answer for you to check.'); assert.equal(server.state.sent.length, 0, 'nothing is sent by itself');
+  server = fakeInbox(); server.state.drafts.push('Hi David,\n\nShorter.\n\nMaya'); await start('agents', server); ui.has('Start with'); await ui.open('David Morales'); assert.equal(server.calls.filter((call: any) => call.path === '/api/inbox/draft').length, 1); ui.has('Your reply, written by Ava'); ui.has('I wrote an answer for you to check.'); assert.equal(server.state.sent.length, 0, 'nothing is sent by itself');
   await ui.say('Make it shorter'); assert(ui.every('textarea')[0].props.value.includes('Shorter.')); await ui.press('Undo the change'); assert(ui.every('textarea')[0].props.value.includes('7 days')); await ui.say('Send it'); ui.has('I do not send anything myself.'); assert.equal(server.state.sent.length, 0);
   await ui.press('Not now'); ui.has('Reply ready for your OK'); await ui.open('David Morales'); await ui.press('Send reply'); assert.equal(server.state.sent.length, 1); ui.has('Your reply to David was sent.');
   server = fakeInbox(); server.state.drafts = []; await start('agents', server); await ui.open('David Morales'); ui.has('I cannot write right now.'); assert(ui.canPress('Reply to David'));
-  // In test mode the partner got nothing, so Ava may not say it was sent. The list never shows what a possible patient wrote.
   server = fakeInbox(); server.state.sandbox = 'maya@npsprout.example'; await start('agents', server); ui.lacks('taking new patients'); ui.lacks('Thursday evenings'); ui.lacks('Please call me'); ui.has('Message from your website');
   await ui.open('David Morales'); await ui.press('Send reply'); ui.has('This reply did not go to David.'); ui.lacks('Your reply to David was sent.');
-  const quiet = server.calls.length; await ui.say('My patient said thanks'); ui.has('That looks like patient information'); assert(!server.calls.slice(quiet).some(call => call.path === '/api/inbox/draft'));
+  const quiet = server.calls.length; await ui.say('My patient said thanks'); ui.has('That looks like patient information'); assert(!server.calls.slice(quiet).some((call: any) => call.path === '/api/inbox/draft'));
 
   // ── Archive, unread, restore: both copies move ──
   server = await start('manual'); await ui.open('David Morales'); await ui.more('Mark as unread'); assert.equal(reply(server, 'r1').readAt, null); assert.equal(server.db.mail[0].readAt, null); await ui.open('David Morales'); await ui.more('Archive'); assert(reply(server, 'r1').archivedAt && server.db.mail[0].archivedAt); ui.has('Archived.'); assert(!ui.row('David Morales'));
@@ -78,11 +224,129 @@ async function main() {
   await start('manual', fakeInbox(), '&tab=messages&thread=t1'); ui.has('Text message, (503) 555-0150'); await start('manual', fakeInbox(), '&tab=inquiries&inquiry=s1'); ui.has('From your website'); await start('manual', fakeInbox(), '&msg=m1'); assert(ui.canPress('Reply to David'), 'the copy opens the partner reply'); await start('manual', fakeInbox(), '&msg=gone'); ui.has('This message did not open');
   await start('agents', fakeInbox({ empty: true })); ui.has('You are all caught up'); ui.has('Nothing is waiting for you.');
   server = fakeInbox(); server.state.fail['/api/np-inbox/inquiries'] = { status: 500, body: {} }; await start('manual', server); ui.has('Some messages did not load.'); assert(ui.row('David Morales')); await ui.press('Try again'); ui.lacks('Some messages did not load.');
-  // An empty inbox: one New email button on a wide screen, and no second way to Ava on the list.
   server = fakeInbox({ empty: true }); await start('manual', server); ui.has('You are all caught up'); assert.equal(ui.every('div').filter((one: any) => /phoneBar/.test(one.props.className || '')).length, 1);
   await start('agents'); assert.equal(ui.every('button').filter((one: any) => ui.inner(one) === 'Ask Ava').length, 0);
-  // Every button that sends is marked, so an on-screen agent has to ask first.
   await start('agents'); await ui.open('David Morales'); assert(ui.every('button').find((one: any) => ui.inner(one) === 'Send reply').props['data-agent-send']); await ui.press('Ask Ava'); assert.equal(ui.link('Manual mode'), '/inbox?view=manual');
+
+  // ── Item 66 Part 1: real channel labels, crisis pinning, away email reply, privacy tags ──
+  const chServer = fakeInboxChannels({ includeChannelsThreads: true, crisis: true, flags: { webChat: true, meta: true } });
+  await start('manual', chServer);
+  ui.has('A website chat may be a crisis');
+  ui.has('May be a crisis. Read now');
+  ui.lacks('I do not feel safe tonight.');
+  ui.has('Website chat'); ui.has('Messenger'); ui.has('Instagram'); ui.has('WhatsApp');
+  ui.has('Website visitor'); ui.lacks('undefined');
+  // Message list carries data-sensitive + data-agent-private
+  assert(ui.every('ul').some((one: any) => one.props['data-sensitive'] === 'true' && one.props['data-agent-private'] === 'true'), 'message list is marked sensitive');
+  // Crisis thread is pinned first inside Waiting for you
+  const rowsList = ui.every('button').filter((one: any) => one.props.className === 'row');
+  assert(ui.inner(rowsList[0]).includes('May be a crisis. Read now'), 'crisis thread is pinned to the top');
+  // Filter by channel
+  const chFilter = ui.every('select').find((one: any) => one.props['aria-label'] === 'Show');
+  for (const [val, who] of [['web', 'Morgan Sample'], ['fb', 'Sam Rivera'], ['ig', 'Casey'], ['wa', 'Taylor Brooks']]) {
+    chFilter.props.onChange({ target: { value: val } }); await ui.settle(); assert(ui.row(who), `${val} shows ${who}`);
+  }
+  chFilter.props.onChange({ target: { value: 'all' } }); await ui.settle();
+  // Open crisis thread
+  await ui.press('Read now');
+  ui.has('This message may be about a crisis.');
+  ui.has('The visitor was shown 911 and 988.');
+  assert(ui.every('div').some((one: any) => one.props['data-sensitive'] === 'true' && one.props['data-agent-private'] === 'true'), 'thread card is marked sensitive');
+  // Open closed Instagram 24h window
+  await ui.open('Casey'); ui.has("You can't reply now."); ui.has('Instagram allows a reply for 24 hours');
+  // Away website-chat visitor who left an email: Reply by email + stable clientRequestId retry
+  await ui.open('Morgan Sample');
+  ui.has('Left an email: morgan@example.com');
+  await ui.press('Reply by email');
+  assert(ui.every('textarea').some((one: any) => one.props['data-sensitive'] === 'true' && one.props['data-agent-private'] === 'true'), 'composer is marked sensitive');
+  chServer.state.fail['POST /api/messaging/threads/w2/reply'] = new Error('timeout');
+  await ui.type('ib-reply', 'Yes, Tuesday evenings are open.');
+  await ui.press('Send email');
+  ui.has('This was not sent.');
+  assert.equal(ui.every('textarea')[0].props.value, 'Yes, Tuesday evenings are open.');
+  await ui.press('Try again');
+  ui.has('Sent by email');
+  const replyReqs = chServer.channelCalls.filter(c => c.method === 'POST' && c.path.includes('/threads/w2/reply'));
+  assert.equal(replyReqs.length, 2);
+  assert.equal(replyReqs[0].body.clientRequestId, replyReqs[1].body.clientRequestId, 'retry reuses same clientRequestId');
+  assert.equal(replyReqs[1].body.via, 'email');
+
+  // The link in a crisis alert opens the chat and also shows it in the list
+  await start('manual', fakeInboxChannels({ includeChannelsThreads: true, crisis: true }), '&tab=messages&thread=cr1');
+  ui.has('This message may be about a crisis.'); assert(ui.every('button').some((one: any) => one.props.className === 'row' && ui.inner(one).includes('May be a crisis. Read now')), 'the crisis chat is in the list');
+  // A contact detail that the server could not save is still shown
+  const lost = fakeInboxChannels({ includeChannelsThreads: true });
+  (lost.db.texts.find((one: any) => one.id === 'w1') as any).messages.push({ id: 'sys1', direction: 'outbound', kind: 'system', body: 'The visitor left a phone number for a reply: +15035550177. It was not added to this contact, because another one is already saved or it belongs to another contact.', channel: null, authorType: 'system', authorName: 'System', deliveryStatus: 'received', error: null, createdAt: new Date().toISOString() });
+  await start('manual', lost); await ui.open('Website visitor'); ui.has('+15035550177'); ui.lacks('On your website now');
+  await ui.press('Reply to the visitor'); await ui.type('ib-reply', 'Yes.'); await ui.press('Send reply'); assert(!ui.canPress('Write another text'), 'a website chat is not called a text'); assert(ui.canPress('Write again'));
+  await start('manual', chServer);
+
+  // ── Item 66 Part 1: restored More thread tools ──
+  await ui.open('Sam Rivera');
+  ui.has('You can reply until');
+  await ui.more('Saved replies'); ui.has('Choosing one puts it in the box. Nothing is sent.'); await ui.press('Office hours');
+  assert.equal(ui.every('textarea')[0].props.value, 'Our office is open Monday to Friday.');
+  await ui.more('Assign to a staff member'); await ui.type('ib-staff', 'st1'); await ui.press('Assign');
+  ui.has('Assigned to Jamie Sample.');
+  await ui.more('Add a private note'); await ui.type('ib-one', 'Callback requested'); await ui.press('Save note');
+  ui.has('Callback requested');
+  await ui.more('Bookings'); ui.has('No bookings for this person yet.'); await ui.press('Make a booking'); await ui.type('ib-book-when', '2099-01-10T10:00'); await ui.press('Save booking');
+  assert.equal(chServer.threadBookings.get('fb1')?.length, 1);
+  await ui.more('Join with another conversation'); ui.lacks('You can separate them later.'); await ui.type('ib-join', 't1'); await ui.press('Join them');
+  assert.deepEqual(chServer.mergedPairs, [{ into: 'fb1', other: 't1' }]);
+
+  // ── Item 66 Part 1: Channels screen, Website chat setup, Disconnect confirm ──
+  await ui.press('Inbox');
+  await ui.more('Channels', 'More: Inbox');
+  ui.has('Choose where messages come from.');
+  ui.has('Connected'); ui.has('Needs attention'); ui.has('Not available yet');
+  assert.equal(ui.every('input').filter((n: any) => /token/i.test(n.props.placeholder || '')).length, 0, 'never asks for pasted tokens');
+  await ui.press('Set up');
+  ui.has('Chat on my website');
+  ui.has('Off. Visitors do not see it.');
+  const sw = ui.every('input').find((n: any) => n.props.role === 'switch');
+  assert(sw, 'website chat uses role="switch"');
+  sw.props.onChange({ target: { checked: true } }); await ui.settle();
+  ui.has('On in your draft. Not live yet.');
+  assert.equal(ui.link('Open website builder'), '/my-website?live=1');
+  // Live, then switched off in the draft: visitors still see it, so the screen must say so
+  Object.assign(chServer.channels.find(c => c.kind === 'website')!, { status: 'on', live: true });
+  await ui.press('Channels'); await ui.press('Inbox'); await ui.more('Channels', 'More: Inbox'); await ui.press('Settings');
+  ui.has('On. Visitors can see it.'); assert(ui.canPress('See what visitors see'));
+  Object.assign(chServer.channels.find(c => c.kind === 'website')!, { status: 'off', live: true });
+  await ui.press('Channels'); await ui.press('Inbox'); await ui.more('Channels', 'More: Inbox'); await ui.press('Set up');
+  ui.lacks('Visitors do not see it.'); ui.has('Off in your draft. Visitors still see it.'); assert.equal(ui.link('Open website builder'), '/my-website?live=1');
+  // Manage connected Facebook Page -> Disconnect confirm keeps earlier conversations
+  await ui.press('Channels');
+  await ui.press('Manage');
+  ui.has('Messenger is connected');
+  await ui.press('Disconnect');
+  ui.has('Earlier conversations stay in the inbox.');
+  await ui.press('Keep connected');
+  assert.equal(chServer.channels.find(c => c.kind === 'facebook')?.status, 'connected');
+  await ui.press('Disconnect');
+  const confirmBtn = ui.every('button').filter((n: any) => ui.inner(n) === 'Disconnect')[0];
+  assert(confirmBtn, 'Disconnect confirmation button present');
+  confirmBtn.props.onClick(); await ui.settle();
+  assert.equal(chServer.channels.find(c => c.kind === 'facebook')?.status, 'not_connected');
+
+  // ── Item 66 Part 1: the same switch in the website builder settings ──
+  const asked: any[] = [], chat = { enabled: false, live: false, needsPublish: false }; let refuse = false, reloaded = 0;
+  g.fetch = async (url: string, init: any) => { asked.push({ url, method: init.method, body: JSON.parse(init.body) }); return new Response(JSON.stringify(refuse ? { error: 'Website chat is not available yet.' } : { ok: true }), { status: refuse ? 400 : 200 }); };
+  const panelOf = (now: typeof chat) => <WebsiteChatPanel settings={{ websiteChat: now } as any} reload={async () => { reloaded += 1; }} close={() => {}} see={() => {}} />;
+  const flip = async (checked: boolean) => { ui.every('input').find((n: any) => n.props.role === 'switch').props.onChange({ target: { checked } }); await ui.settle(); };
+  await ui.show(panelOf(chat)); ui.has('Off. Visitors do not see it.'); ui.has('call 911'); await flip(true);
+  assert.equal(asked[0].method, 'PATCH'); assert.deepEqual(asked[0].body, { websiteChat: true }); assert.equal(reloaded, 1);
+  refuse = true; await flip(true); ui.has('Website chat is not available yet.'); assert.equal(reloaded, 1);
+  await ui.show(panelOf({ enabled: true, live: false, needsPublish: true })); ui.has('On in your draft. Not live yet.');
+  await ui.show(panelOf({ enabled: true, live: true, needsPublish: false })); ui.has('On. Visitors can see it.');
+  await ui.show(panelOf({ enabled: false, live: true, needsPublish: true })); ui.has('Off in your draft. Visitors still see it.');
+
+  // The older layout: list, conversation, reply box and contact details are marked, so on-screen agents skip them
+  assert.equal(fs.readFileSync(path.join(process.cwd(), 'components/np-inbox/messages-view.tsx'), 'utf8').split('data-sensitive="true"').length - 1, 4);
+
+  // ── Item 66 Part 1: Visitor widget member mode (visitor.html contract) ──
+  await testWidgetMemberMode();
 
   await ui.end(); console.log(`inbox-screens: ok, ${ui.pressed.size} different buttons pressed`); process.exit(0);
 }

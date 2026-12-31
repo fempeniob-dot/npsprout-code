@@ -417,7 +417,7 @@ async function pressing(note: (name: string, run: () => Promise<void>) => Promis
   });
   await note('without a question the button works as before', async () => { const done = await scene({ html: PLAIN }); assert.equal(done.asked.length, 0); assert.equal(done.clicks, 1); });
   // ── Stop: nothing on the page hears a click any more, and the task ends as stopped ──
-  const MOVE = '<button id="x" data-agent-navigation="/inbox">Inbox</button>', wheres = [['on the page', {}], ['by its live view', { frame: true }], ['in the work area', { area: true }]] as [string, Partial<Scene>][];
+  const MOVE = '<button id="x" data-agent-navigation="/reviews">Reviews</button>', INBOX = '<button id="x" data-agent-navigation="/inbox">Inbox</button>', wheres = [['on the page', {}], ['by its live view', { frame: true }], ['in the work area', { area: true }]] as [string, Partial<Scene>][];
   const stopped = (done: Awaited<ReturnType<typeof scene>>) => {
     assert.equal(done.clicks, 0, 'it was pressed'); assert.deepEqual(done.heard, [], 'the page heard the pointer'); assert.deepEqual(done.opened, [], 'it opened a page');
     assert.equal(done.outcome.status, 'stopped'); assert(done.outcome.stopped && !done.outcome.success); assert(done.events.includes('stopped') && !done.events.some(event => ['finished', 'errored', 'reassessing'].includes(event)), done.events.join());
@@ -429,6 +429,8 @@ async function pressing(note: (name: string, run: () => Promise<void>) => Promis
     }
     await note(`Stop, and the button changes too, ${where}`, async () => stopped(await scene({ ...how, moving: (x, _, stop) => { x.say('Approve all 4'); stop(); } })));
     await note(`Stop while the question is open, ${where}`, async () => stopped(await scene({ ...how, open: (_, __, stop) => stop() })));
+    // The inbox can hold patient messages, so agents never open it.
+    await note(`a button that opens the inbox, ${where}`, async () => { const done = await scene({ ...how, html: INBOX, free: true }); assert.deepEqual(done.opened, []); assert.equal(done.clicks, 0); });
     await note(`a button that opens a page, ${where}`, async () => {
       const done = await scene({ ...how, html: MOVE, free: true }); assert.equal(done.opened.length, 1); assert.equal(done.clicks, 0);
       stopped(await scene({ ...how, html: MOVE, free: true, onTheWay: (_, __, stop) => stop() }));

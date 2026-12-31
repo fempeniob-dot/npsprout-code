@@ -135,6 +135,8 @@ export type SettingsView = {
   domain: DomainView;
   /** What the booking buttons in the draft open. */
   booking: { link: string | null };
+  /** Website chat bubble switch on this website (off until turned on, live only after Put it live). */
+  websiteChat?: { enabled: boolean; live: boolean; needsPublish: boolean };
   search: { pageId: string; name: string; title: string; description: string }[];
   /** Totals of the last 30 days. */
   visits: { views: number; booking: number; phone: number; contact: number };
@@ -144,8 +146,9 @@ export type SettingsView = {
 export type SettingsChange =
   | { address: string }
   | { booking: string }
-  | { search: { pageId: string; title: string; description: string } };
-export type SettingsProblem = { ok: false; field: 'address' | 'booking' | 'search'; code: 'taken' | 'invalid' | 'changed' | 'failed'; error: string };
+  | { search: { pageId: string; title: string; description: string } }
+  | { websiteChat: boolean };
+export type SettingsProblem = { ok: false; field: 'address' | 'booking' | 'search' | 'websiteChat'; code: 'taken' | 'invalid' | 'changed' | 'failed'; error: string };
 export const SEARCH_TITLE_MAX = 100, SEARCH_DESCRIPTION_MAX = 300;
 
 /** /api/website-settings/custom-domain: POST { domain } saves, PATCH checks now, DELETE removes. Each answers { view } or { error }. */

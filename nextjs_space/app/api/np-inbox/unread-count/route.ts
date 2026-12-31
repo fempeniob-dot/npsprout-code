@@ -40,7 +40,7 @@ export async function GET() {
       where: { userId, status: 'open', unreadCount: { gt: 0 } },
       orderBy: { lastMessageAt: 'desc' },
       take: 5,
-      select: { id: true, lastPreview: true, lastMessageAt: true, contact: { select: { name: true, phone: true } } },
+      select: { id: true, lastMessageAt: true, contact: { select: { name: true, phone: true } } },
     }),
   ]);
 
@@ -55,8 +55,9 @@ export async function GET() {
     ...recentTexts.map((c) => ({
       kind: 'text' as const,
       id: c.id,
-      title: c.contact.name || formatPhone(c.contact.phone),
-      subtitle: (c.lastPreview || 'New text').slice(0, 80),
+      title: c.contact.name || (c.contact.phone ? formatPhone(c.contact.phone) : 'Website visitor'),
+      // No message text here: it may hold a patient's health details.
+      subtitle: 'New message',
       at: c.lastMessageAt.toISOString(),
     })),
     ...recentInquiries.map((l) => ({

@@ -99,6 +99,7 @@ export function draftChanges(live: WebsiteDocument, draft: WebsiteDocument): Dra
   if (shared(live) !== shared(draft)) everywhere('Styles', ['The look or layout changed']);
   if (live.homePage !== draft.homePage) everywhere('Home page', [`Now the ${draft.project.pages.find(page => page.id === draft.homePage)?.name || ''} page`]);
   if (live.name !== draft.name) everywhere('Website name', [draft.name]);
+  if (Boolean(live.websiteChat) !== Boolean(draft.websiteChat)) everywhere('Website chat', [draft.websiteChat ? 'Turned on in your draft' : 'Turned off in your draft']);
   const menu = (document: WebsiteDocument) => stable(document.project.pages.map(page => page.id).filter(id => byId.has(id) && draft.project.pages.some(page => page.id === id)));
   if (menu(live) !== menu(draft)) everywhere('Order of the pages', [draft.project.pages.map(page => page.name).join(', ')]);
 

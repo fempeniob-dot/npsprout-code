@@ -30,16 +30,16 @@ async function status(name:string,r:Promise<Response>,expected:number){const res
 async function start(agentId='team-sage'){const r=await status('start '+agentId,execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect the chart',page:'/workspace',agentId})),200);return r.json()}
 const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4MsAAAAASUVORK5CYII=';
 async function main(){
- assert(allowedPage('/workspace'));for(const p of VISION_POLICY.protectedRoots)assert(!allowedPage(p));for(const p of ['/unknown','//evil.test','/workspace?x=1','/workspace%2f..'])assert(!allowedPage(p));assert(!redact('person@example.test').includes('@'));passed++;
+ assert(allowedPage('/workspace'));assert(!allowedPage('/inbox'));assert(!allowedPage('/inbox/thread'));for(const p of VISION_POLICY.protectedRoots)assert(!allowedPage(p));for(const p of ['/unknown','//evil.test','/workspace?x=1','/workspace%2f..'])assert(!allowedPage(p));assert(!redact('person@example.test').includes('@'));passed++;
  user=null;await status('unauthenticated vision',vision.POST(req('/api/agent/vision',{})),401);await status('unauthenticated llm',llm.POST(req('/api/agent/llm',{})),401);await status('unauthenticated registry',execution.GET(req('/api/agent/execution',undefined,{},'GET')),401);
  user='member-a';exists=false;await status('expired/deleted session',execution.POST(req('/api/agent/execution',{})),401);exists=true;
  await status('cross-origin',execution.POST(req('/api/agent/execution',{}, {origin:'https://evil.test'})),403);
  await status('referrer mismatch',execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect chart',page:'/workspace',agentId:'general'},{referer:'https://np.test/inbox'})),403);
- for(const page of ['/auth','/admin','/unknown','/my-website','/website-builder'])await status('protected '+page,execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect chart',page,agentId:'general'},{referer:'https://np.test'+page})),403);
+ for(const page of ['/auth','/admin','/unknown','/my-website','/website-builder','/inbox'])await status('protected '+page,execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect chart',page,agentId:'general'},{referer:'https://np.test'+page})),403);
  for(const agentId of ['qa','support','team-desi','unknown'])await status('agent denied '+agentId,execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect chart',page:'/workspace',agentId})),403);
  locked=true;await status('feature boundary',execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect chart',page:'/workspace',agentId:'general'})),403);locked=false;
  journeyLocked=true;await status('journey boundary',execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect chart',page:'/workspace',agentId:'general'})),403);journeyLocked=false;
- for(const page of ['/practice-info','/settings','/inbox','/referrals/outreach','/reviews','/listings'])await status('member screen '+page,execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect visible controls',page,agentId:'team-webster'},{referer:'https://np.test'+page})),200);
+ for(const page of ['/practice-info','/settings','/referrals/outreach','/reviews','/listings'])await status('member screen '+page,execution.POST(req('/api/agent/execution',{approved:true,task:'Inspect visible controls',page,agentId:'team-webster'},{referer:'https://np.test'+page})),200);
  const eligible=browserAgentsFor('member',false);assert(eligible.every((a:any)=>a.instructions.includes('look_at_screen')));assert(!eligible.some((a:any)=>a.id==='team-desi'));passed++;
  for(const agentId of ['team-sage','team-webster','content-writer']){
  const e=await start(agentId);const body={executionId:e.executionId,page:'/workspace',question:'What is visible?',reason:'Understand the chart',scope:'viewport',image:png};

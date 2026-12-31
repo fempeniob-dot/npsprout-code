@@ -42,6 +42,7 @@ export function compareDocuments(before:WebsiteDocument,after:WebsiteDocument):V
  if(stable(responsive(before))!==stable(responsive(after)))add('Responsive','Website','Tablet/mobile media-query styles changed');
  if(stable(before.project.styles.filter(s=>!s.mediaText))!==stable(after.project.styles.filter(s=>!s.mediaText)))add('Styling','Website','Shared CSS rules changed');
  if(before.name!==after.name)add('Content','Website','Website name changed');
+ if(Boolean(before.websiteChat)!==Boolean(after.websiteChat))add('Settings','Website',after.websiteChat?'Website chat turned on':'Website chat turned off');
  if(stable(before.context)!==stable(after.context))add('Content','Website','AI context changed');
  if(stable(before.reusable)!==stable(after.reusable))add('Content','Library','Reusable sections changed');
  if(!changes.length&&stable(before)!==stable(after))add('Other','Website','Document settings changed');

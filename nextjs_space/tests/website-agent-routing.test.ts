@@ -41,9 +41,11 @@ async function main(){
  visual={id:'qa-site'};out=await teamTurn({...input,role:'user'});assert.equal(out.kind,'say');assert.match(out.text,/put it in your draft/);
  params={...params,path:undefined,url:'https://np.test/website'};
  out=await teamTurn({...input,role:'user'});assert.equal(out.kind,'say');
- for(const path of ['/practice-info','/settings','/inbox','/referrals/outreach','/reviews','/listings']){
+ for(const path of ['/practice-info','/settings','/referrals/outreach','/reviews','/listings']){
   params={...params,path,url:undefined};out=await teamTurn({...input,role:'user'});assert.equal(out.kind,'page_task',path);assert.equal(out.path,path);
  }
- assert.equal(remoteCalls,0);console.log('PASS: website data lookup, website tasks stay off the screen and six member screens stay in the signed-in tab. No database writes.');
+ // The inbox can hold patient messages, so agents never work on that screen.
+ params={...params,path:'/inbox',url:undefined};out=await teamTurn({...input,role:'user'});assert.equal(out.kind,'say');
+ assert.equal(remoteCalls,0);console.log('PASS: website data lookup, website tasks stay off the screen and five member screens stay in the signed-in tab. No database writes.');
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

@@ -231,3 +231,50 @@ export function HealthPanel({ settings, onHealth, goToSite, ask }: {
     </div>
   </>;
 }
+
+export const chatLine = (chat: { enabled: boolean; live: boolean }) => (chat.enabled ? (chat.live ? 'On. Visitors can see it.' : 'On in your draft. Not live yet.') : chat.live ? 'Off in your draft. Visitors still see it.' : 'Off. Visitors do not see it.');
+
+export function WebsiteChatPanel({ settings, reload, close, see }: Panel & { see: () => void }) {
+  const chat = settings.websiteChat;
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  if (!chat) return null;
+
+  const toggle = async (next: boolean) => {
+    if (busy) return;
+    setBusy(true); setError('');
+    const { ok, data } = await send(SETTINGS_URL, 'PATCH', { websiteChat: next });
+    if (ok) await reload();
+    else setError(data?.error || SETTINGS.notSaved);
+    setBusy(false);
+  };
+
+  return <>
+    <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-4">
+      <span>
+        <span className="block font-medium text-[#14362a]">Chat on my website</span>
+        <span className={`block ${MUTED}`}>{chatLine(chat)}</span>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-checked={chat.enabled}
+        checked={chat.enabled}
+        disabled={busy}
+        onChange={event => void toggle(event.target.checked)}
+        className="h-[30px] w-[52px] shrink-0 cursor-pointer appearance-none rounded-full border border-[#736c61] bg-white transition-colors checked:border-[#23864f] checked:bg-[#23864f] disabled:opacity-50"
+      />
+    </label>
+    <p className={`rounded-[14px] bg-[#fbefec] px-3.5 py-3 text-[14px] text-[#2b2824]`}>
+      This chat is not for emergencies. If you are in danger, call 911. You can call or text 988 for the Suicide and Crisis Lifeline. Please leave out health details.
+    </p>
+    {chat.enabled !== chat.live && (
+      <p className={MUTED}>Press &quot;Put it live&quot; in your website builder to {chat.enabled ? 'show' : 'remove'} the chat.</p>
+    )}
+    {error && <p role="alert" className="text-[14px] font-medium text-[#b42318]">{error}</p>}
+    <div className={ROW}>
+      {chat.enabled !== chat.live && <button type="button" onClick={see} className={PILL_GO}>{SETTINGS.seeIt}</button>}
+      <a href="/inbox" className={PILL_QUIET}>Inbox channels</a>
+      <button type="button" onClick={close} className={LINK}>{SETTINGS.close}</button>
+    </div>
+  </>;
+}

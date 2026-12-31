@@ -301,7 +301,7 @@ export default function MessagesView({ onUnread }: { onUnread?: (n: number) => v
             </div>
             <PushAlertsToggle className="mt-2.5" />
           </div>
-          <div className="max-h-[70vh] overflow-y-auto">
+          <div data-sensitive="true" className="max-h-[70vh] overflow-y-auto">
             {loading && !data ? (
               <div className="space-y-3 p-3">
                 {[0, 1, 2].map((i) => (
@@ -378,7 +378,7 @@ export default function MessagesView({ onUnread }: { onUnread?: (n: number) => v
 }
 
 function ThreadRow({ t, active, onClick }: { t: ThreadSummary; active: boolean; onClick: () => void }) {
-  const name = t.contact.name || t.contact.phoneDisplay;
+  const name = t.contact.name || t.contact.phoneDisplay || 'Website visitor';
   return (
     <button onClick={onClick} className={`block w-full border-b px-4 py-3 text-left transition hover:bg-muted/40 ${active ? 'bg-[#f1f7f3]' : ''}`}>
       <div className="flex items-center gap-2">
@@ -440,7 +440,7 @@ function ThreadPane({
   const [templateParams, setTemplateParams] = useState<string[]>([]);
   const [mergeOpen, setMergeOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const name = thread.contact.name || thread.contact.phoneDisplay;
+  const name = thread.contact.name || thread.contact.phoneDisplay || 'Website visitor';
   const closed = thread.status === 'closed';
   const win = thread.window;
   const windowClosed = win.applies && !win.open;
@@ -606,7 +606,7 @@ function ThreadPane({
       </div>
       <MergeDialog open={mergeOpen} onOpenChange={setMergeOpen} thread={thread} onMerged={onReplied} />
 
-      <div className="flex-1 space-y-3 overflow-y-auto bg-[#fafbfa] px-4 py-4" style={{ maxHeight: '58vh' }}>
+      <div data-sensitive="true" className="flex-1 space-y-3 overflow-y-auto bg-[#fafbfa] px-4 py-4" style={{ maxHeight: '58vh' }}>
         {thread.missedCallAt && (
           <div className="text-center text-xs text-muted-foreground">
             <PhoneMissed className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
@@ -781,6 +781,7 @@ function ThreadPane({
             <div className="flex items-end gap-2">
               <Textarea
                 ref={textareaRef}
+                data-sensitive="true"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
@@ -894,7 +895,7 @@ type MergeCandidate = {
   status: string;
   lastMessageAt: string;
   lastPreview: string;
-  contact: { name: string | null; phone: string };
+  contact: { name: string | null; phone: string | null; email?: string | null };
 };
 
 /** IN-03: fold another thread (same person on a different channel) into this one. */
@@ -946,7 +947,7 @@ function MergeDialog({ open, onOpenChange, thread, onMerged }: { open: boolean; 
     }
   };
 
-  const name = thread.contact.name || thread.contact.phoneDisplay;
+  const name = thread.contact.name || thread.contact.phoneDisplay || 'Website visitor';
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
@@ -956,7 +957,7 @@ function MergeDialog({ open, onOpenChange, thread, onMerged }: { open: boolean; 
         {pick ? (
           <div className="space-y-3 text-sm">
             <p>
-              Move everything from <span className="font-medium">{pick.contact.name || pick.contact.phone}</span> ({threadChannels(pick).map((c) => CHANNEL_LABEL[c] || c).join(' + ')}) into{' '}
+              Move everything from <span className="font-medium">{pick.contact.name || pick.contact.phone || pick.contact.email || 'Website visitor'}</span> ({threadChannels(pick).map((c) => CHANNEL_LABEL[c] || c).join(' + ')}) into{' '}
               <span className="font-medium">{name}</span>? Messages and calls are kept in one timeline, and replies go out on whichever channel they wrote from last.
             </p>
             <div className="flex items-center gap-3">
@@ -983,7 +984,7 @@ function MergeDialog({ open, onOpenChange, thread, onMerged }: { open: boolean; 
                     <div className="flex items-center gap-2">
                       <ChannelBadges t={c} />
                       <span className="truncate text-sm font-medium" style={{ color: INK }}>
-                        {c.contact.name || c.contact.phone}
+                        {c.contact.name || c.contact.phone || c.contact.email || 'Website visitor'}
                       </span>
                       <span className="ml-auto shrink-0 text-xs text-muted-foreground">{fmt(c.lastMessageAt)}</span>
                     </div>
@@ -1115,7 +1116,7 @@ function ContactPanel({
   const selectCls = 'mt-0.5 -ml-1 h-7 w-full max-w-full cursor-pointer rounded bg-transparent px-1 text-sm hover:bg-muted/60';
 
   return (
-    <div className="space-y-5 p-4 text-sm">
+    <div data-sensitive="true" className="space-y-5 p-4 text-sm">
       <div>
         <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Contact</div>
         <Input
@@ -1128,7 +1129,7 @@ function ContactPanel({
           className="mt-1 h-8 border-0 border-b px-0 text-base font-semibold shadow-none focus-visible:ring-0"
           style={{ color: INK, borderRadius: 0 }}
         />
-        <div className="mt-1 text-muted-foreground">{thread.contact.phoneDisplay}</div>
+        <div className="mt-1 text-muted-foreground">{thread.contact.phoneDisplay || (thread.contact as { email?: string | null }).email || 'No phone number'}</div>
       </div>
       <div className="grid grid-cols-2 gap-x-3 gap-y-3">
         <Field label="Lead source" value={lead} />
