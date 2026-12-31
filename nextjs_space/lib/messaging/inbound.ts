@@ -20,6 +20,22 @@ const PATIENT = { maxWait: 6_000, timeout: 6_000 };
 
 const isDuplicate = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
+/**
+ * When two transactions wait for each other, the database stops one of them. Nothing of that one is saved, so it runs again.
+ * `orSlow`: also when it waited too long. Prisma has a code for some of these; for others only the database's own code is in the message.
+ */
+export async function againIfStopped<T>(work: () => Promise<T>, orSlow = false): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await work();
+    } catch (e) {
+      const code = e instanceof Prisma.PrismaClientKnownRequestError ? e.code : e instanceof Error ? /code: "(\w{5})"/.exec(e.message)?.[1] : null;
+      const again = ['P2034', '40P01', '40001', ...(orSlow ? ['P2028', '57014'] : [])];
+      if (tries >= 4 || !code || !again.includes(code)) throw e;
+    }
+  }
+}
+
 export type InboundResult = { ok: true; conversationId: string; duplicate?: boolean } | { ok: false; reason: string };
 
 /** Record a provider event once; returns false when it was already processed. Only a status and an error code are kept, never a number, a name or a text. */
@@ -66,6 +82,8 @@ async function upsertContact(userId: string, phone: string, leadSource?: string)
 
 /**
  * Record a consent change on the contact and keep the event (IN-04 / CORE-07). Returns whether it was recorded.
+ * An opt-out is also saved on every contact that this one was joined into. Changing a row holds it, and only then do we read where it
+ * belongs: a join (`mergeThreads`) holds the same rows, so it is either saved already and seen here, or it waits and then sees this opt-out.
  * `onlyFrom`: only while the contact still has this consent, so a STOP that arrives at the same moment is never overwritten.
  * `eventKey`: only once for this provider event, so a repeated delivery does not undo what the person texted since.
  */
@@ -78,13 +96,28 @@ export async function setConsent(
   opts: { onlyFrom?: string; eventKey?: string | null } = {},
 ): Promise<boolean> {
   try {
-    return await prisma.$transaction(async (tx) => {
-      if (opts.eventKey) await tx.msgWebhookEvent.create({ data: { eventKey: opts.eventKey, kind: 'sms', payload: {} } });
-      const changed = await tx.msgContact.updateMany({ where: { id: contactId, ...(opts.onlyFrom ? { smsConsent: opts.onlyFrom } : {}) }, data: { smsConsent: state, smsConsentAt: at } });
-      if (!changed.count) return false;
-      await tx.msgConsentEvent.create({ data: { contactId, channel: 'sms', state, source, note: note ?? null, at } });
-      return true;
-    }, PATIENT);
+    return await againIfStopped(
+      () =>
+        prisma.$transaction(async (tx) => {
+          if (opts.eventKey) await tx.msgWebhookEvent.create({ data: { eventKey: opts.eventKey, kind: 'sms', payload: {} } });
+          const saved = new Set<string>();
+          let next: string | null = contactId;
+          let userId: string | undefined;
+          while (next && !saved.has(next)) {
+            const id: string = next;
+            const changed = await tx.msgContact.updateMany({ where: { id, userId, ...(opts.onlyFrom ? { smsConsent: opts.onlyFrom } : {}) }, data: { smsConsent: state, smsConsentAt: at } });
+            if (!changed.count) break;
+            saved.add(id);
+            await tx.msgConsentEvent.create({ data: { contactId: id, channel: 'sms', state, source, note: note ?? null, at } });
+            if (state !== 'opted_out') break;
+            const now = await tx.msgContact.findUnique({ where: { id }, select: { userId: true, mergedIntoId: true } });
+            userId = now?.userId;
+            next = now?.mergedIntoId ?? null;
+          }
+          return saved.size > 0;
+        }, PATIENT),
+      state === 'opted_out',
+    );
   } catch (e) {
     if (opts.eventKey && isDuplicate(e)) return false;
     throw e;
@@ -123,13 +156,12 @@ export async function stoppedByThePerson(contactId: string): Promise<boolean> {
 async function recordChoice(people: Awaited<ReturnType<typeof upsertContact>>, asked: NonNullable<ReturnType<typeof smsKeyword>>, sid: string | null, at: Date) {
   const { own, contact } = people;
   const note = `Texted ${asked.word}`;
-  const key = (part: string) => (sid ? `sms-consent${part}:${sid}` : null);
+  const eventKey = sid ? `sms-consent:${sid}` : null;
   if (asked.choice === 'stop') {
-    await setConsent(contact.id, 'opted_out', 'keyword', at, note, { eventKey: key('') });
-    if (own.id !== contact.id) await setConsent(own.id, 'opted_out', 'keyword', at, note, { eventKey: key('-joined') });
+    await setConsent(own.id, 'opted_out', 'keyword', at, note, { eventKey });
     return;
   }
-  await setConsent(own.id, 'opted_in', 'keyword', at, note, { eventKey: key('') });
+  await setConsent(own.id, 'opted_in', 'keyword', at, note, { eventKey });
   if (own.id !== contact.id) await setConsent(contact.id, 'opted_in', 'keyword', at, note, { onlyFrom: 'unknown' });
 }
 
