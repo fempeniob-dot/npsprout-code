@@ -7,7 +7,7 @@ import { ArrowLeft, ChevronDown, ChevronLeft, Menu, Send } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
 import { AgentAvatar, useAiTeam } from '@/components/ai-team/primitives';
 import { ModeSwitch, OkPill, type WorkMode } from '@/components/ai-team/mode-switch';
-import { AI_AGENTS, STATUS_LABEL, getAiAgent, type AiAgent } from '@/lib/ai-team/agents';
+import { STATUS_LABEL, agentAtWork, type AiAgent } from '@/lib/ai-team/agents';
 import s from './kit.module.css';
 
 export { s as kit };
@@ -81,8 +81,9 @@ export function Panel({ label, at, body, bar }: { label: string; at: string; bod
   }, [at]);
   return <section aria-label={label} className={cx(s.pane, s.panel)}><div ref={box} className={s.scroll}><div className={s.col}>{body}</div></div>{bar ? <div className={s.bar}><div>{bar}</div></div> : <span />}</section>;
 }
-export function ListPane({ label, body, bar }: { label: string; body: ReactNode; bar?: ReactNode }) {
-  return <section aria-label={label} className={cx(s.pane, s.list)}><div className={s.scroll}>{body}</div>{bar ? <div className={s.bar}><div className={s.acts}>{bar}</div></div> : <span />}</section>;
+/** `phoneBar` is for a bar the work panel already shows. A phone shows the list alone, so only there it is needed twice. */
+export function ListPane({ label, body, bar, phoneBar }: { label: string; body: ReactNode; bar?: ReactNode; phoneBar?: boolean }) {
+  return <section aria-label={label} className={cx(s.pane, s.list)}><div className={s.scroll}>{body}</div>{bar ? <div className={cx(s.bar, phoneBar && s.phoneBar)}><div className={s.acts}>{bar}</div></div> : <span />}</section>;
 }
 export const Acts = ({ center, children }: { center?: boolean; children: ReactNode }) => <div className={cx(s.acts, center && s.center)}>{children}</div>;
 export const Middle = ({ title, sub }: { title: string; sub: ReactNode }) => <div className={s.empty}><Head title={title} sub={sub} /></div>;
@@ -106,7 +107,7 @@ const WHERE: Partial<Record<AiAgent['id'], string>> = { sage: '/agents?agent=sag
 function Rail({ current, status }: { current: 'ava' | 'revi'; status: string }) {
   const { statusOf } = useAiTeam(true, 20000);
   return <nav aria-label="Your team" className={s.rail}>{(['sage', 'webster', 'maildred', 'ava', 'revi', 'desi'] as const).map(id => {
-    const agent = getAiAgent(id), href = WHERE[id];
+    const agent = agentAtWork(id), href = WHERE[id];
     const inside = (note: string, dim = false) => <><AgentAvatar agent={agent} size={44} dim={dim} />{agent.name}<small>{note}</small></>;
     if (id === current) return <span key={id} className={s.ag} aria-current="page">{inside(status)}</span>;
     if (href) return <Link key={id} href={href} className={s.ag}>{inside(id === 'sage' ? 'Team lead' : id === 'ava' ? 'Inbox' : STATUS_LABEL[statusOf(id)])}</Link>;
@@ -127,7 +128,7 @@ export interface WorkspaceProps {
   coach?: string;
 }
 export function Workspace({ name, mode, agentId, status, talking, onTalk, open, chat, list, panel, homes, back, coach }: WorkspaceProps) {
-  const agents = mode === 'agents', agent = AI_AGENTS.find(item => item.id === agentId)!;
+  const agents = mode === 'agents', agent = agentAtWork(agentId);
   return <div data-workspace={agentId} data-mode={mode} data-coach={coach} className={cx(s.vars, s.ws, agents ? s.full : s.boxed)}>
     <div className={s.frame}>
       {agents || back ? <header className={s.top}>
@@ -136,8 +137,9 @@ export function Workspace({ name, mode, agentId, status, talking, onTalk, open, 
         {agents && <Link href="/agents" aria-label="NP Sprout" className={s.logo}><BrandLogo className="h-7 w-auto" /></Link>}
         <ModeSwitch mode={mode} homes={homes} />
         <span className={s.sp} />
-        {agents && <button type="button" className={s.pick} aria-pressed={talking} onClick={() => onTalk(!talking)}>{talking ? name : agent.name}</button>}
-        {agents && <span className={s.okPill}><OkPill /></span>}
+        {agents && <button type="button" className={s.pick} aria-label={talking ? `Back to ${name}` : `Ask ${agent.name}`} onClick={() => onTalk(!talking)}>{talking ? name : <><AgentAvatar agent={agent} size={30} />{agent.name}<ChevronDown aria-hidden size={18} /></>}</button>}
+        {/* The counter covers what agents want to send or change. Drafts in Content Studio are not in it, so a 0 would be wrong there. */}
+        {agents && agentId !== 'revi' && <span className={s.okPill}><OkPill /></span>}
       </header> : <span />}
       <div className={cx(s.work, agents ? s.agents : s.manual, agents && talking && s.talk, !agents && open && s.open)}>
         {agents ? <><Rail current={agentId} status={status} />{chat}</> : list}{panel}

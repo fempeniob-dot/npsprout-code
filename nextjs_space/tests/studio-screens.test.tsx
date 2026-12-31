@@ -34,13 +34,13 @@ async function main() {
 
   // ── Three things to fix: ask Revi, keep one, edit ──
   server = fakeStudio(); const blog = server.add({ channel: 'psychology_today', title: 'Burnout', body: 'We take Cigna and Aetna. Some people use sertraline.', engine: engine({ status: 'blocked', blocking: true, score: 78, reason: 'The opening is slow.' }) });
-  await start('agents', server); ui.has('3 to fix'); await ui.press('Open the first draft'); ui.has('3 things to fix. First:'); ui.has('Cigna is not in your practice facts.'); ui.has('You accept Aetna and PacificSource.'); ui.has('Psychology Today blog post');
+  await start('agents', server); ui.has('3 to check'); await ui.press('Open the first draft'); ui.has('3 things to check. First:'); ui.has('Cigna is not in your practice facts.'); ui.has('You accept Aetna and PacificSource.'); ui.has('Psychology Today blog post');
   await ui.more('All checks'); ui.has('Must be fixed'); ui.has('Writing score: 78 of 100.'); await ui.press('Close');
   await ui.press('Edit it myself'); await ui.press('Cancel'); await ui.press('Ask Revi to fix it');
   const note = ui.every('textarea')[0].props.value; assert(note.includes('Take out Cigna.') && note.includes('Take out the medication name.')); await ui.type('cs-note', 'x'); await ui.press('Send to Revi'); ui.has('Say what should change.');
   await ui.type('cs-note', 'Take out Cigna.'); await ui.press('Send to Revi');
   const sent = server.calls.find(call => call.body?.rewriteId)!.body; assert.equal(sent.rewriteId, blog); assert.equal(sent.variant, 'blog', 'a blog post stays a blog post'); ui.has('It is ready.'); await ui.press('Ask for changes'); await ui.press('Cancel');
-  server = fakeStudio(); const med = server.add({ body: 'Some people use sertraline.' }); await start('manual', server); await ui.open('Sleep and mood'); ui.has('Last thing to fix:'); await ui.press('Keep it'); await ui.press('Save my reason'); ui.has('at least 10 characters'); await ui.press('Cancel'); await ui.press('Keep it');
+  server = fakeStudio(); const med = server.add({ body: 'Some people use sertraline.' }); await start('manual', server); await ui.open('Sleep and mood'); ui.has('Last thing to check:'); await ui.press('Keep it'); await ui.press('Save my reason'); ui.has('at least 10 characters'); await ui.press('Cancel'); await ui.press('Keep it');
   await ui.type('cs-keep', 'This is a general education post.'); await ui.press('Save my reason'); assert.equal(server.rows.get(med)!.item.dismissed.medication, 'This is a general education post.'); ui.has('You kept this medication name');
   await ui.more('Edit the text'); ui.has('Saving a change clears the reasons you saved.'); await ui.type('cs-edit', 'A calmer text.'); await ui.press('Save changes'); assert.equal(server.rows.get(med)!.item.body, 'A calmer text.'); ui.lacks('Save changes');
   // A missing fact, missing practice facts.
@@ -86,7 +86,7 @@ async function main() {
   // The list does not load.
   server = fakeStudio(); server.state.fail['/api/content-studio'] = { status: 500, body: { error: 'Broken' } }; await start('manual', server); ui.has('Your drafts did not load'); await ui.press('Try again'); ui.has('Write your first post');
   // Phone: conversation and work are one tap apart.
-  await start('agents'); await ui.press('Ask Revi'); await ui.press('Content Studio');
+  await start('agents'); await ui.press('Ask Revi'); await ui.press('Back to Content Studio'); assert.equal(ui.every('button').filter((one: any) => ui.inner(one) === 'Ask Revi').length, 0);
 
   await ui.end(); console.log(`studio-screens: ok, ${ui.pressed.size} different buttons pressed`); process.exit(0);
 }

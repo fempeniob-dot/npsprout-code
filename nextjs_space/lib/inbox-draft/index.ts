@@ -46,3 +46,5 @@ export function draftPrompt(source: DraftSource, facts: DraftFacts, input: { ins
 export const draftSchema = z.object({ reply: z.string().min(1).max(3000) });
 /** Gaps the clinician must fill before the reply can go out. */
 export const gapsIn = (text: string) => text.match(/\[add:[^\]]*\]/gi) || [];
+/** Why a text with an open gap may not go out. The screen and the server use the same words. */
+export const gapProblem = (text: string) => { const gap = gapsIn(text)[0]; return gap ? `Fill in the part in brackets first: ${gap}` : null; };

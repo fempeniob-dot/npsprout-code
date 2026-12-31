@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { FollowupPreview } from '@/lib/outreach/followups';
 import { TEAM_CHANGED } from '../team-api';
-import { FollowupApproval } from './followup-approval';
+import { FollowupApproval, FollowupChoices } from './followup-approval';
 import { FollowupRun } from './followup-run';
 import { FollowupStrip } from './followup-strip';
 import { Action, Actions, Calm, Heading, PANEL, Problem } from './parts';
@@ -23,16 +23,18 @@ export interface FollowupJobProps {
   action: { title: string; summary?: string; preview?: unknown; runId?: string };
   status: string;
   onSettle: (decision: Decision) => void;
+  /** From a page that shows the buttons in its own bar: the emails it read with useFollowupPreview. */
+  reading?: FollowupPreview;
 }
 
 /** The saved text never changes. The dates, and whether an address is missing, do. */
-function usePreview(messageId: string | undefined, saved: FollowupPreview, on: boolean) {
-  const [fresh, setFresh] = useState<FollowupPreview | null>(null);
+export function useFollowupPreview<Saved extends FollowupPreview | undefined>(messageId: string | undefined, saved: Saved, on: boolean): FollowupPreview | Saved {
+  const [fresh, setFresh] = useState<{ messageId: string; preview: FollowupPreview } | null>(null);
   const load = useCallback(async () => {
     if (!messageId || !on) return;
     try {
       const response = await fetch(`/api/outreach/followups?messageId=${encodeURIComponent(messageId)}`, { cache: 'no-store' });
-      if (response.ok) { const { preview } = await response.json(); if (preview) setFresh(preview); }
+      if (response.ok) { const { preview } = await response.json(); if (preview) setFresh({ messageId, preview }); }
     } catch { /* The saved preview stays. The server checks everything again on approval. */ }
   }, [messageId, on]);
   useEffect(() => {
@@ -42,15 +44,23 @@ function usePreview(messageId: string | undefined, saved: FollowupPreview, on: b
     window.addEventListener('focus', back);
     return () => window.removeEventListener('focus', back);
   }, [load]);
-  return fresh || saved;
+  return fresh && fresh.messageId === messageId ? fresh.preview : saved;
 }
 
-export function FollowupJob({ messageId, action, status, onSettle }: FollowupJobProps) {
+const useChoices = (onSettle: (decision: Decision) => void) => {
   const router = useRouter();
-  const open = status === 'pending', preview = usePreview(messageId, action.preview as FollowupPreview, open);
-  if (open || status === 'executing') return <FollowupApproval preview={preview} busy={!open}
-    onApprove={() => onSettle('APPROVE')} onChange={() => {}} onNotNow={() => onSettle('CANCEL')}
-    onAddAddress={() => router.push(PLACES.address)} onSetUpReplies={() => router.push(PLACES.replies)} />;
+  return { onApprove: () => onSettle('APPROVE'), onNotNow: () => onSettle('CANCEL'), onAddAddress: () => router.push(PLACES.address), onSetUpReplies: () => router.push(PLACES.replies) };
+};
+
+/** The buttons of a waiting set of emails, for a page with its own bar. */
+export function FollowupBar({ preview, busy, onSettle }: { preview: FollowupPreview; busy: boolean; onSettle: (decision: Decision) => void }) {
+  return <FollowupChoices preview={preview} busy={busy} {...useChoices(onSettle)} />;
+}
+
+export function FollowupJob({ messageId, action, status, onSettle, reading }: FollowupJobProps) {
+  const choices = useChoices(onSettle);
+  const open = status === 'pending', own = useFollowupPreview(messageId, action.preview as FollowupPreview, open && !reading);
+  if (open || status === 'executing') return <FollowupApproval preview={reading || own} busy={!open} bare={!!reading} onChange={() => {}} {...choices} />;
   if (action.runId) return <FollowupProgress runId={action.runId} />;
   if (status === 'cancelled') return <section aria-label="Follow-up emails" className={PANEL}>
     <Calm lead={OPEN.kept}>{action.title}.</Calm>

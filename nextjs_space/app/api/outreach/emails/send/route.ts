@@ -18,6 +18,7 @@ import { renderOutreachEmail, lintEmail } from '@/lib/outreach/render';
 import { SKIP_LABELS, timeZoneForZip, nextSendWindow, SUBJECT_MAX, BODY_MAX_CHARS, type SkipReason } from '@/lib/outreach/rules';
 import { getPlanLimits } from '@/lib/plan-limits';
 import { listSequencesFor, parseSteps } from '@/lib/outreach/sequences';
+import { gapProblem } from '@/lib/inbox-draft';
 
 const CONTACT_SELECT = { id: true, name: true, email: true, practiceName: true, practiceType: true, specialty: true, city: true, zipCode: true, stage: true, isSample: true, phone: true, website: true, address: true, state: true } as const;
 
@@ -58,6 +59,8 @@ export async function POST(req: NextRequest) {
   }
 
   if (!subject || !body) return NextResponse.json({ error: 'Subject and message are required.' }, { status: 400 });
+  const gap = gapProblem(`${subject}\n${body}`);
+  if (gap) return NextResponse.json({ error: gap }, { status: 422 });
   if (subject.length > SUBJECT_MAX || body.length > BODY_MAX_CHARS) return NextResponse.json({ error: 'Subject or message is too long.' }, { status: 400 });
 
   const baseUrl = publicBaseUrl(req);
