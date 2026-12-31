@@ -25,6 +25,34 @@ export const LETTERS = /\b[A-Z]{2,}(-[A-Z]{1,3})?\b/g;
 
 const everything = (facts: StartFacts) => [facts.owner, facts.practice, facts.bio, facts.education, facts.hours, ...facts.credentials, ...facts.services, ...facts.ages, ...facts.groups, ...facts.states, ...facts.cities, ...facts.languages, ...facts.plans, ...facts.payment, facts.years ? `${facts.years} years` : '', facts.licensed ? 'licensed' : ''].join(' \n ');
 const count = (line: string) => line.split(/\s+/).filter(Boolean).length;
+const ALLOWED_ABBREVS = new Set(['US', 'USA', 'FAQ']);
+
+/**
+ * Checks free text (paragraphs, headings, alt text, aria-label, title, SVG text) against Practice Information
+ * and the member's own request words, without the short-line length or punctuation limits of problemWith.
+ * Returns a short reason when something is unsaid or disallowed, or null when safe.
+ */
+export function unsaid(text: string, facts: StartFacts, own = ''): string | null {
+  const line = text.replace(/\s+/g, ' ').trim();
+  if (!line) return null;
+  if (promisedOutcome(line) || NEVER.test(line)) return 'promise';
+  if (PLACEHOLDER.test(line)) return 'filler';
+  const known = `${everything(facts)} ${facts.phone || ''} ${facts.email || ''} ${own}`;
+  const said: string[] = known.toLowerCase().match(/[a-z]+/g) || [];
+  const names = new Set(known.match(/[\p{L}\d][\p{L}\d'’-]*/gu) || []);
+  for (const word of line.toLowerCase().match(/[a-z]+/g) || []) {
+    const start = SAID.find(item => word.startsWith(item));
+    if (start ? !said.some((item: string) => item.startsWith(start)) : SAID_WHOLE.has(word) && !said.includes(word)) return `not said: ${word}`;
+  }
+  for (const number of line.match(/\d+/g) || []) if (!new RegExp(`\\b${number}\\b`).test(known)) return `not said: ${number}`;
+  if (!facts.video && /\b(video|virtual\w*|telehealth|remote\w*|zoom|from home|anywhere)\b/i.test(line) || !facts.office && /\b(office|in.person|face to face)\b/i.test(line)) return 'not a way to visit';
+  if (!facts.phone && /\b(call|phone|ring)\b/i.test(line) || !facts.email && /\b(e-?mail|write)\b/i.test(line) || !facts.booking && /\b(book|booking|schedul\w*|online)\b/i.test(line)) return 'not a way to get in touch';
+  if (facts.accepting !== true && /\bnew patients?\b/i.test(line)) return 'not said: new patients';
+  if (facts.team ? /\b(I|I['’]m|my|me)\b/.test(line) : /\b(we|our|us|team)\b/i.test(line)) return 'wrong person';
+  if (US_STATES.some(({ name }) => new RegExp(`\\b${name}\\b`).test(line) && !facts.states.includes(name) && !new RegExp(`\\b${name}\\b`, 'i').test(known))) return 'other state';
+  for (const letters of line.match(LETTERS) || []) if (!names.has(letters) && !ALLOWED_ABBREVS.has(letters)) return `not said: ${letters}`;
+  return null;
+}
 
 /** What is wrong with a line, in a few words for the log and the tests, or null when it may be used. */
 export function problemWith(line: string, facts: StartFacts, most: number, own = ''): string | null {

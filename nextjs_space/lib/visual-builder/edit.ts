@@ -1,10 +1,10 @@
-import { MISSING_ATTRIBUTE } from '@/lib/website-workspace/contract';
+import { CALENDAR, CALENDAR_ATTRIBUTE, MISSING_ATTRIBUTE } from '@/lib/website-workspace/contract';
 import { load } from 'cheerio';
 import postcss from 'postcss';
 import { z } from 'zod';
 import { clone, freshIds, walk, type Node, type Page, type WebsiteDocument } from './types';
 import { box, button, contactForm, text as textNode } from './catalog';
-import { escape, safeUrl } from './render';
+import { calendarHost, escape, safeUrl } from './render';
 import { stable } from './comparison';
 import { WebsiteCheckError, WebsiteEditError } from './edit-error';
 import { cleanPageCss, readPageHtml, valueProblem, type PageRules } from './page-code';
@@ -42,7 +42,7 @@ export const WebsiteChangeSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('set_style'), ref, style: z.record(z.string().regex(/^(--[a-z0-9-]+|-?[a-z][a-z-]*)$/, 'Use CSS property names.'), z.string().trim().min(1).max(600)) }).strict(),
   z.object({ op: z.literal('set_code'), ref, html: line(120_000).optional(), css: line(120_000).optional() }).strict(),
   z.object({ op: z.literal('write_page'), page: line(100), html: line(200_000).optional(), css: z.string().trim().max(120_000).optional() }).strict(),
-  z.object({ op: z.literal('write_css'), css: z.string().trim().max(120_000) }).strict(),
+  z.object({ op: z.literal('write_css'), css: z.string().trim().max(120_000), header: z.string().trim().max(60_000).optional(), footer: z.string().trim().max(60_000).optional() }).strict(),
   z.object({ op: z.literal('set_look'), tokens: z.record(z.enum(['main', ...TOKEN_KEYS, ...COLOR_SETTINGS]), z.string().trim().min(1).max(300)), everything: z.boolean().optional() }).strict(),
   z.object({
     op: z.literal('add_section'), page: line(100), kind: z.enum(SECTION_KINDS),
@@ -335,7 +335,112 @@ export type EditContext = {
   media?: Set<string>;
   /** Reviews this practice really has. Review sections may only repeat these. */
   reviews?: string[];
+  /** Practice contact facts used when expanding `<np-book>`. */
+  bookingLink?: string;
+  phone?: string;
+  email?: string;
 };
+/** Crisis notice text from `design-library.ts:73`, written by `<np-notice></np-notice>`. */
+export const CRISIS_NOTICE_TEXT = 'In a crisis, call or text 988. If someone is in danger, call 911. This practice is not an emergency service.';
+const BOOK_CALENDAR_MARK = 'data-np-book-cal';
+
+/** Expands `<np-menu>`, `<np-book>` and `<np-notice>` into normal page HTML before `readPageHtml`. */
+function expandAppParts(source: string, document: WebsiteDocument, context: EditContext): { html: string; notes: string[]; calendars: number } {
+  const notes: string[] = [];
+  let calendars = 0;
+  // Normalize self-closing forms so cheerio does not nest following siblings inside them.
+  let html = source.replace(/<(np-(?:menu|book|notice|form|pause))((?:\s[^<>]*?)?)\s*\/>/gi, '<$1$2></$1>');
+  if (!/<np-(?:menu|book|notice)\b/i.test(html)) return { html, notes, calendars };
+  const $ = load(html, null, false);
+  const visible = document.project.pages.filter(item => item.visible !== false || item.id === document.homePage);
+  $('np-menu').each((_, el) => {
+    const links = visible.map(item => `<a href="page:${escape(item.id)}">${escape(item.name)}</a>`).join('');
+    $(el).replaceWith(
+      `<button class="vb-menu" type="button" aria-expanded="false" aria-controls="site-menu" data-vb-toggle="site-menu" data-vb-open-class="is-open">Menu</button><nav id="site-menu" class="vb-nav" aria-label="Main" data-np-menu="true">${links}</nav>`,
+    );
+  });
+  $('np-notice').each((_, el) => {
+    $(el).replaceWith(`<p class="vb-notice" data-np-notice="crisis">${escape(CRISIS_NOTICE_TEXT)}</p>`);
+  });
+  $('np-book').each((_, el) => {
+    const node = $(el);
+    const label = node.text().trim() || 'Book a visit';
+    const wantCalendar = node.attr('view') === 'calendar';
+    const rawBooking = (context.bookingLink || '').trim();
+    if (wantCalendar && rawBooking && calendarHost(rawBooking)) {
+      calendars += 1;
+      node.replaceWith(`<span ${BOOK_CALENDAR_MARK}="${escape(rawBooking)}"></span>`);
+    } else if (rawBooking && safeUrl(rawBooking)) {
+      node.replaceWith(`<a class="vb-book" href="${escape(rawBooking)}">${escape(label)}</a>`);
+    } else if (context.phone) {
+      const num = context.phone.replace(/[^\d+]/g, '');
+      notes.push('No booking link is saved in Practice Information yet, so the booking button calls the office.');
+      node.replaceWith(`<a class="vb-book" href="tel:${escape(num || context.phone)}">${escape(label === 'Book a visit' ? 'Call the office' : label)}</a>`);
+    } else if (context.email) {
+      notes.push('No booking link is saved in Practice Information yet, so the booking button opens email.');
+      node.replaceWith(`<a class="vb-book" href="mailto:${escape(context.email)}">${escape(label === 'Book a visit' ? 'Email the office' : label)}</a>`);
+    } else {
+      notes.push('No booking link, phone, or email is saved yet, so the booking button points to #contact.');
+      node.replaceWith(`<a class="vb-book" href="#contact">${escape(label)}</a>`);
+    }
+  });
+  return { html: $.root().html() || '', notes, calendars };
+}
+
+/** Replaces calendar marker spans (which survived `readPageHtml`) with validated booking calendar iframes. */
+function restoreCalendars(nodes: Node[]): void {
+  const visitList = (list: Node[]) => {
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i];
+      const src = item.attributes?.[BOOK_CALENDAR_MARK];
+      if (typeof src === 'string' && calendarHost(src)) {
+        list[i] = { tagName: 'iframe', attributes: { [CALENDAR_ATTRIBUTE]: CALENDAR, src, title: 'Book a visit', loading: 'lazy' }, style: { width: '100%', 'min-height': '640px', border: '0' } };
+      } else if (Array.isArray(item.components)) {
+        visitList(item.components);
+      }
+    }
+  };
+  visitList(nodes);
+}
+
+/** Keeps every `<nav data-np-menu="true">` in step with the website's visible pages. Returns ids of pages whose menu changed. */
+export function syncMenus(document: WebsiteDocument): string[] {
+  const visible = document.project.pages.filter(item => item.visible !== false || item.id === document.homePage);
+  const byId = new Map(visible.map(item => [item.id, item]));
+  const changed = new Set<string>();
+  for (const page of document.project.pages) {
+    walk(rootOf(page), node => {
+      if (tagOf(node) !== 'nav' || node.attributes?.['data-np-menu'] !== 'true') return;
+      const existing = children(node);
+      const kept: Node[] = [];
+      const seen = new Set<string>();
+      for (const child of existing) {
+        const href = String(child.attributes?.href || '');
+        const pageId = href.startsWith('page:') ? href.slice(5) : null;
+        if (pageId) {
+          const target = byId.get(pageId);
+          if (!target) { changed.add(page.id); continue; }
+          seen.add(pageId);
+          if (ownText(child) !== target.name) {
+            setWords(child, target.name);
+            changed.add(page.id);
+          }
+          kept.push(child);
+        } else {
+          kept.push(child);
+        }
+      }
+      for (const target of visible) {
+        if (!seen.has(target.id)) {
+          kept.push({ type: 'link', tagName: 'a', content: escape(target.name), attributes: { href: `page:${target.id}` } });
+          changed.add(page.id);
+        }
+      }
+      node.components = kept;
+    });
+  }
+  return [...changed];
+}
 const CODE_HOSTS = new Set(['section', 'header', 'footer', 'div', 'article', 'aside']);
 const codeClass = (node: Node) => [...(node.classes || []).map(item => typeof item === 'string' ? item : item.name), ...String(node.attributes?.class || '').split(/\s+/)].find(name => /^vb-code-\d+$/.test(name));
 const usesClass = (rule: any, name: string) => new RegExp(`\\.${name}(?![\\w-])`).test(String(rule?.selectorsAdd || ''));
@@ -353,10 +458,13 @@ type Written = { nodes: Node[]; css: string; notes: string[] };
 function readWritten(document: WebsiteDocument, html: string, old: Node, context: EditContext): Written {
   const pictures = new Set<string>(), quotes: string[] = [];
   walk(old, item => { if (tagOf(item) === 'img' && item.attributes?.src) pictures.add(String(item.attributes.src)); if (tagOf(item) === 'blockquote') quotes.push(nodeText(item)); });
-  const read = readPageHtml(html, rulesFor(document, context, pictures)), holder: Node = { components: read.nodes }, said = nodeText(holder), notes = leftOut(read.left);
-  let shows = false;
+  const expanded = expandAppParts(html, document, context);
+  const read = readPageHtml(expanded.html, rulesFor(document, context, pictures));
+  if (expanded.calendars > 0) restoreCalendars(read.nodes);
+  const holder: Node = { components: read.nodes }, said = nodeText(holder), notes = [...expanded.notes, ...leftOut(read.left)];
+  let shows = expanded.calendars > 0;
   walk(holder, item => {
-    if (['img', 'svg', 'form'].includes(tagOf(item))) shows = true;
+    if (['img', 'svg', 'form', 'iframe'].includes(tagOf(item))) shows = true;
     if (tagOf(item) === 'blockquote' && ![...quotes, ...(context.reviews || [])].some(review => same(review, nodeText(item)))) throw new WebsiteCheckError("I can only show reviews this practice really received, word for word. That one isn't in the practice's saved reviews.");
   });
   if (!said && !shows) throw new WebsiteCheckError('That would leave this part empty.');
@@ -422,16 +530,22 @@ function setCode(document: WebsiteDocument, node: Node, change: { html?: string;
   return notes;
 }
 
-/** Everything between the menu and the footer, or the whole page when the HTML brings its own menu and footer. */
+/** Everything between the shared header and footer. A header or footer inside `write_page` is left out and named. */
 function writePage(document: WebsiteDocument, page: Page, change: { html?: string; css?: string }, context: EditContext): string[] {
   const notes: string[] = [];
   let css = change.css;
   if (change.html !== undefined) {
     const root = rootOf(page), read = readWritten(document, change.html, root, context), old = children(root);
     // <main> keeps its place, but the parts inside it stay the page's own parts, so each one can still be moved, hidden or circled.
-    const parts = read.nodes.flatMap(node => (tagOf(node) === 'main' && Array.isArray(node.components) ? node.components : [node]));
-    const top = parts.some(isHeader) ? [] : old.filter(isHeader), bottom = parts.some(isFooter) ? [] : old.filter(isFooter);
-    for (const part of parts) if (!isHeader(part) && !isFooter(part) && tagOf(part) !== '#text') part.vbSection = true;
+    const rawParts = read.nodes.flatMap(node => (tagOf(node) === 'main' && Array.isArray(node.components) ? node.components : [node]));
+    const parts: Node[] = [];
+    for (const part of rawParts) {
+      if (isHeader(part)) { notes.push('Left out <header> from this page: put the shared header in write_css instead.'); continue; }
+      if (isFooter(part)) { notes.push('Left out <footer> from this page: put the shared footer in write_css instead.'); continue; }
+      if (tagOf(part) !== '#text') part.vbSection = true;
+      parts.push(part);
+    }
+    const top = old.filter(isHeader), bottom = old.filter(isFooter);
     root.components = [...top, ...parts, ...bottom]; delete root.content;
     notes.push(...read.notes);
     if (read.css) css = [read.css, css].filter(Boolean).join('\n');
@@ -634,10 +748,37 @@ export function applyChanges(original: WebsiteDocument, changes: WebsiteChange[]
         break;
       }
       case 'write_css': {
-        const read = readCss(document, change.css, context), parts = postcss.parse(document.ownCss || '').nodes.filter(item => item.type === 'rule' && /^\.vb-code-\d+$/.test(item.selector));
+        let css = change.css;
+        let nextHeader: Node[] | undefined;
+        let nextFooter: Node[] | undefined;
+        if (change.header !== undefined) {
+          const readH = readWritten(document, change.header, rootOf(findPage(document, document.homePage)), context);
+          notes.push(...readH.notes);
+          if (readH.css) css = [css, readH.css].filter(Boolean).join('\n');
+          const found = readH.nodes.filter(isHeader);
+          nextHeader = found.length ? found : readH.nodes.length ? [{ tagName: 'header', vbSection: true, components: readH.nodes }] : [];
+        }
+        if (change.footer !== undefined) {
+          const readF = readWritten(document, change.footer, rootOf(findPage(document, document.homePage)), context);
+          notes.push(...readF.notes);
+          if (readF.css) css = [css, readF.css].filter(Boolean).join('\n');
+          const found = readF.nodes.filter(isFooter);
+          nextFooter = found.length ? found : readF.nodes.length ? [{ tagName: 'footer', vbSection: true, components: readF.nodes }] : [];
+        }
+        const read = readCss(document, css, context), parts = postcss.parse(document.ownCss || '').nodes.filter(item => item.type === 'rule' && /^\.vb-code-\d+$/.test(item.selector));
         // The CSS of single parts was written on purpose, so it stays below the new shared design.
         document.ownCss = [read.css, ...parts.map(item => item.toString())].filter(Boolean).join('\n');
         if (!document.ownCss) delete document.ownCss;
+        if (nextHeader || nextFooter) {
+          for (const item of document.project.pages) {
+            const root = rootOf(item), existing = children(root);
+            const top = nextHeader ? nextHeader.map(node => freshIds(node)) : existing.filter(isHeader);
+            const mid = existing.filter(node => !isHeader(node) && !isFooter(node));
+            const bot = nextFooter ? nextFooter.map(node => freshIds(node)) : existing.filter(isFooter);
+            root.components = [...top, ...mid, ...bot];
+          }
+          syncMenus(document);
+        }
         document.project.pages.forEach(item => touched.add(item.id)); notes.push(...read.notes);
         lines.push('Changed the design of the whole website');
         break;
@@ -722,6 +863,7 @@ export function applyChanges(original: WebsiteDocument, changes: WebsiteChange[]
         if (change.description) { said.push(`Google description to "${change.description}"`); page!.description = change.description; }
         if (change.visible !== undefined) { said.push(change.visible ? 'to show' : 'to hidden'); page!.visible = change.visible; }
         if (!said.length) throw new WebsiteEditError('Say what to change about the page.');
+        if (change.name !== undefined || change.visible !== undefined) syncMenus(document).forEach(id => touched.add(id));
         lines.push(`Set the ${page!.name} page's ${said.join(', ')}`);
         break;
       }
@@ -746,7 +888,11 @@ export function applyChanges(original: WebsiteDocument, changes: WebsiteChange[]
         }
         touched.add(made.id);
         let linked = 0;
-        if (change.menu !== false) for (const item of document.project.pages) if (addToMenu(document, item, made)) { linked += 1; touched.add(item.id); }
+        if (change.menu !== false) {
+          const synced = syncMenus(document);
+          if (synced.length) { linked = synced.length; synced.forEach(id => touched.add(id)); }
+          else for (const item of document.project.pages) if (addToMenu(document, item, made)) { linked += 1; touched.add(item.id); }
+        }
         lines.push(`Added the ${change.name} page${linked ? ' and put it in the menu' : ''}`);
         break;
       }
@@ -761,6 +907,7 @@ export function applyChanges(original: WebsiteDocument, changes: WebsiteChange[]
           const kept = node.components.filter(child => { const href = String(child.attributes?.href || ''); const points = tagOf(child) === 'a' && (href === `page:${gone.id}` || (gone.slug && href === `/${gone.slug}`)); if (points) { links += 1; touched.add(item.id); } return !points; });
           node.components = kept;
         });
+        syncMenus(document).forEach(id => touched.add(id));
         lines.push(`Removed the ${gone.name} page${links ? ' and the links to it' : ''}`);
         break;
       }

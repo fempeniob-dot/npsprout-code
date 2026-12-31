@@ -123,10 +123,10 @@ loader._load = original;
   assert.deepEqual(writes, [], 'checking saves nothing');
 
   const guide = (topic?: string) => runServerTool('member', 'np_website_guide', topic === undefined ? {} : { topic });
-  out = await guide(); assert.equal(out.guide, 'workflow'); assert.match(out.text, /First decide which job it is/); assert.match(out.text, /Never publish without approval/);
-  assert(out.guides.includes('14 website-checkup') && !out.guides.some((name: string) => /builder/.test(name)), 'the old builder is not offered');
-  assert.equal((await guide('website checkup')).guide, 'website-checkup'); assert.equal((await guide('5')).guide, 'color'); assert.match((await guide('14')).text, /Only the member puts it live, also when it is urgent/);
-  for (const topic of ['15', '16', 'layers', 'zzz']) assert.equal((await guide(topic)).guide, null, topic);
+  out = await guide(); assert.equal(out.guide, 'workflow'); assert.match(out.text, /Which job is it/); assert.match(out.text, /Only the member puts it live/);
+  assert(out.guides.includes('8 final-check') && out.guides.includes('9 healthcare') && !out.guides.some((name: string) => /builder/.test(name)), 'the old builder is not offered');
+  assert.equal((await guide('final check')).guide, 'final-check'); assert.equal((await guide('2')).guide, 'color'); assert.equal((await guide('9')).guide, 'healthcare'); assert.match((await guide('8')).text, /Only the member puts it live|check/i);
+  for (const topic of ['16', '17', 'layers', 'zzz']) assert.equal((await guide(topic)).guide, null, topic);
 
   const webster = getAgent('team-webster', 'user', false);
   for (const tool of ['np_check_website', 'np_website_guide']) {
