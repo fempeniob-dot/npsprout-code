@@ -26,6 +26,8 @@ export type Job = {
   changes?: DirectChange[];
   /** Set when nothing was saved because the page did not pass its check. */
   check?: boolean;
+  /** Set when nothing was saved because the AI did not answer. */
+  noAnswer?: boolean;
   replyId?: string; seen: boolean;
   setup: { approvalMode?: string; page?: { url?: string; title?: string }; chain?: string[]; outsideText?: boolean; mark?: unknown };
 };
@@ -63,7 +65,7 @@ export const cancelled = (job: Job): Job | null => (job.state === 'waiting' ? { 
  */
 export function again(job: Job, now: number): Job | null {
   if (stateNow(job, now) !== 'failed' || !job.replyId) return null;
-  const { replyId: _reply, check: _check, changes: _changes, ...rest } = job;
+  const { replyId: _reply, check: _check, noAnswer: _noAnswer, changes: _changes, ...rest } = job;
   return { ...rest, state: 'waiting', run: '', steps: [], seen: false };
 }
 /** Changes only the run it belongs to: late news from a replaced run is dropped. */
@@ -73,7 +75,7 @@ export const during = (run: string, change: (job: Job) => Partial<Job>) => (job:
 export type JobView = {
   id: string; agentId: AiAgent['id']; at: number; state: JobState; words: string; steps: string[]; part?: string;
   /** How many website requests are before this one. */
-  ahead: number; seen: boolean; check?: boolean;
+  ahead: number; seen: boolean; check?: boolean; noAnswer?: boolean;
   /** The first draft of a new website. */
   start?: boolean;
   /** Work started with a button of the website builder. */

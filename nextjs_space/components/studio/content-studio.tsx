@@ -137,7 +137,7 @@ export function ContentStudio() {
       if (now?.fix === 'wait') return one('The writing is being checked now.');
       if (now?.fix === 'facts') return one('I need your practice facts before you can approve this.');
       if (now?.fix === 'fill') return one('I left a gap for a fact I do not know.');
-      if (now) return one(`Your draft is written. ${issues.length === 1 ? 'One thing needs' : `${issues.length} things need`} a fix before you can approve it.`);
+      if (now) return one(`Your draft is written. ${issues.length === 1 ? 'There is one thing' : `There are ${issues.length} things`} to check before you can approve it.`);
       return one(needsNewOk(item) ? 'Your practice facts changed, so I need your OK on this again.' : 'It is ready. Read it, then approve it or tell me what to change.');
     }
     return one(waiting.length ? `${waiting.length === 1 ? 'One draft needs' : `${waiting.length} drafts need`} you.` : 'What would you like to write about?');
@@ -158,9 +158,10 @@ export function ContentStudio() {
 
   /** The question or field an action opened, above the two buttons that finish it. */
   const wait = busy || !!writing;
+  const empty = !item && !page && !first && !studio.loading && !studio.failed;
   const panel = (): { body: ReactNode; bar?: ReactNode } => {
-    const crumb = (menu?: ReactNode, back = 'Drafts', to = home, always = false) => <Crumb agent="Revi" back={back} onBack={to} always={always} talk={talk}>{menu}</Crumb>;
-    const middle = (title: string, sub: string, bar: ReactNode, top = crumb()) => ({ body: <>{top}<Middle title={title} sub={sub} /></>, bar: <Acts center>{bar}</Acts> });
+    const crumb = (menu?: ReactNode, back = 'Drafts', to = home, always = !manual) => <Crumb agent="Revi" back={back} onBack={to} always={always} talk={talk}>{menu}</Crumb>;
+    const middle = (title: string, sub: string, bar: ReactNode, top: ReactNode = crumb()) => ({ body: <>{top}<Middle title={title} sub={sub} /></>, bar: <Acts center>{bar}</Acts> });
     const problem = err && <p role="alert" className={`${s.say} ${s.err}`}>{err}</p>;
     if (writing) {
       const again = writing === 'rewrite', blog = again ? !!item && kindOf(item) === 'blog post' : brief.channel === 'psychology_today' && brief.variant === 'blog';
@@ -183,7 +184,7 @@ export function ContentStudio() {
     if (page === 'own') return { body: <>{crumb()}<Head title="Write it yourself" /><div className={s.card}>
       <PlacePick value={brief.channel} onChange={channel => setBrief({ ...brief, channel })} />
       <div className={s.gap}><Field id="cs-title" label="Title, only you see it"><input id="cs-title" className={s.in} maxLength={180} value={own.title} onChange={event => { setErr(''); setOwn({ ...own, title: event.target.value }); }} /></Field></div>
-      <div className={s.gap}><Field id="cs-own" label="Text" error={err} hint={`Leave out anything about a patient. ${letters(own.body, brief.channel)}`}><textarea id="cs-own" className={s.in} rows={8} maxLength={20000} value={own.body} onChange={event => { setErr(''); setOwn({ ...own, body: event.target.value }); }} /></Field></div>
+      <div className={s.gap}><Field id="cs-own" label="Text" error={err} hint={`Leave out anything about a patient. ${letters(own.body, brief.channel)}`}><textarea id="cs-own" className={s.in} rows={5} maxLength={20000} value={own.body} onChange={event => { setErr(''); setOwn({ ...own, body: event.target.value }); }} /></Field></div>
     </div></>, bar: <Acts><Btn go busy={wait} onClick={saveOwn}>Save for review</Btn><Btn onClick={() => go('new')}>Ask Revi to write it</Btn></Acts> };
     if (page === 'library') return { body: <>{crumb()}<Head title="All posts" sub={items.length ? undefined : 'No drafts yet.'} />{!!items.length && <ul className={`${s.rows} ${s.gap}`}>{items.map(one => row(one))}</ul>}{studio.more && <Text onClick={studio.loadMore}>Load more</Text>}</>, bar: <Acts>{newDraft(true)}</Acts> };
     if (page === 'calendar') {
@@ -210,12 +211,12 @@ export function ContentStudio() {
         bar: <>{problem || (shown && <p className={s.say}>{shown === list[0] ? 'This is the text you have now.' : 'This is an older version. You can read it, but not change it.'}</p>)}<Acts><Btn go onClick={back}>Back to the draft</Btn></Acts></> };
     }
     if (!item) {
-      const none = <Crumb agent="Revi" talk={talk}>{manual ? null : pages}</Crumb>;
+      const none = manual ? null : <Crumb agent="Revi">{pages}</Crumb>;
       if (studio.loading) return { body: <Middle title="Opening your drafts" sub="One moment." /> };
       if (studio.failed && !items.length) return middle('Your drafts did not load', studio.failed, <Btn go onClick={() => void studio.load(true)}>Try again</Btn>, none);
       if (!first) return middle('Write your first post', manual ? 'The checks run on every draft. You approve it and post it yourself.' : 'Revi drafts it from your practice facts. You approve it and post it yourself.', newDraft(true), none);
       if (manual) return { body: <Middle title={waiting.length ? `${waiting.length === 1 ? '1 draft needs' : `${waiting.length} drafts need`} you` : 'Nothing needs your OK'} sub={waiting.length ? 'Choose a draft, or open the first one.' : 'Your approved posts are ready to post.'} />, bar: <Acts center><Btn go onClick={() => show(first.id)}>{waiting.length ? 'Open the first draft' : 'Open the approved post'}</Btn></Acts> };
-      return { body: <><Crumb agent="Revi" talk={talk} />{listBody}</>, bar: <Acts><Btn go onClick={() => show(first.id)}>{waiting.length ? 'Open the first draft' : 'Open the approved post'}</Btn>{newDraft()}</Acts> };
+      return { body: listBody, bar: <Acts><Btn go onClick={() => show(first.id)}>{waiting.length ? 'Open the first draft' : 'Open the approved post'}</Btn>{newDraft()}</Acts> };
     }
     return draft(item, crumb, problem);
   };
@@ -223,7 +224,7 @@ export function ContentStudio() {
   const draft = (item: StudioItem, crumb: (menu?: ReactNode) => ReactNode, problem: ReactNode): { body: ReactNode; bar: ReactNode } => {
     const review = item.status === 'needs_review' && !item.archived, live = !item.archived, checking = now?.fix === 'wait', next = [...waiting, ...ready].find(one => one.id !== item.id);
     const edit = () => { setErr(''); setDoing({ what: 'edit', text: item.body, version: item.version }); }, askRevi = () => { setErr(''); setDoing({ what: 'ask', text: noteFor(issues), version: item.version }); };
-    if (doing?.what === 'edit') return { body: <>{crumb()}<Head title="Edit the text" sub={item.title} /><div className={s.gap}><Field id="cs-edit" label="Text" error={err} hint={<>{letters(doing.text, item.channel)}{item.status === 'ready_to_post' ? '. Saving a change means you approve it again.' : Object.keys(item.dismissed).length ? '. Saving a change clears the reasons you saved.' : ''}</>}><textarea id="cs-edit" autoFocus className={s.in} rows={16} maxLength={20000} value={doing.text} onChange={event => { setErr(''); setDoing({ ...doing, text: event.target.value }); }} /></Field></div></>,
+    if (doing?.what === 'edit') return { body: <>{crumb()}<Head title="Edit the text" sub={item.title} /><div className={s.gap}><Field id="cs-edit" label="Text" error={err} hint={<>Leave out anything about a patient. {letters(doing.text, item.channel)}{item.status === 'ready_to_post' ? '. Saving a change means you approve it again.' : Object.keys(item.dismissed).length ? '. Saving a change clears the reasons you saved.' : ''}</>}><textarea id="cs-edit" autoFocus className={s.in} rows={9} maxLength={20000} value={doing.text} onChange={event => { setErr(''); setDoing({ ...doing, text: event.target.value }); }} /></Field></div></>,
       bar: doing.clash ? <><p role="alert" className={s.say}><b className={s.err}>This draft was changed in another window.</b> Copy your text first, then load the newest one.</p>{copiedOwn && <p role="status" className={s.say}>Copied.</p>}<Acts>{copiedOwn ? <><Btn go onClick={clear}>Load the newest draft</Btn><Btn onClick={copyMine}>Copy again</Btn></> : <><Btn go onClick={copyMine}>Copy my text</Btn><Btn onClick={clear}>Load the newest draft</Btn></>}</Acts></>
         : <Acts><Btn go busy={wait} onClick={save}>Save changes</Btn><Btn disabled={wait} onClick={clear}>Cancel</Btn></Acts> };
 
@@ -243,7 +244,7 @@ export function ContentStudio() {
     else if (now?.fix === 'wait') bar = <><p role="status" className={s.say}><span className={s.spin} /> The writing is being checked. This page updates by itself.</p><Acts>{next ? <Btn onClick={() => show(next.id)}>Open another draft</Btn> : <Btn onClick={home}>Back to drafts</Btn>}</Acts></>;
     else if (now) {
       const keep = now.keep && <Btn onClick={() => { setErr(''); setDoing({ what: 'keep', text: '', version: item.version, issue: now }); }}>Keep it</Btn>, canAsk = !!now.note && studio.enabled;
-      bar = <><span className={s.step}>{issues.length > 1 ? `${issues.length} things to fix. First:` : 'Last thing to fix:'}</span><p className={s.say}><b>{now.title}</b> {now.detail}</p>{problem}<Acts>
+      bar = <><span className={s.step}>{issues.length > 1 ? `${issues.length} things to check. First:` : 'Last thing to check:'}</span><p className={s.say}><b>{now.title}</b> {now.detail}</p>{problem}<Acts>
         {now.fix === 'facts' ? <BtnLink go href={FACTS}>Add practice facts</BtnLink> : now.fix === 'fill' ? <Btn go onClick={edit}>Fill it in</Btn> : now.fix === 'check' ? <>{studio.enabled && <Btn go busy={wait} onClick={recheck}>Check it again</Btn>}{keep}</>
           : manual || !canAsk ? <><Btn go onClick={edit}>Edit the text</Btn>{keep || (canAsk && <Btn onClick={askRevi}>Ask Revi to fix it</Btn>)}</> : <><Btn go onClick={askRevi}>Ask Revi to fix it</Btn>{keep || <Btn onClick={edit}>Edit it myself</Btn>}</>}</Acts></>;
     } else bar = <><label className={s.att}><input type="checkbox" checked={ticked === tick} onChange={event => { setErr(''); setTicked(event.target.checked ? tick : null); }} /><span>I read this {kindOf(item)}. It is accurate, within my scope of practice and has no patient information.</span></label>{problem}
@@ -272,10 +273,10 @@ export function ContentStudio() {
   if (!mode) return null;
   const shown = panel(), lines = [...opening(), ...(said.where === where ? said.lines : [])];
   return <>
-    <Workspace name="Content Studio" agentId="revi" mode={mode} coach="cs-live-workspace" status={writing ? 'Writing' : waiting.length ? 'Needs your OK' : 'Ready'} talking={talking} onTalk={setTalking} open={open}
+    <Workspace name="Content Studio" agentId="revi" mode={mode} coach="cs-live-workspace" status={writing ? 'Writing' : waiting.length ? `${waiting.length} ${waiting.length === 1 ? 'draft' : 'drafts'} to check` : 'Ready'} talking={talking} onTalk={setTalking} open={open}
       homes={{ agents: `${STUDIO}?view=agents`, standard: `${STUDIO}?view=manual` }} back={{ href: '/admin/future-roadmaps/content-studio', label: 'Back to Admin Hub' }}
       chat={<Chat agent="Revi" lines={lines} busy={!!writing} placeholder={item && !page && item.status === 'needs_review' ? 'Tell Revi what to change' : 'Ask Revi for a post'} onSay={say} />}
-      list={<ListPane label="Your drafts" body={listBody} bar={newDraft()} />}
+      list={<ListPane label="Your drafts" body={listBody} bar={newDraft(empty)} phoneBar={empty} />}
       panel={<Panel label="Work" at={`${at}|${page}|${oldAt}|${!!writing}|${doing?.what === 'edit'}|${limit}`} body={shown.body} bar={shown.bar} />} />
     {dialog === 'posted' && <Popup title="Did you post this yourself?" onClose={() => setDialog(null)}><p>We only save that you said so. NP Sprout does not post it and cannot check it.</p>{err && <p role="alert" className={s.err}>{err}</p>}<Acts><Btn go busy={wait} onClick={() => act('mark_posted', { attested: true }, () => setDialog(null))}>I posted it myself</Btn><Btn onClick={() => setDialog(null)}>Not yet</Btn></Acts></Popup>}
     {dialog === 'checks' && checks()}

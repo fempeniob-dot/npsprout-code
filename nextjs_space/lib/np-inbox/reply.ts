@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/db';
 import { addressOptedOut, sendViaPlatform, publicBaseUrl } from '@/lib/outreach/send';
 import { getNpMailbox } from '@/lib/np-inbox/mailbox';
+import { gapProblem } from '@/lib/inbox-draft';
 
 /** Escape text for safe HTML embedding. */
 function esc(s: string) {
@@ -48,6 +49,8 @@ export async function sendNpReply(a: NpReplyArgs): Promise<{ ok: boolean; error?
   const to = (a.to || '').trim();
   if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { ok: false, error: 'A valid recipient email is required.' };
   if (!a.body.trim()) return { ok: false, error: 'Message cannot be empty.' };
+  const gap = gapProblem(`${a.subject || ''}\n${a.body}`);
+  if (gap) return { ok: false, error: gap };
   if (await addressOptedOut(a.userId, to)) return { ok: false, error: 'This person opted out of your emails, so nothing was sent.' };
 
   const mailbox = await getNpMailbox(a.userId);

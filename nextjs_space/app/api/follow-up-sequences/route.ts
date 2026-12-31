@@ -186,47 +186,82 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// PUT - pause/resume/cancel a run
+type RunAction = 'pause' | 'resume' | 'cancel';
+const isRunAction = (v: unknown): v is RunAction => v === 'pause' || v === 'resume' || v === 'cancel';
+/** The only statuses each action may start from. */
+const ALLOWED_FROM: Record<RunAction, string[]> = { pause: ['active'], resume: ['paused'], cancel: ['active', 'paused'] };
+
+/** Why nothing was changed, in words for the member. */
+function refusal(action: RunAction, status: string): string {
+  if (ALLOWED_FROM[action].includes(status)) return 'This sequence just changed, so please try again.';
+  const word = status === 'cancelled' ? 'canceled' : status;
+  if (action === 'cancel' || status === (action === 'pause' ? 'paused' : 'active')) return `This sequence is already ${word}.`;
+  return `This sequence is ${word}, so it can't be ${action === 'pause' ? 'paused' : 'resumed'}.`;
+}
+
+// PUT - pause/resume/cancel a run. Same rules as PATCH /api/outreach/sequences/runs/[id].
 export async function PUT(req: NextRequest) {
+  const refuse = (status: number, error: string) => NextResponse.json({ error }, { status });
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    if (!session?.user?.email) return refuse(401, 'Please sign in again to change this sequence.');
 
     const user = await prisma.user.findUnique({ where: { email: session.user.email } });
-    if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    if (!user) return refuse(404, 'Your account could not be loaded.');
 
-    const { runId, action } = await req.json();
-    if (!runId || !action) {
-      return NextResponse.json({ error: 'Run ID and action required' }, { status: 400 });
+    const body = await req.json().catch(() => null);
+    const runId: unknown = body?.runId;
+    const action: unknown = body?.action;
+    if (typeof runId !== 'string' || !runId || !isRunAction(action)) return refuse(400, 'This request could not be read, so nothing was changed.');
+
+    const mine = { id: runId, userId: user.id };
+    const run = await prisma.followUpSequenceRun.findFirst({ where: mine });
+    if (!run) return refuse(404, 'This sequence was not found.');
+    // The hourly job would pause it again at once. The member has to approve emails for the new address.
+    if (action === 'resume' && run.status === 'paused' && run.pausedReason === 'email_changed') {
+      return refuse(409, 'The email address changed after you approved these emails. Stop this sequence under Templates & sequences, then approve new emails.');
     }
 
-    const run = await prisma.followUpSequenceRun.findFirst({
-      where: { id: runId, userId: user.id },
+    const now = new Date();
+    // A date that has passed, or none, becomes now. Active without a date would never send.
+    const resumeAt = run.nextSendAt && run.nextSendAt > now ? run.nextSendAt : now;
+    const change = {
+      pause: { status: 'paused', pausedAt: now, pausedReason: 'member' },
+      resume: { status: 'active', pausedAt: null, pausedReason: null, nextSendAt: resumeAt },
+      cancel: { status: 'cancelled', stoppedReason: 'member', completedAt: now, nextSendAt: null },
+    }[action];
+    // The hourly job or another tab can be faster. Resume also needs the date and the pause reason it was decided on.
+    const changed = await prisma.followUpSequenceRun.updateMany({
+      where: { ...mine, status: { in: ALLOWED_FROM[action] }, ...(action === 'resume' ? { nextSendAt: run.nextSendAt, pausedReason: run.pausedReason } : {}) },
+      data: change,
     });
-    if (!run) return NextResponse.json({ error: 'Run not found' }, { status: 404 });
-
-    const updates: any = {};
-    if (action === 'pause') {
-      updates.status = 'paused';
-      updates.pausedReason = 'Manual pause';
-    } else if (action === 'resume') {
-      updates.status = 'active';
-      updates.pausedReason = null;
-    } else if (action === 'cancel') {
-      updates.status = 'cancelled';
-      updates.completedAt = new Date();
+    if (!changed.count) {
+      const latest = await prisma.followUpSequenceRun.findFirst({ where: mine, select: { status: true } });
+      return latest ? refuse(409, refusal(action, latest.status)) : refuse(404, 'This sequence was not found.');
     }
 
-    await prisma.followUpSequenceRun.update({
-      where: { id: runId },
-      data: updates,
-    });
+    // The sequence has changed by now. A failure below is logged and must not tell the member that it did not work.
+    // Only the code: the full error can repeat names and email addresses.
+    const logged = (part: string) => (e: unknown) => {
+      const { code, name } = (e ?? {}) as { code?: unknown; name?: unknown };
+      console.error('Follow-up sequence saved, but one part was not:', { part, runId: run.id, error: code ?? name });
+    };
+    if (action !== 'pause') {
+      await prisma.referralContact.updateMany({
+        where: { id: run.contactId, userId: user.id },
+        data: action === 'resume' ? { nextFollowUpAt: resumeAt } : { enrolledSequenceId: null, nextFollowUpAt: null },
+      }).catch(logged('contact'));
+    }
+    const activity = {
+      pause: { type: 'sequence_paused', description: `"${run.sequenceName}" paused` },
+      resume: { type: 'sequence_resumed', description: `"${run.sequenceName}" resumed` },
+      cancel: { type: 'sequence_stopped', description: `"${run.sequenceName}" canceled by you`, metadata: { reason: 'member' } },
+    }[action];
+    await prisma.contactActivity.create({ data: { contactId: run.contactId, ...activity } }).catch(logged('history'));
 
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Follow-up update error:', error);
-    return NextResponse.json({ error: 'Failed to update' }, { status: 500 });
+    return refuse(500, 'The sequence could not be changed, so please try again.');
   }
 }

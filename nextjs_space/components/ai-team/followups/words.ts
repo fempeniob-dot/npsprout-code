@@ -68,6 +68,8 @@ export const OPEN = {
   pausedOther: 'Nothing goes out while they are paused.',
   done: 'Follow-ups are done',
   failedAction: 'That did not go through. Try again.',
+  /** Pause or resume without a readable answer: it may have been saved. */
+  failedChange: 'We could not tell if this worked. Emails may still go out. Reload the page to check.',
   failedStop: 'We could not confirm the stop. Emails may still go out. Try again.',
   failedLoad: 'Your follow-ups could not be loaded. Try again in a moment.',
 };

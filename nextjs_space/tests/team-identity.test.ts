@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import Module from 'node:module';
 import { existsSync } from 'node:fs';
-import { AI_AGENTS, getAiAgent, DEFAULT_AGENT_ID } from '../lib/ai-team/agents';
+import { AI_AGENTS, agentAtWork, getAiAgent, DEFAULT_AGENT_ID } from '../lib/ai-team/agents';
 import { getAgent, browserAgentsFor } from '../lib/copilot/agents';
 import { knowledgeAgent } from '../lib/ai-team/knowledge-policy';
 import { automaticTeamExecution } from '../lib/ai-team/execution-policy';
@@ -19,6 +19,9 @@ async function main() {
   for (const agent of AI_AGENTS) assert.ok(existsSync(`public${agent.mascot}`), agent.mascot);
   assert.equal(ava.standby, true); assert.equal(ava.available, false);
   assert.deepEqual(ava.starters, []);
+  // At work in the Inbox she is awake; as a chat teammate she stays on standby, with the sleeping picture.
+  const atWork = agentAtWork('ava'); assert.equal(atWork.role, 'Inbox'); assert.equal(atWork.standby, true); assert.notEqual(atWork.mascot, ava.mascot); assert.ok(existsSync(`public${atWork.mascot}`));
+  assert.equal(ava.role, 'Standby'); assert.equal(agentAtWork('webster'), getAiAgent('webster'));
   assert.equal(getAiAgent('desi').available, false);
   for (const id of ['ava', 'team-ava']) {
     assert.throws(() => getAgent(id, 'admin', true), /standby/);

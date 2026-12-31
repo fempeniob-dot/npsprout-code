@@ -64,10 +64,12 @@ const old = () => tables.adminConfig.find(item => item.key === 'website_old_addr
   const snapshot = { slug: 'ignored', published: true, heroTitle: 'From the archive', aboutContent: 'Back again' };
   tables.archivedWebsite.push(...[['gus', 'ann-care'], ['ann', 'ben-third'], ['cat', 'cat-care'], ['dan', 'dan-care']].map(([userId, slug]) => ({ id: `a-${userId}`, userId, slug, settings: snapshot, servicePages: [] })));
   tables.websiteSettings.find(item => item.userId === 'dan').published = false;
-  const restore = async (id: string) => (await archives.POST(request('/api/admin/website-archives', 'POST', { id: `a-${id}` }))).json();
+  const restore = async (id: string, more = {}) => (await archives.POST(request('/api/admin/website-archives', 'POST', { id: `a-${id}`, ...more }))).json();
   assert.deepEqual(await restore('gus'), { ok: true, slug: 'ann-care-2', addressChanged: true }); assert.deepEqual([row('gus').slug, row('gus').heroTitle, row('gus').published], ['ann-care-2', 'From the archive', true]);
-  assert.deepEqual(await restore('ann'), { ok: true, slug: 'willow-street', addressChanged: true }); assert.equal(row('ann').slug, 'willow-street');
-  await restore('cat'); assert.deepEqual([row('cat').heroTitle, row('cat').published], ['From the archive', false], 'offline in the new builder stays offline'); await restore('dan'); assert.equal(row('dan').published, true);
+  // A member who has a website now keeps it, live or offline, until the admin confirms.
+  for (const id of ['ann', 'cat', 'dan']) { const before = state(); assert.match((await restore(id)).error, /^This member has a website now/); assert.equal(state(), before, 'nothing was restored'); }
+  assert.deepEqual(await restore('dan', { confirm: true }), { ok: true, slug: 'dan-care', addressChanged: false }); assert.deepEqual([row('dan').heroTitle, row('dan').published], ['From the archive', true]);
+  assert.equal(tables.visualWebsite.some(item => item.userId === 'dan'), false); assert.equal(tables.archivedWebsite.filter(item => item.userId === 'dan').length, 2, 'the replaced website is in a copy of its own');
 
   // Sitemap: what visitors can open, never a draft.
   tables.websiteSettings.find(item => item.userId === 'ann').published = false; // Live from before the settings row was kept in step.

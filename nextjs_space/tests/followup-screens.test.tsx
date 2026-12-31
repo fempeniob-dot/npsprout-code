@@ -205,7 +205,7 @@ async function main() {
   const working = (globalThis as any).fetch;
   (globalThis as any).fetch = async (url: string, init?: any) => { if (init?.method) throw new Error('offline'); return working(url, init); };
   await act(async () => { assert.equal(await hook.stop('r1'), 'We could not confirm the stop. Emails may still go out. Try again.'); });
-  await act(async () => { assert.equal(await hook.resume('r1'), 'That did not go through. Try again.'); });
+  for (const action of ['pause', 'resume'] as const) await act(async () => { assert.equal(await hook[action]('r1'), 'We could not tell if this worked. Emails may still go out. Reload the page to check.'); });
   (globalThis as any).fetch = async () => new Response('{}', { status: 500 });
   await act(async () => { await hook.reload(); });
   assert.equal(hook.error, 'Your follow-ups could not be loaded. Try again in a moment.');

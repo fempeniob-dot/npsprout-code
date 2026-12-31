@@ -64,9 +64,9 @@ A partner's email is stored twice (partner reply and practice mailbox). It is sh
 | Add a private note | `add_note` | Website messages keep one note you can edit. |
 | Stop emails | `stop_emails` | Asks first. Also stops follow-ups. |
 | Allow emails again | the existing dialog | Needs the partner's written request. |
-| Approve all, Not now, Stop follow-ups | the existing follow-up screens | Maildred's work, shown here. |
+| Approve all, Not now, Stop follow-ups | the existing follow-up screens | Maildred's work, shown here. While emails wait, their buttons are in the bottom bar. |
 | Ask for a phone number | none | Opens a chat with the NP Sprout team. There is no self-service set-up yet. |
 | New email, Check and send, Send email | `POST /api/outreach/emails/send` | Shows the email once more before it goes. |
 | Search, Show, Load older emails, Copy my practice email | list requests | |
 
-`POST /api/inbox/draft` refuses messages or notes that look like patient details, unknown senders, people who opted out, and automatic replies. It allows 30 drafts an hour for each member. The partner's email is passed to the AI as quoted data, never as instructions.
+`POST /api/inbox/draft` refuses messages or notes that look like patient details, unknown senders, people who opted out, and automatic replies. It allows 30 drafts an hour for each member. The partner's email is passed to the AI as quoted data, never as instructions. A reply that still has an open gap such as `[add: wait time]` is refused by the server too, in `POST /api/outreach/emails/send` and in every reply from the member's mailbox.

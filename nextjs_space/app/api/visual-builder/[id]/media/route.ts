@@ -5,6 +5,7 @@ import {getSignedUrl} from '@aws-sdk/s3-request-presigner';
 import {prisma} from '@/lib/db';
 import {createS3Client,getBucketConfig} from '@/lib/aws-config';
 import {deleteFile} from '@/lib/s3';
+import {isPhotoInArchives} from '@/lib/website-archive';
 import {authorizeBuilder,builderFailure,readBody,BuilderError} from '@/lib/visual-builder/server';
 export const dynamic='force-dynamic';
 type Context={params:Promise<{id:string}>};
@@ -22,5 +23,5 @@ const a=await prisma.visualBuilderAsset.findFirst({where:{id:String(b.assetId),w
 if(b.action==='part'){if(!Number.isInteger(b.partNumber)||b.partNumber<1||b.partNumber>100)throw new BuilderError('Invalid upload part.');const uploadUrl=await getSignedUrl(client,new UploadPartCommand({Bucket,Key,UploadId:b.uploadId,PartNumber:b.partNumber}),{expiresIn:3600});return NextResponse.json({uploadUrl});}
 if(b.action==='abort'){if(b.uploadId)await client.send(new AbortMultipartUploadCommand({Bucket,Key,UploadId:b.uploadId}));return NextResponse.json({ok:true});}
 if(b.action==='complete'){if(b.uploadId)await client.send(new CompleteMultipartUploadCommand({Bucket,Key,UploadId:b.uploadId,MultipartUpload:{Parts:b.parts}}));const head=await client.send(new HeadObjectCommand({Bucket,Key}));if(!head.ContentLength||head.ContentLength>500*1024*1024||head.ContentType!==a.contentType)throw new BuilderError('Uploaded file did not pass validation.');await prisma.visualBuilderAsset.update({where:{id:a.id},data:{complete:true}});return NextResponse.json({asset:view(a)});}
-if(b.action==='delete'){const saved=await prisma.visualWebsite.findUnique({where:{id}});const historical=await prisma.visualWebsiteRevision.findFirst({where:{websiteId:id,assetIds:{has:a.id}},select:{id:true}});if(historical||JSON.stringify(saved?.draft||{}).includes(a.id)||JSON.stringify(saved?.published||{}).includes(a.id))throw new BuilderError('This asset is used by a draft, publication or saved version and is protected so that version remains recoverable.',409);await deleteFile(Key);await prisma.visualBuilderAsset.delete({where:{id:a.id}});return NextResponse.json({ok:true});}
+if(b.action==='delete'){const saved=await prisma.visualWebsite.findUnique({where:{id}});const historical=await prisma.visualWebsiteRevision.findFirst({where:{websiteId:id,assetIds:{has:a.id}},select:{id:true}});if(historical||JSON.stringify(saved?.draft||{}).includes(a.id)||JSON.stringify(saved?.published||{}).includes(a.id)||await isPhotoInArchives(prisma,user.id,{id:a.id,cloud_storage_path:Key}))throw new BuilderError('This asset is used by a draft, publication, saved version or safety copy and is protected so that version remains recoverable.',409);await deleteFile(Key);await prisma.visualBuilderAsset.delete({where:{id:a.id}});return NextResponse.json({ok:true});}
 throw new BuilderError('Unknown media action.');}catch(e){return builderFailure(e);}}
