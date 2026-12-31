@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/db';
-import { Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
+import { againIfStopped } from './inbound';
 
 /**
  * IN-03 — merge two threads of the same person (e.g. their SMS thread and their WhatsApp thread)
@@ -9,11 +10,26 @@ import { Prisma } from '@prisma/client';
  */
 export async function mergeThreads(userId: string, keepId: string, otherId: string) {
   if (keepId === otherId) return { ok: false as const, error: 'Pick a different thread to merge.' };
-  const [keep, other] = await Promise.all([
-    prisma.msgConversation.findFirst({ where: { id: keepId, userId }, include: { contact: true } }),
-    prisma.msgConversation.findFirst({ where: { id: otherId, userId }, include: { contact: true } }),
-  ]);
+  for (let tries = 0; tries < 5; tries++) {
+    // Ends before a STOP that waits for these contacts gives up (6 seconds, see inbound.ts).
+    const done = await againIfStopped(() => prisma.$transaction((tx) => joinThreads(tx, userId, keepId, otherId), { maxWait: 6_000, timeout: 5_000 }));
+    if (done !== 'moved') return done;
+  }
+  return { ok: false as const, error: 'These threads are changing right now. Please try again.' };
+}
+
+/** One try. It holds both contacts first and reads after that, so nothing it decides on can change before it is saved. */
+async function joinThreads(tx: Prisma.TransactionClient, userId: string, keepId: string, otherId: string) {
+  const before = await tx.msgConversation.findMany({ where: { userId, id: { in: [keepId, otherId] } }, select: { contactId: true } });
+  // Always in the same order, so two joins cannot wait for each other.
+  const held = Array.from(new Set(before.map((c) => c.contactId))).sort();
+  for (const id of held) await tx.msgContact.updateMany({ where: { id }, data: { updatedAt: new Date() } });
+
+  const keep = await tx.msgConversation.findFirst({ where: { id: keepId, userId }, include: { contact: true } });
+  const other = await tx.msgConversation.findFirst({ where: { id: otherId, userId }, include: { contact: true } });
   if (!keep || !other) return { ok: false as const, error: 'Thread not found.' };
+  // Another join moved a thread to a contact that we do not hold.
+  if (!held.includes(keep.contactId) || !held.includes(other.contactId)) return 'moved' as const;
 
   const channelsOf = (c: { channel: string; channels: string[] }) => (c.channels.length ? c.channels : [c.channel]);
   const channels = Array.from(new Set([...channelsOf(keep), ...channelsOf(other)]));
@@ -24,7 +40,7 @@ export async function mergeThreads(userId: string, keepId: string, otherId: stri
   const sameContact = keep.contactId === other.contactId;
 
   // Reply channel follows the most recent inbound message across both threads.
-  const lastInbound = await prisma.msgMessage.findFirst({
+  const lastInbound = await tx.msgMessage.findFirst({
     where: { conversationId: { in: [keep.id, other.id] }, direction: 'inbound' },
     orderBy: { createdAt: 'desc' },
     include: { conversation: { select: { channel: true } } },
@@ -36,73 +52,84 @@ export async function mergeThreads(userId: string, keepId: string, otherId: stri
   const movePhone = !sameContact && !keep.contact.phone && !!other.contact.phone;
   const handle = other.contact.phone !== keep.contact.phone && other.contact.phone ? other.contact.phone : other.contact.email !== keep.contact.email ? other.contact.email : null;
 
-  const ops: Prisma.PrismaPromise<unknown>[] = [
-    // Stamp channels before moving so nothing loses its origin.
-    prisma.msgMessage.updateMany({ where: { conversationId: other.id, channel: null }, data: { channel: other.channel } }),
-    prisma.msgMessage.updateMany({ where: { conversationId: keep.id, channel: null }, data: { channel: keep.channel } }),
-    prisma.msgMessage.updateMany({ where: { conversationId: other.id }, data: { conversationId: keep.id } }),
-    prisma.msgCall.updateMany({ where: { conversationId: other.id }, data: { conversationId: keep.id, contactId: keep.contactId } }),
-    prisma.msgBooking.updateMany({ where: { conversationId: other.id }, data: { conversationId: keep.id, contactId: keep.contactId } }),
-    prisma.msgNote.updateMany({ where: { conversationId: other.id }, data: { conversationId: keep.id } }),
-  ];
+  // Stamp channels before moving so nothing loses its origin.
+  await tx.msgMessage.updateMany({ where: { conversationId: other.id, channel: null }, data: { channel: other.channel } });
+  await tx.msgMessage.updateMany({ where: { conversationId: keep.id, channel: null }, data: { channel: keep.channel } });
+  await tx.msgMessage.updateMany({ where: { conversationId: other.id }, data: { conversationId: keep.id } });
+  await tx.msgCall.updateMany({ where: { conversationId: other.id }, data: { conversationId: keep.id, contactId: keep.contactId } });
+  await tx.msgBooking.updateMany({ where: { conversationId: other.id }, data: { conversationId: keep.id, contactId: keep.contactId } });
+  await tx.msgNote.updateMany({ where: { conversationId: other.id }, data: { conversationId: keep.id } });
   if (!sameContact) {
-    ops.push(
-      prisma.msgCall.updateMany({ where: { contactId: other.contactId }, data: { contactId: keep.contactId } }),
-      prisma.msgConversation.updateMany({ where: { contactId: other.contactId, id: { not: other.id } }, data: { contactId: keep.contactId } }),
-      prisma.msgConsentEvent.updateMany({ where: { contactId: other.contactId }, data: { contactId: keep.contactId } }),
-      prisma.msgBooking.updateMany({ where: { contactId: other.contactId }, data: { contactId: keep.contactId } }),
-      prisma.msgContact.update({ where: { id: other.contactId }, data: { mergedIntoId: keep.contactId, ...(movePhone ? { phone: null } : {}) } }),
-      prisma.msgContact.update({
-        where: { id: keep.contactId },
-        data: {
-          name: keep.contact.name ?? other.contact.name ?? undefined,
-          leadSource: keep.contact.leadSource ?? other.contact.leadSource ?? undefined,
-          ...(movePhone ? { phone: other.contact.phone } : {}),
-          email: keep.contact.email ?? other.contact.email ?? undefined,
-          // Consent: an opt-out on either handle wins; otherwise an opt-in carries over.
-          ...(other.contact.smsConsent === 'opted_out' || keep.contact.smsConsent === 'opted_out'
-            ? { smsConsent: 'opted_out', smsConsentAt: other.contact.smsConsent === 'opted_out' ? other.contact.smsConsentAt : keep.contact.smsConsentAt }
-            : keep.contact.smsConsent === 'unknown' && other.contact.smsConsent === 'opted_in'
-              ? { smsConsent: 'opted_in', smsConsentAt: other.contact.smsConsentAt }
-              : {}),
-          status: keep.contact.status === 'new' && other.contact.status !== 'new' ? other.contact.status : undefined,
-        },
-      }),
-    );
+    // Consent: an opt-out on either contact, or on one that was joined into them before, wins; otherwise an opt-in carries over.
+    const earlier = await joinedInto(tx, userId, held);
+    const stopped = [other.contact, keep.contact, ...earlier].find((c) => c.smsConsent === 'opted_out');
+    // An opt-out that is only on an earlier contact comes along with its record, so staff cannot lift a person's own STOP.
+    const records = [other.contactId, ...(stopped && earlier.includes(stopped) ? earlier.map((c) => c.id) : [])];
+    await tx.msgCall.updateMany({ where: { contactId: other.contactId }, data: { contactId: keep.contactId } });
+    await tx.msgConversation.updateMany({ where: { contactId: other.contactId, id: { not: other.id } }, data: { contactId: keep.contactId } });
+    await tx.msgConsentEvent.updateMany({ where: { contactId: { in: records } }, data: { contactId: keep.contactId } });
+    await tx.msgBooking.updateMany({ where: { contactId: other.contactId }, data: { contactId: keep.contactId } });
+    await tx.msgContact.update({ where: { id: other.contactId }, data: { mergedIntoId: keep.contactId, ...(movePhone ? { phone: null } : {}) } });
+    await tx.msgContact.update({
+      where: { id: keep.contactId },
+      data: {
+        name: keep.contact.name ?? other.contact.name ?? undefined,
+        leadSource: keep.contact.leadSource ?? other.contact.leadSource ?? undefined,
+        ...(movePhone ? { phone: other.contact.phone } : {}),
+        email: keep.contact.email ?? other.contact.email ?? undefined,
+        ...(stopped
+          ? { smsConsent: 'opted_out', smsConsentAt: stopped.smsConsentAt }
+          : keep.contact.smsConsent === 'unknown' && other.contact.smsConsent === 'opted_in'
+            ? { smsConsent: 'opted_in', smsConsentAt: other.contact.smsConsentAt }
+            : {}),
+        status: keep.contact.status === 'new' && other.contact.status !== 'new' ? other.contact.status : undefined,
+      },
+    });
   }
-  ops.push(
-    prisma.msgConversation.update({
-      where: { id: keep.id },
-      data: {
-        channel: replyChannel,
-        channels,
-        channelAccountId,
-        tags,
-        crisisAt,
-        missedCallAt,
-        textBackAt,
-        status: keep.status === 'open' || other.status === 'open' ? 'open' : 'closed',
-        handling: keep.handling === 'staff' && other.handling !== 'staff' ? other.handling : keep.handling,
-        assignedToId: keep.assignedToId ?? other.assignedToId,
-        lastMessageAt: newest.lastMessageAt,
-        lastPreview: newest.lastPreview,
-        unreadCount: keep.unreadCount + other.unreadCount,
-      },
-    }),
-    prisma.msgMessage.create({
-      data: {
-        conversationId: keep.id,
-        direction: 'outbound',
-        kind: 'system',
-        body: `Merged the ${channelLabel(other.channel)} thread${handle ? ` (${handle})` : ''} into this conversation.`,
-        authorType: 'system',
-        deliveryStatus: 'received',
-      },
-    }),
-    prisma.msgConversation.delete({ where: { id: other.id } }),
-  );
-  await prisma.$transaction(ops);
+  await tx.msgConversation.update({
+    where: { id: keep.id },
+    data: {
+      channel: replyChannel,
+      channels,
+      channelAccountId,
+      tags,
+      crisisAt,
+      missedCallAt,
+      textBackAt,
+      status: keep.status === 'open' || other.status === 'open' ? 'open' : 'closed',
+      handling: keep.handling === 'staff' && other.handling !== 'staff' ? other.handling : keep.handling,
+      assignedToId: keep.assignedToId ?? other.assignedToId,
+      lastMessageAt: newest.lastMessageAt,
+      lastPreview: newest.lastPreview,
+      unreadCount: keep.unreadCount + other.unreadCount,
+    },
+  });
+  await tx.msgMessage.create({
+    data: {
+      conversationId: keep.id,
+      direction: 'outbound',
+      kind: 'system',
+      body: `Merged the ${channelLabel(other.channel)} thread${handle ? ` (${handle})` : ''} into this conversation.`,
+      authorType: 'system',
+      deliveryStatus: 'received',
+    },
+  });
+  await tx.msgConversation.delete({ where: { id: other.id } });
   return { ok: true as const, id: keep.id };
+}
+
+/** Every contact that was joined into these before, however far back. */
+async function joinedInto(tx: Prisma.TransactionClient, userId: string, ids: string[]) {
+  const found: { id: string; smsConsent: string; smsConsentAt: Date | null }[] = [];
+  for (let into = ids; into.length; ) {
+    const more = await tx.msgContact.findMany({
+      where: { userId, mergedIntoId: { in: into }, id: { notIn: [...ids, ...found.map((c) => c.id)] } },
+      select: { id: true, smsConsent: true, smsConsentAt: true },
+    });
+    found.push(...more);
+    into = more.map((c) => c.id);
+  }
+  return found;
 }
 
 /** Other open or closed threads this one could be merged with (same practice), newest first. */
