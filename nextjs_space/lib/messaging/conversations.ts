@@ -2,9 +2,10 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { sendNpReply } from '@/lib/np-inbox/reply';
 import { getInboxFlags } from './flags';
-import { formatPhone, sendSms, twilioConfigured } from './twilio';
+import { deliveryFrom, formatPhone, sendSms, smsProblem, twilioConfigured } from './twilio';
 import { messagingWindow, renderTemplate, type MessagingWindow } from './window';
-import { setConsent } from './inbound';
+import { applyEarlyStatus, setConsent, stoppedByThePerson } from './inbound';
+import { pretendTextsEnabled } from './providers/simulated';
 import { setHandling } from './handling';
 export { fillPlaceholders } from './placeholders';
 
@@ -33,8 +34,10 @@ export type ThreadSummary = {
   lastMessageAt: string;
   lastPreview: string;
   unreadCount: number;
-  /** The contact wrote last: no staff reply was sent or delivered after their newest message. See `waitingAmong`. */
+  /** The contact wrote last: no staff reply was sent or delivered after their newest message. See `replyStates`. */
   waiting: boolean;
+  /** The newest reply a person wrote did not arrive. */
+  replyFailed: boolean;
 };
 
 export type ThreadMessage = {
@@ -103,31 +106,39 @@ type SummaryRow = {
 
 const phoneDisplay = (phone: string | null) => (phone ? formatPhone(phone) : '');
 
+type ReplyState = Pick<ThreadSummary, 'waiting' | 'replyFailed'>;
+
 /**
- * Which of these conversations wait for an answer: the contact's newest message is newer than the newest staff reply that was
- * sent or delivered. Only what a person wrote counts as an answer, so not AI replies, an automatic text-back, system lines or the 911/988 notice.
+ * Two answers for each of these conversations. `waiting`: the contact's newest message is newer than the newest staff reply that was
+ * sent or delivered. `replyFailed`: the newest staff reply that was sent, delivered or failed is a failed one; one that is still queued
+ * or was never connected says nothing yet. Only what a person wrote counts as a reply, so not AI replies, an automatic text-back,
+ * system lines or the 911/988 notice.
  * The database finds the newest times over all messages, in one query, so a long conversation is judged correctly too.
  */
-async function waitingAmong(ids: string[]): Promise<Set<string>> {
-  if (!ids.length) return new Set();
-  const newest = await prisma.msgMessage.groupBy({
-    by: ['conversationId', 'direction'],
-    where: {
-      conversationId: { in: ids },
-      OR: [
-        { direction: 'inbound', kind: { not: 'system' } },
-        { direction: 'outbound', authorType: 'staff', kind: { in: ['message', 'template'] }, deliveryStatus: { in: ['sent', 'delivered'] } },
-      ],
-    },
-    _max: { createdAt: true },
-  });
-  const time = (direction: string) => new Map(newest.filter((n) => n.direction === direction).map((n) => [n.conversationId, n._max.createdAt?.getTime() ?? 0]));
-  const asked = time('inbound');
-  const answered = time('outbound');
-  return new Set(ids.filter((id) => asked.has(id) && asked.get(id)! > (answered.get(id) ?? -Infinity)));
+async function replyStates(ids: string[]): Promise<(id: string) => ReplyState> {
+  const newest = ids.length
+    ? await prisma.msgMessage.groupBy({
+        by: ['conversationId', 'direction', 'deliveryStatus'],
+        where: {
+          conversationId: { in: ids },
+          OR: [
+            { direction: 'inbound', kind: { not: 'system' } },
+            { direction: 'outbound', authorType: 'staff', kind: { in: ['message', 'template'] }, deliveryStatus: { in: ['sent', 'delivered', 'failed'] } },
+          ],
+        },
+        _max: { createdAt: true },
+      })
+    : [];
+  const asked = new Map<string, number>(), answered = new Map<string, number>(), failed = new Map<string, number>();
+  for (const n of newest) {
+    const times = n.direction === 'inbound' ? asked : n.deliveryStatus === 'failed' ? failed : answered;
+    times.set(n.conversationId, Math.max(times.get(n.conversationId) ?? 0, n._max.createdAt?.getTime() ?? 0));
+  }
+  const later = (one: Map<string, number>, id: string) => one.has(id) && one.get(id)! > (answered.get(id) ?? -Infinity);
+  return (id) => ({ waiting: later(asked, id), replyFailed: later(failed, id) });
 }
 
-function toSummary(c: SummaryRow, waiting: boolean): ThreadSummary {
+function toSummary(c: SummaryRow, state: ReplyState): ThreadSummary {
   return {
     id: c.id,
     channel: c.channel,
@@ -141,7 +152,7 @@ function toSummary(c: SummaryRow, waiting: boolean): ThreadSummary {
     lastMessageAt: c.lastMessageAt.toISOString(),
     lastPreview: c.lastPreview,
     unreadCount: c.unreadCount,
-    waiting,
+    ...state,
   };
 }
 
@@ -179,9 +190,9 @@ export async function listThreads(userId: string, opts: { filter?: ThreadFilter;
       prisma.msgConversation.count({ where: { userId, status: 'closed' } }),
     ]),
   ]);
-  const waiting = await waitingAmong(rows.map((c) => c.id));
+  const stateOf = await replyStates(rows.map((c) => c.id));
   return {
-    threads: rows.map((c) => toSummary(c, waiting.has(c.id))),
+    threads: rows.map((c) => toSummary(c, stateOf(c.id))),
     counts: { all: counts[0], handed_off: counts[1], ai: counts[2], unassigned: counts[3], missed_call: counts[4], closed: counts[5] },
   };
 }
@@ -225,7 +236,7 @@ export async function getThread(userId: string, id: string, opts: { markRead?: b
         })
       : [];
   return {
-    ...toSummary(c, (await waitingAmong([c.id])).has(c.id)),
+    ...toSummary(c, (await replyStates([c.id]))(c.id)),
     unreadCount: opts.markRead ? 0 : c.unreadCount,
     textBackAt: c.textBackAt?.toISOString() ?? null,
     window: messagingWindow(c.channel, lastInbound),
@@ -288,13 +299,21 @@ async function deliverWeb(userId: string, email: string | null, byEmail: boolean
   return chat ? { deliveryStatus: 'sent', error: null } : { deliveryStatus: 'not_connected', error: 'Website chat is off, so this visitor cannot see your reply.' };
 }
 
-async function deliverSms(userId: string, phone: string | null, body: string): Promise<Delivery> {
+const OPTED_OUT = 'This contact replied STOP; texting them again is blocked.';
+
+async function deliverSms(userId: string, conversationId: string, body: string): Promise<Delivery> {
+  if (!getInboxFlags().sms) return { deliveryStatus: 'not_connected', error: 'Texting is not available yet.' };
   const number = await prisma.msgPhoneNumber.findUnique({ where: { userId } });
-  if (!number) return { deliveryStatus: 'not_connected', error: 'No texting number is connected to this practice yet.' };
-  if (!twilioConfigured()) return { deliveryStatus: 'not_connected', error: 'Twilio is not connected.' };
-  if (!phone) return { deliveryStatus: 'failed', error: 'This contact has no phone number.' };
-  const r = await sendSms({ from: number.number, to: phone, body });
-  return r.ok ? { deliveryStatus: r.status === 'delivered' ? 'delivered' : 'sent', error: null, providerSid: r.sid } : { deliveryStatus: r.status, error: r.error };
+  if (!number || (number.provider === 'simulated') !== pretendTextsEnabled()) return { deliveryStatus: 'not_connected', error: 'No texting number is connected to this practice yet.' };
+  if (!twilioConfigured()) return { deliveryStatus: 'not_connected', error: 'Texts are not working right now.' };
+  // Read again as the last step before sending: a STOP may have arrived since the reply started.
+  const now = await prisma.msgConversation.findFirst({ where: { id: conversationId, userId }, select: { contact: { select: { phone: true, smsConsent: true } } } });
+  if (now?.contact.smsConsent === 'opted_out') return { deliveryStatus: 'failed', error: OPTED_OUT };
+  if (!now?.contact.phone) return { deliveryStatus: 'failed', error: 'This contact has no phone number.' };
+  const r = await sendSms({ from: number.number, to: now.contact.phone, body });
+  if (!r.ok) return { deliveryStatus: r.status, error: r.error };
+  const status = deliveryFrom(r.status) ?? 'sent';
+  return { deliveryStatus: status, error: status === 'failed' ? smsProblem() : null, providerSid: r.sid };
 }
 
 /**
@@ -324,7 +343,7 @@ export async function replyToThread(
   const canRetry = (status: string) => status === 'failed' || status === 'not_connected';
   if (before && !canRetry(before.deliveryStatus)) return again(before);
 
-  if (c.channel === 'sms' && c.contact.smsConsent === 'opted_out') return { ok: false as const, error: 'This contact replied STOP; texting them again is blocked.' };
+  if (c.channel === 'sms' && c.contact.smsConsent === 'opted_out') return { ok: false as const, error: OPTED_OUT };
   if (input.via === 'email' && c.channel !== 'web') return { ok: false as const, error: 'Only a website chat can be answered by email here.' };
   if (input.via === 'email' && !c.contact.email) return { ok: false as const, error: 'This visitor has not left an email address.' };
 
@@ -374,7 +393,7 @@ export async function replyToThread(
   let sent: Delivery;
   try {
     if (c.channel === 'web') sent = await deliverWeb(userId, c.contact.email, byEmail, body);
-    else if (c.channel === 'sms') sent = await deliverSms(userId, c.contact.phone, body);
+    else if (c.channel === 'sms') sent = await deliverSms(userId, c.id, body);
     // Messenger / Instagram / WhatsApp connectors arrive with later parts; until then the reply is kept on the thread.
     else sent = { deliveryStatus: 'not_connected', error: `${c.channel === 'wa' ? 'WhatsApp' : c.channel === 'fb' ? 'Messenger' : c.channel === 'ig' ? 'Instagram' : 'This channel'} is not connected yet.` };
   } catch (e) {
@@ -389,6 +408,16 @@ export async function replyToThread(
       data: { lastMessageAt: now, lastPreview: body.slice(0, 160), unreadCount: 0 },
     }),
   ]);
+  if (c.channel === 'sms' && sent.providerSid) {
+    // The provider's report can be faster than the save above. The text is out, so a problem here must not look like a failed reply.
+    try {
+      await applyEarlyStatus(sent.providerSid);
+      const saved = await prisma.msgMessage.findUnique({ where: { id: messageId }, select: { deliveryStatus: true, error: true } });
+      if (saved) sent = saved;
+    } catch (e) {
+      console.error('[messaging] delivery report not read', e instanceof Error ? e.name : 'error');
+    }
+  }
   // IN-06: a staff reply on an AI-handled thread is a take-over — the AI stays silent until returned.
   if (c.handling === 'ai') await setHandling(userId, c.id, 'staff', input.authorName ?? null);
   return { ok: true as const, messageId, deliveryStatus: sent.deliveryStatus, error: sent.error };
@@ -396,6 +425,8 @@ export async function replyToThread(
 
 /** The words for a conversation that does not exist or belongs to someone else. `setHandling` uses the same ones. */
 export const THREAD_NOT_FOUND = 'Thread not found.';
+
+const ONLY_THEY_CAN_START = 'This person texted STOP. Only they can allow texts again, by texting START.';
 
 export async function updateThread(
   userId: string,
@@ -420,6 +451,8 @@ export async function updateThread(
     const staff = await prisma.msgStaff.findFirst({ where: { id: patch.assignedToId, userId }, select: { id: true } });
     if (!staff) return { ok: false as const, error: 'That staff member is not on your team.' };
   }
+  const consent = patch.smsConsent && patch.smsConsent !== c.contact.smsConsent ? patch.smsConsent : null;
+  if (consent === 'opted_in' && (await stoppedByThePerson(c.contactId))) return { ok: false as const, error: ONLY_THEY_CAN_START };
   await prisma.msgConversation.update({
     where: { id },
     data: {
@@ -438,8 +471,11 @@ export async function updateThread(
   if (patch.contactStatus) {
     await prisma.msgContact.update({ where: { id: c.contactId }, data: { status: patch.contactStatus } });
   }
-  if (patch.smsConsent && patch.smsConsent !== c.contact.smsConsent) {
-    await setConsent(c.contactId, patch.smsConsent, 'staff', new Date(), patch.staffName ? `Set by ${patch.staffName}` : 'Set by staff');
+  if (consent) {
+    const note = patch.staffName ? `Set by ${patch.staffName}` : 'Set by staff';
+    // Allowing texts counts only while nothing changed since we looked, so a STOP from this very moment stays.
+    const recorded = await setConsent(c.contactId, consent, 'staff', new Date(), note, consent === 'opted_in' ? { onlyFrom: c.contact.smsConsent } : {});
+    if (!recorded) return { ok: false as const, error: 'This contact changed in the meantime. Reload the page and try again.' };
   }
   return { ok: true as const };
 }

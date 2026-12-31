@@ -26,12 +26,11 @@ export function getInboxFlags(env: Record<string, string | undefined> = process.
 
 /**
  * Local pretend providers (Twilio / Meta / WhatsApp) are ONLY allowed when explicitly requested
- * outside production, or in a throwaway simulation environment that also sets ALLOW_LOCAL_SIMULATION=true.
+ * outside production. A production build always refuses them, whatever else is set (D50).
  */
 export function fakeProvidersEnabled(env: Record<string, string | undefined> = process.env): boolean {
   if (!isTrue(env.INBOX_FAKE_PROVIDERS)) return false;
-  if (env.NODE_ENV === 'production' && !isTrue(env.ALLOW_LOCAL_SIMULATION)) return false;
-  return true;
+  return env.NODE_ENV !== 'production';
 }
 
 export function isChannelEnabled(

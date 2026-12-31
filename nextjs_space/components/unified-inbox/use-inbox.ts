@@ -31,7 +31,8 @@ const UNSURE = 'I lost the connection, so I cannot tell if this was sent. Check 
 
 export const INBOX_POLL_MS = 8000;
 
-export function useInbox(filter: Filter, q: string) {
+/** `onCheck` runs with every check by itself, for what the list cannot tell about the open conversation. */
+export function useInbox(filter: Filter, q: string, onCheck?: () => void) {
   const [from, setFrom] = useState<Sources>(EMPTY), [older, setOlder] = useState<{ of: string; rows: InboxRow[]; more: boolean }>({ of: '', rows: [], more: false });
   const [address, setAddress] = useState<string | null>(null), [phone, setPhone] = useState<{ number: string | null; connected: boolean } | null>(null);
   const [staff, setStaff] = useState<StaffMember[]>([]), [savedReplies, setSavedReplies] = useState<SavedReply[]>([]);
@@ -39,7 +40,7 @@ export function useInbox(filter: Filter, q: string) {
   const [channels, setChannels] = useState<ChannelView[]>([]), [flags, setFlags] = useState<InboxFlags>(DEFAULT_FLAGS);
   const [channelsLoading, setChannelsLoading] = useState(false), [channelsError, setChannelsError] = useState('');
   const [loading, setLoading] = useState(true), [missing, setMissing] = useState(false);
-  const latest = useRef(0), of = `${filter}|${q}`, ids = useRef(new Map<string, string>()), asking = useRef(0);
+  const latest = useRef(0), of = `${filter}|${q}`, ids = useRef(new Map<string, string>()), asking = useRef(0), checking = useRef(onCheck); checking.current = onCheck;
 
   const loadChannels = useCallback(async () => {
     setChannelsLoading(true);
@@ -86,7 +87,7 @@ export function useInbox(filter: Filter, q: string) {
 
   useEffect(() => {
     setLoading(true); void load();
-    const again = () => { if (document.visibilityState !== 'hidden') void load(); };
+    const again = () => { if (document.visibilityState !== 'hidden') { void load(); checking.current?.(); } };
     // A slow answer is waited for (up to 30 seconds): asking again would throw it away, and the list would never change.
     const timer = setInterval(() => { if (!asking.current || Date.now() - asking.current > 30000) again(); }, INBOX_POLL_MS);
     window.addEventListener(TEAM_CHANGED, again);
@@ -144,7 +145,7 @@ export function useInbox(filter: Filter, q: string) {
   const email = async (contactId: string, subject: string, body: string, replyId?: string): Promise<Result<{ testTo?: string }>> => {
     const same = JSON.stringify([contactId, subject, body, replyId]); if (!ids.current.has(same)) ids.current.set(same, crypto.randomUUID());
     const got = await call<Sent>('/api/outreach/emails/send', { mode: 'now', contactIds: [contactId], subject, body, requestId: ids.current.get(same), ...(replyId ? { inReplyToReplyId: replyId } : {}) });
-    if (!got.ok) return got;
+    if (!got.ok) return got.unsure ? { ...got, error: UNSURE } : got;
     const { sent = [], skipped = [], failed = [] } = got.data;
     if (sent.length) { ids.current.delete(same); return { ok: true, data: { testTo: sent[0].sandboxTarget } }; }
     return { ok: false, error: skipped.length ? [skipped[0].label, skipped[0].detail].filter(Boolean).join(' ') : failed[0]?.error || 'The email service did not accept it.' };

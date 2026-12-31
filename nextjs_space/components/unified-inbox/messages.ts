@@ -108,6 +108,8 @@ export function merge(from: Sources, opts: { filter: Filter; q: string; drafts: 
     const answered = (one as { waiting?: boolean }).waiting === false;
     const tagged = one.tags.includes('crisis'), crisis = tagged && !answered;
     const waiting = tagged ? crisis || one.unreadCount > 0 : one.unreadCount > 0 || one.handling === 'handed_off';
+    // The newest reply from a person did not go out, so there is still something to do, also when it was read.
+    const lost = (one as { replyFailed?: boolean }).replyFailed === true && one.status !== 'closed';
     // Unread, but nobody waits for an answer: marked as unread after a reply, or only an email or phone number was left.
     const quiet = answered && (tagged || (one.handling !== 'handed_off' && !one.missedCallAt));
     all.push({
@@ -119,9 +121,9 @@ export function merge(from: Sources, opts: { filter: Filter; q: string; drafts: 
       name: threadContactName(one.channel, contact),
       org: threadContactOrg(one.channel, contact),
       at: one.lastMessageAt,
-      line: crisis ? 'May be a crisis. Read now' : tagged ? 'You replied' : waiting && !(answered && !one.missedCallAt) ? 'Waiting for your reply' : channelLabel,
-      group: !waiting ? 'earlier' : quiet ? 'new' : 'waiting',
-      replied: tagged && answered,
+      line: crisis ? 'May be a crisis. Read now' : lost ? 'Your reply was not sent' : tagged ? 'You replied' : waiting && !(answered && !one.missedCallAt) ? 'Waiting for your reply' : channelLabel,
+      group: lost ? 'waiting' : !waiting ? 'earlier' : quiet ? 'new' : 'waiting',
+      replied: tagged && answered && !lost,
     });
   }
   if (!archived) {
