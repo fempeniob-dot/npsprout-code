@@ -22,7 +22,11 @@ const { db, tables, writes } = store({
 });
 let who: Session = null;
 class Gone extends Error {}
-loadReal(db, () => who, { 'next/navigation': { notFound: () => { throw new Gone('404'); }, redirect: () => { throw new Error('redirect'); } }, '@/lib/np-inbox/mailbox': { getPublicPracticeEmail: async () => 'willow@inbox.example' }, '@/components/public-site-view': { PublicSiteView: 'older-site' }, '@/components/service-page-view': { ServicePageView: 'older-service' } });
+let unreadable = false;
+loadReal(new Proxy(db, { get(target, key) {
+  if (key === 'adminConfig' && unreadable) throw new Error('settings unavailable');
+  return target[key];
+} }), () => who, { 'next/navigation': { notFound: () => { throw new Gone('404'); }, redirect: () => { throw new Error('redirect'); } }, '@/lib/np-inbox/mailbox': { getPublicPracticeEmail: async () => 'willow@inbox.example' }, '@/components/public-site-view': { PublicSiteView: 'older-site' }, '@/components/service-page-view': { ServicePageView: 'older-service' } });
 const { GET } = require('../app/api/website-workspace/route'), page = require('../app/site-preview/older/[[...page]]/page');
 const signIn = (id: string | null) => { who = id ? { user: { id, email: `${id}@example.com` } } : null; };
 const get = async (id: string | null, query = '') => { signIn(id); const response = await GET(request(`/api/website-workspace${query}`)); return { status: response.status, cache: response.headers.get('cache-control'), body: await response.json() }; };
@@ -74,6 +78,55 @@ const open = async (id: string | null, ...path: string[]) => { signIn(id); retur
   // A moved copy: nothing is missing, and the older website is still what visitors see.
   body = (await get('moved')).body;
   assert.deepEqual(body.missing, []); assert.deepEqual(body.moved, { olderLive: true, checks: [{ page: 'Home', text: 'a picture was not copied.' }], closed: false });
+
+  // Only a complete recent cleanup and an explicit boolean switch expose the choice.
+  const clock = Date.now, now = clock(), limit = 3 * 86_400_000;
+  Date.now = () => now;
+  try {
+    const hidden = async () => assert.deepEqual((await get('older')).body, baseline.body);
+    const baseline = await get('older');
+    assert(!('startNew' in baseline.body));
+    const setting = { key: 'website_start_new', value: false as unknown };
+    const run = (value: string) => ({ key: 'website_archive_cleanup', value, label: 'Last complete cleanup: ' + value });
+    const iso = (age: number) => new Date(now - age).toISOString();
+    const marker = run(iso(0));
+    tables.adminConfig.push(marker);
+    await hidden();
+    tables.adminConfig.push(setting);
+    await hidden();
+    setting.value = 'true';
+    await hidden();
+    setting.value = true;
+    tables.adminConfig.splice(tables.adminConfig.indexOf(marker), 1);
+    await hidden();
+    tables.adminConfig.push(marker);
+    for (const value of ['invalid', iso(0).slice(0, 10), iso(-1), iso(limit), iso(limit + 1)]) {
+      Object.assign(marker, run(value));
+      await hidden();
+    }
+    marker.value = iso(0); // Admin config can edit value and updatedAt, but cannot change the job's label.
+    await hidden();
+    Object.assign(marker, run(iso(limit - 1)));
+    unreadable = true;
+    await hidden();
+    unreadable = false;
+    assert.deepEqual((await get('older')).body, { ...baseline.body, startNew: { reviews: false } });
+    for (const id of ['ready', 'new']) assert(!('startNew' in (await get(id)).body));
+    for (const id of ['full', 'draft']) assert.deepEqual((await get(id)).body.startNew, { reviews: false });
+
+    const quote = 'Unique fixture text for the review flag';
+    const content = row.publishedContent;
+    content.testimonials = [{ name: 'Fixture', quote }];
+    content.enabledSections = ['testimonials'];
+    const visible = (await get('older')).body;
+    assert.deepEqual(visible.startNew, { reviews: true });
+    assert(!JSON.stringify(visible).includes(quote));
+    content.enabledSections = ['hero'];
+    assert.deepEqual((await get('older')).body.startNew, { reviews: false });
+    content.enabledSections = ['testimonials'];
+    content.testimonials = require('../lib/website-templates').WEBSITE_TEMPLATES.find((item: any) => item.testimonials?.length).testimonials;
+    assert.deepEqual((await get('older')).body.startNew, { reviews: false });
+  } finally { Date.now = clock; unreadable = false; }
 
   // Was live, then taken offline: not the first time any more.
   Object.assign(tables.visualWebsite[0], { published: draft }); body = (await get('ready')).body; assert.equal(body.first, false); assert.equal(body.live, false); assert.deepEqual(body.missing, []); assert.deepEqual(body.changes, []);

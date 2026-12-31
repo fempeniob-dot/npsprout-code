@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { sampleSite } from './fixtures/website-memory';
 import { loadReal, request, store, type Session } from './website-workspace-store.test';
 
@@ -241,14 +241,101 @@ const checks: [string, () => Promise<void>][] = [
     assert.equal((await cleanup('', 'wrong')).status, 401); assert.deepEqual(all(), before); writes.length = 0;
     assert.deepEqual((await cleanup('?dryRun=1')).body, { ok: true, dryRun: true, expired: 1, wouldDelete: 1, photosWouldGo: 1 }); assert.deepEqual([all(), [...files], writes.length], [before, stored, 0], 'a dry run changes nothing');
     // It cannot be decided: the photo and the copy stay.
-    const broken = tables.archivedWebsite.find(item => item.id === old.id).settings; old.settings = { visualWebsite: { ...broken.visualWebsite, format: 2 } }; assert.deepEqual([(await cleanup()).body.failed, files.size, tables.archivedWebsite.length], [1, KEPT.length + 1, 3]); tables.archivedWebsite.find(item => item.id === old.id).settings = broken;
+    const broken = tables.archivedWebsite.find(item => item.id === old.id).settings; old.settings = { visualWebsite: { ...broken.visualWebsite, format: 2 } }; assert.deepEqual([(await cleanup()).body.failed, files.size, tables.archivedWebsite.length], [1, KEPT.length + 1, 3]);
+    assert(!tables.adminConfig.some(item => item.key === 'website_archive_cleanup'));
+    tables.archivedWebsite.find(item => item.id === old.id).settings = broken;
     // The storage is away: the copy goes, and the photo is tried again the next time.
     storage.away = true; let out = (await cleanup()).body; assert.deepEqual([out.ok, out.deleted, out.photosRemoved, out.photosFailed], [false, 1, 0, 1]); assert.deepEqual(tables.archivedWebsite.map(item => item.id), ['young', 'before']); storage.away = false;
+    assert(!tables.adminConfig.some(item => item.key === 'website_archive_cleanup'));
     out = (await cleanup()).body; assert.deepEqual([out.ok, out.expired, out.deleted, out.photosRemoved], [true, 0, 0, 1]); assert.deepEqual([...files], KEPT.map(id => FILES[id] ?? `photos/${id}`)); assert.deepEqual(tables.visualBuilderAsset.map(item => item.id), KEPT);
     // Two old copies with the same photo: it goes with the last one. The dry run says the same, and a second run at the same moment does no harm.
     for (const table of ['websiteSettings', 'visualWebsite', 'visualWebsiteRevision', 'archivedWebsite', 'visualBuilderAsset', 'practiceProfile', 'servicePage', 'websiteVersion']) tables[table].length = 0; files.clear();
     newWebsite('ann'); photo('shared'); await del('ann'); await restore({ id: tables.archivedWebsite[0].id }); await del('ann'); tables.archivedWebsite[0].archivedAt = day(95); tables.archivedWebsite[1].archivedAt = day(92);
     assert.equal((await cleanup('?dryRun=1')).body.photosWouldGo, 1); const runs = await Promise.all([cleanup(), cleanup()]); assert.deepEqual([runs[0].body.deleted + runs[1].body.deleted, runs.every(run => run.body.ok), tables.archivedWebsite.length, files.size], [2, true, 0, 0]);
+  }],
+
+  ['13. only the shared member route uses deleteWebsite', async () => {
+    const callers: string[] = [];
+    function scan(dir: string) {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = dir + '/' + entry.name;
+        if (entry.isDirectory()) scan(path);
+        else if (/\.[cm]?[jt]sx?$/.test(path) && path !== 'lib/website-archive.ts' && /\bdeleteWebsite\b/.test(readFileSync(path, 'utf8'))) callers.push(path);
+      }
+    }
+    for (const dir of ['app', 'components', 'lib', 'scripts', 'hooks', 'integrations']) scan(dir);
+    assert.deepEqual(callers, ['app/api/website-settings/delete/route.ts']);
+  }],
+
+  ['14. impersonation cannot delete either kind of website', async () => {
+    olderWebsite('ann'); newWebsite('ben');
+    const before = all();
+    writes.length = 0;
+    for (const id of ['ann', 'ben']) {
+      who = { user: { id, email: id + '@example.com', impersonation: { adminId: 'boss', memberId: id, expiresAt: Date.now() + 60000 } } } as Session;
+      const out = await read(await remove(request('/api/website-settings/delete', 'POST', { confirm: 'DELETE' })));
+      assert.deepEqual(out, { status: 403, body: { error: 'Only the member can do this.' } });
+      assert.deepEqual(all(), before);
+      assert.deepEqual(writes, []);
+    }
+  }],
+
+  ['15. a late move rolls back, and messages survive deletion and cleanup', async () => {
+    olderWebsite('ann');
+    const lead = { id: 'inbox', userId: 'ann', type: 'form', source: 'website', message: 'Fixture' };
+    tables.lead.push({ ...lead });
+    signIn('ann');
+    const offer = (await read(await workspace.GET(request('/api/website-workspace')))).body.move;
+    assert(offer.can);
+    assert.equal((await del('ann')).status, 200);
+    assert.deepEqual(tables.lead, [lead]);
+    const late = await require('../lib/website-workspace/move').moveWebsite('w-ann', { id: 'ann', name: 'Fixture' }, { stamp: offer.stamp, document: sampleSite() });
+    assert.deepEqual(late, { ok: false, code: 'invalid', error: 'There is no older website to move.' });
+    assert.deepEqual([tables.visualWebsite, tables.visualWebsiteRevision], [[], []]);
+    tables.archivedWebsite[0].archivedAt = day(91);
+    assert.equal((await cleanup()).body.deleted, 1);
+    assert.deepEqual(tables.lead, [lead]);
+  }],
+
+  ['16. a complete run creates the switch off and refreshes only the date', async () => {
+    const config = (key: string) => tables.adminConfig.find(item => item.key === key);
+    await cleanup('?dryRun=1');
+    assert.equal(config('website_archive_cleanup'), undefined);
+    assert.equal(config('website_start_new'), undefined);
+    olderWebsite('ann'); photo('past'); await del('ann');
+    olderWebsite('ben'); photo('kept', 'ben'); await del('ben');
+    tables.archivedWebsite[0].archivedAt = day(91);
+    tables.archivedWebsite[1].archivedAt = day(89);
+    assert.equal((await cleanup()).body.deleted, 1);
+    assert.deepEqual([...files], ['photos/kept']);
+    assert.deepEqual(tables.archivedWebsite.map(item => item.userId), ['ben']);
+    const toggle = config('website_start_new'), marker = config('website_archive_cleanup');
+    assert.equal(toggle?.value, false, 'first complete run creates switch off');
+    assert.equal(toggle.category, 'Older websites');
+    assert.equal(marker.label, 'Last complete cleanup: ' + marker.value);
+    assert.equal(marker.category, toggle.category);
+    toggle.value = true;
+    marker.value = day(4).toISOString();
+    assert.equal((await cleanup()).body.expired, 0);
+    assert.equal(config('website_start_new').value, true);
+    assert.equal(await require('../lib/website-workspace/start-new').mayStartNew(), true);
+  }],
+
+  ['17. partial batches cannot refresh a previous success', async () => {
+    const stale = day(4).toISOString();
+    tables.adminConfig.push({ key: 'website_archive_cleanup', value: stale, label: 'Last complete cleanup: ' + stale });
+    const unchanged = () => assert.equal(tables.adminConfig.find(item => item.key === 'website_archive_cleanup').value, stale);
+    olderWebsite('ann'); await del('ann');
+    const copy = tables.archivedWebsite[0];
+    copy.archivedAt = day(91);
+    for (let i = 0; i < 25; i++) tables.archivedWebsite.push({ ...copy, id: 'extra-' + i });
+    assert.equal((await cleanup()).body.deleted, 25);
+    unchanged();
+    for (let i = 0; i < 501; i++) photo('pending-' + i, 'ann', { websiteId: 'removing:ann' });
+    assert.equal((await cleanup()).body.photosRemoved, 500);
+    unchanged();
+    assert.equal((await cleanup()).body.photosRemoved, 1);
+    assert.notEqual(tables.adminConfig.find(item => item.key === 'website_archive_cleanup').value, stale);
   }],
 
   ['10. lock order: deleteCopy and restoreWebsite lock AdminConfig before VisualWebsite and WebsiteSettings', async () => {

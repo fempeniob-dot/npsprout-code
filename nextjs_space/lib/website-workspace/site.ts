@@ -11,7 +11,8 @@ import { placesOf } from '@/lib/website-tasks/place';
 import type { NoSite, OlderSite, ReadySite } from './contract';
 import { practiceFacts } from './facts';
 import { movedCopy } from './move';
-import { isOlder, loadOlder, moveOffer } from './older';
+import { mayStartNew } from './start-new';
+import { isOlder, loadOlder, moveOffer, olderContents } from './older';
 
 /** What the website screens show. Reads only. Outside a transaction, so every read may use the normal client. */
 export type SiteAnswer = ReadySite | OlderSite | NoSite | { unchanged: true } | { busy: true };
@@ -26,7 +27,9 @@ export async function readSite(userId: string, pageId: string | null, since: str
   if (!now) {
     const row = await loadOlder(prisma, userId);
     if (!row || !isOlder(row)) return noSite(userId);
-    return { state: 'older', websiteId: row.id, live: row.published, publicPath: `/practice/${row.slug}`, move: moveOffer(row) };
+    const site: OlderSite = { state: 'older', websiteId: row.id, live: row.published, publicPath: `/practice/${row.slug}`, move: moveOffer(row) };
+    if (await mayStartNew()) site.startNew = { reviews: olderContents(row).some(page => page.reviews.length > 0) };
+    return site;
   }
   const facts = await practiceFacts(prisma, userId), copy = await movedCopy(prisma, website.id);
   // The rest of the answer also depends on the address, the practice details and the list of a moved copy.

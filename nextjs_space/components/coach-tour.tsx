@@ -954,7 +954,7 @@ export const COACH_TOURS: Record<string, CoachTourConfig> = {
       {
         selector: '[data-coach="ec-delivery"]',
         title: 'Choose how it goes out',
-        body: 'Send now, schedule it for business hours, or start a sequence that adds gentle follow-ups and stops when they reply.',
+        body: 'Send now or schedule it for business hours.',
         hint: 'Pick one, then click Next',
         advanceOn: 'manual',
         skipIf: '[data-coach="ec-confirm"]',

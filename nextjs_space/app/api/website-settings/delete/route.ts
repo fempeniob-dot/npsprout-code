@@ -22,6 +22,7 @@ export async function POST(request: NextRequest) {
   try {
     const session = await auth();
     if (!session?.user?.email) return no(401, 'Unauthorized');
+    if (session.user.impersonation) return no(403, 'Only the member can do this.');
     if (freeUserPreviewActive(session)) return no(409, "Changes can't be made while previewing an account.");
     const body = await request.json().catch(() => null);
     if (body?.confirm !== 'DELETE') return no(400, 'Type DELETE to confirm removing your website.');

@@ -21,7 +21,7 @@ loader._load = original;
 
 const send = async (body: string, extra: object = {}) => { const response = await POST(new Request('http://x', { method: 'POST', body: JSON.stringify({ contactIds: ['c1'], subject: 'Re: Wait times', body, inReplyToReplyId: 'r1', requestId: 'q1', ...extra }) })); return { status: response.status, ...(await response.json()) }; };
 async function main() {
-  for (const body of ['Our wait is [add: wait time].', 'Our wait is [ADD: days] days.']) for (const extra of [{}, { inReplyToReplyId: undefined }, { inReplyToReplyId: undefined, mode: 'sequence' }]) {
+  for (const body of ['Our wait is [add: wait time].', 'Our wait is [ADD: days] days.']) for (const extra of [{}, { inReplyToReplyId: undefined }, { inReplyToReplyId: undefined, mode: 'schedule' }]) {
     const got = await send(body, extra); assert.equal(got.status, 422); assert.match(got.error, /^Fill in the part in brackets first: \[add:/i);
   }
   assert.equal((await send('Our wait is 7 days.', { subject: '[add: subject]' })).status, 422);
