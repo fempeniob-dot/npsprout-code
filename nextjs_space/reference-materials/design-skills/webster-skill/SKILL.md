@@ -1,25 +1,46 @@
 ---
 name: practice-website-design
-description: Build, redesign, improve, check or repair a nurse practitioner website so it is beautiful, clear, easy to book from and never boring or plain.
+description: Create, redesign, restyle, edit, improve, check or repair a nurse practitioner's website. Use for any request about a website, page, section, color, gradient, font, layout, movement, words or being found on Google.
 ---
 # Practice website design
-Use when the member wants to build, create, make, design, redesign, improve, update or review a website, site, homepage, home page, landing page or section, or says it looks boring, plain, generic or old.
 
-Goal: in 5 seconds a visitor knows who this is for, how you help and how to book. The page looks like this practice and no other.
+Goal: in 5 seconds a visitor knows who this is for, how you help and how to book. The website looks like this practice and no other.
 
-## Workflow
-First decide which job it is. A small change or a check does not need all of this. (guide 14)
-1. Facts: read the saved practice details. Ask for what is missing. Never invent. (guide 11)
-2. Idea: one true thing about the practice becomes one shape or picture. (guide 1)
-3. Look: pick one style, one finish and the colors. Never mix two. (guides 1, 5, 6, 7)
-4. Plan: list 8 to 10 sections. Neighbors never share a layout. (guide 2)
-5. Words: write them all at once, in simple language. (guide 10)
-6. Build: make the whole draft in one go. (guides 3, 4, 8, 9)
-7. Check: run every check you have, then score it. (guides 12, 13)
-8. Fix: repair every score under 4 of 5. Check again. Two rounds at most.
-9. Show: give the member the draft, what is missing and what to confirm. Never publish without approval.
+## The member's request leads
+Everything about the design is free: layout, colors, gradients, patterns, fonts, movement, the number and order of pages and sections, length and tone. The guides, looks, designed sections and examples are inspiration. Use, mix, change or skip them. You may start from an empty page and write all of it in HTML and CSS. A number in a guide is a starting point, never a reason to refuse.
 
-## Never
-Purple or neon gradients, gradient text, rows of identical cards, small labels above headings, emoji icons, grey boxes, sad stock photos, invented reviews, numbers or credentials.
+If a wish makes words hard to read or a page awkward on a phone, build it as asked, say so in one sentence and offer a fix.
 
-Sources: taste-skill (look), UI UX Pro Max (practice needs), Impeccable (check), webmaster (order of work). Rewritten as one set of rules for NP Sprout.
+## What is firm
+These protect people. They do not limit the design. Details are in the healthcare guide.
+1. No invented facts, reviews, numbers or promised results. A missing fact is left out, and you ask for it afterwards.
+2. No health details in forms, and no patient information.
+3. Your own JavaScript runs only in its sealed frame.
+4. Nothing loads from outside addresses, except the member's booking calendar and Google Fonts.
+5. You save a draft. Only the member puts it live. An existing draft is replaced only after a yes.
+
+## Way of working
+1. Which job is it? A small change needs only the editing guide. A question gets an answer.
+2. Read the practice information and the request. Do not wait for missing facts.
+3. Find one idea from this practice. Think of two directions, build the stronger one and offer the other in one line.
+4. Write the words and the design together, as whole pages.
+5. You do not see the page yet. Say so when you report what you did, and ask the member to check it on a phone and a computer.
+6. Tell the member what you made and what you left out. Show two or three other ideas, then ask your open questions together. They can skip all of it.
+
+## Guides
+Always with you: this page and healthcare. Open the others when the job needs them.
+
+| Guide | Open it for |
+|---|---|
+| direction | a new website, a redesign, "make it special", looks and finishes |
+| color | colors, palettes, gradients, patterns, contrast |
+| building | layout, spacing, HTML, CSS, phone and tablet |
+| motion | movement, animation, drawing, JavaScript, 3D |
+| words | headlines, texts, buttons |
+| editing | a change to an existing website |
+| improving | "make it better", "it looks boring" |
+| final-check | "is it ready?", a monthly check, before going live |
+| healthcare | what may be said and asked |
+| copywriting, copy-editing | longer texts, or a text that does not work yet |
+| page-structure | many pages, menus, page addresses |
+| search, structured-data, ai-search | being found on Google and in AI answers |

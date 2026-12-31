@@ -423,16 +423,17 @@ export async function runServerTool(
         const { ownAuthor, planWebsiteChange, carryOut } = await import('@/lib/ai-team/website-actions');
         const author = await ownAuthor(userId);
         const plan = await planWebsiteChange(userId, params, ctx);
+        const extraNotes = plan.result.notes?.length ? ` Notes (tell the member what was left out or advised): ${plan.result.notes.join(' | ')}` : '';
         if (!plan.reasons.length) {
           const change = await carryOut(plan, author);
           if (ctx.focus) followFocus(ctx.focus, plan.changes);
-          return changed(change);
+          return changed(change, extraNotes ? `Saved in the draft and checked. Visitors do not see it yet. Tell the member in one line that it is in their draft, and that they can check it and put it live when they are ready. Never say it is live.${extraNotes}` : undefined);
         }
         return oneTap({
           tool: 'np_change_website', risk: 'HIGH', title: plan.title, summary: plan.reasons.join(' '),
           preview: { lines: plan.result.lines, reasons: plan.reasons, publicPath: `/practice/${plan.slug}` },
           payload: { websiteId: plan.websiteId, revision: plan.revision, changes: plan.changes, summary: plan.title },
-        }, 'Ready and waiting for one tap. Say in one line what it is and why it waits. Do NOT say it is live.');
+        }, `Ready and waiting for one tap. Say in one line what it is and why it waits. Do NOT say it is live.${extraNotes}`);
       });
     }
 

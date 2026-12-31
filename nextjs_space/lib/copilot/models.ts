@@ -1,6 +1,6 @@
 // NP Sprout Copilot — model catalogue. Lists the chat models available on the
 // Abacus gateway the app already uses, so the extension can switch models.
-import { completionResponse } from './completion-response';
+import { CompletionError, completionResponse, isBrokenConnection } from './completion-response';
 const GATEWAY = 'https://apps.abacus.ai/v1';
 
 export type CopilotModel = { id: string; label: string; vision: boolean; recommended?: boolean };
@@ -76,4 +76,173 @@ export async function chatCompletion(args: { model: string; messages: ChatMessag
     }),
   }));
   return data.choices[0].message.content;
+}
+
+export type TextAnswer = { text: string; cut: boolean; tokens: { in: number; out: number } | null };
+
+const delay = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const RETRYABLE = new Set([502, 503, 504]);
+
+/**
+ * Long text call over the same connection as chatCompletion. Accepts either SSE streaming (`data: ...`)
+ * or a whole JSON response (`{ choices: [...] }`), chosen from the beginning of the body (`{` or `data:`).
+ * Retries once after 1.5s on 502/503/504 or a broken connection only before any text has arrived; never retries 429.
+ */
+export async function chatText(a: {
+  model: string;
+  messages: ChatMessage[];
+  maxTokens: number;
+  temperature?: number;
+  idleMs?: number;
+  timeoutMs?: number;
+  stopped?: () => Promise<boolean>;
+  fetchImpl?: typeof fetch;
+  retryDelayMs?: number;
+  apiKey?: string;
+}): Promise<TextAnswer> {
+  const key = a.apiKey ?? process.env.ABACUSAI_API_KEY;
+  if (!key) throw new Error('AI is not configured on the server (ABACUSAI_API_KEY missing).');
+  const doFetch = a.fetchImpl ?? fetch;
+  const idleMs = a.idleMs ?? 60_000;
+  const timeoutMs = a.timeoutMs ?? 240_000;
+  const retryDelayMs = a.retryDelayMs ?? 1500;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (await a.stopped?.()) return { text: '', cut: true, tokens: null };
+    const controller = new AbortController();
+    const overall = setTimeout(() => controller.abort(new Error('timeout')), timeoutMs);
+    let idle: ReturnType<typeof setTimeout> | undefined;
+    const bumpIdle = () => { if (idle) clearTimeout(idle); idle = setTimeout(() => controller.abort(new Error('idle')), idleMs); };
+    let text = '';
+    let cut = false;
+    let tokens: { in: number; out: number } | null = null;
+    try {
+      bumpIdle();
+      const res = await doFetch(`${GATEWAY}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: a.model,
+          temperature: a.temperature ?? 0.35,
+          max_tokens: a.maxTokens,
+          stream: true,
+          messages: a.messages,
+        }),
+      });
+      if (!res.ok) {
+        if (attempt === 0 && RETRYABLE.has(res.status)) { await delay(retryDelayMs); continue; }
+        throw new CompletionError(
+          res.status === 429 ? 'The AI service is busy. Please try again shortly.' : `The AI service could not complete the request (HTTP ${res.status}).`,
+          res.status === 429 ? 429 : 502,
+        );
+      }
+      if (!res.body) {
+        const raw = await res.text();
+        bumpIdle();
+        const trimmed = raw.trim();
+        if (trimmed.startsWith('data:')) return parseSseChunk(raw);
+        return parseJsonAnswer(raw);
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let firstChecked = false;
+      let isJson = false;
+      let sawDone = false;
+      try {
+        while (true) {
+          if (await a.stopped?.()) { cut = true; controller.abort(new Error('stopped')); break; }
+          const { value, done } = await reader.read();
+          if (done) break;
+          bumpIdle();
+          buffer += decoder.decode(value, { stream: true });
+          if (!firstChecked && buffer.trim()) {
+            firstChecked = true;
+            isJson = buffer.trimStart().startsWith('{');
+          }
+          if (isJson) continue;
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            const parsed = readSseLine(line);
+            if (!parsed) continue;
+            if (parsed.done) sawDone = true;
+            if (parsed.text) text += parsed.text;
+            if (parsed.cut) cut = true;
+            if (parsed.tokens) tokens = parsed.tokens;
+          }
+        }
+        buffer += decoder.decode();
+        if (isJson && buffer.trim()) {
+          return parseJsonAnswer(buffer);
+        }
+        if (buffer.trim()) {
+          const tail = parseSseChunk(buffer);
+          text += tail.text;
+          if (tail.cut) cut = true;
+          if (tail.sawDone) sawDone = true;
+          if (tail.tokens) tokens = tail.tokens;
+        }
+        if (!isJson && !sawDone && text) cut = true;
+      } catch (err) {
+        if (text) return { text, cut: true, tokens };
+        throw err;
+      }
+      return { text, cut, tokens };
+    } catch (error) {
+      if (text) return { text, cut: true, tokens };
+      if (attempt === 0 && isBrokenConnection(error)) { await delay(retryDelayMs); continue; }
+      throw isBrokenConnection(error) ? new CompletionError('The AI service could not be reached. Please try again shortly.') : error;
+    } finally {
+      clearTimeout(overall);
+      if (idle) clearTimeout(idle);
+    }
+  }
+  throw new CompletionError('The AI service did not answer. Please try again shortly.');
+}
+
+function readUsage(usage: any): { in: number; out: number } | null {
+  if (!usage || (typeof usage.prompt_tokens !== 'number' && typeof usage.completion_tokens !== 'number')) return null;
+  return { in: Number(usage.prompt_tokens || 0), out: Number(usage.completion_tokens || 0) };
+}
+
+function parseJsonAnswer(raw: string): TextAnswer {
+  const data = JSON.parse(raw);
+  const choice = data?.choices?.[0];
+  const text = typeof choice?.message?.content === 'string' ? choice.message.content : '';
+  const cut = choice?.finish_reason === 'length';
+  return { text, cut, tokens: readUsage(data?.usage) };
+}
+
+function readSseLine(line: string): { text: string; cut: boolean; done: boolean; tokens: { in: number; out: number } | null } | null {
+  const s = line.trim();
+  if (!s.startsWith('data:')) return null;
+  const payload = s.slice(5).trim();
+  if (payload === '[DONE]') return { text: '', cut: false, done: true, tokens: null };
+  try {
+    const evt = JSON.parse(payload);
+    const choice = evt?.choices?.[0];
+    const text = typeof choice?.delta?.content === 'string' ? choice.delta.content : typeof choice?.message?.content === 'string' ? choice.message.content : '';
+    return { text, cut: choice?.finish_reason === 'length', done: false, tokens: readUsage(evt?.usage) };
+  } catch {
+    return null;
+  }
+}
+
+function parseSseChunk(raw: string): TextAnswer & { sawDone: boolean } {
+  let text = '';
+  let cut = false;
+  let sawDone = false;
+  let tokens: { in: number; out: number } | null = null;
+  for (const line of raw.split(/\r?\n/)) {
+    const parsed = readSseLine(line);
+    if (!parsed) continue;
+    if (parsed.done) sawDone = true;
+    if (parsed.text) text += parsed.text;
+    if (parsed.cut) cut = true;
+    if (parsed.tokens) tokens = parsed.tokens;
+  }
+  if (!sawDone && text) cut = true;
+  return { text, cut, tokens, sawDone };
 }

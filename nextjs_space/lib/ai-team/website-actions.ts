@@ -10,6 +10,10 @@ import { applyChanges, revert, WebsiteChangesSchema, WebsiteCheckError, WebsiteE
 import { changeName, draftChanges, type DraftChange } from '@/lib/visual-builder/draft-changes';
 import { checkFocus } from '@/lib/visual-builder/focus';
 import { wentLive } from '@/lib/website-workspace/live';
+import { readFacts } from '@/lib/website-start/facts';
+import { appendExecutionEvent } from './execution-ledger';
+import { BriefChangeSchema, fillBriefs, type AskedChange, type WriteRecord } from './page-writer';
+import { getAiAgent } from './agents';
 import { BUILDER } from './builder-words';
 import { OUTSIDE_REASON, type DirectChange, type DirectContext } from './direct-changes';
 
@@ -21,7 +25,7 @@ import { OUTSIDE_REASON, type DirectChange, type DirectContext } from './direct-
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 type Pair = { before: string; after: string };
 type WebsiteUndo = { websiteId: string; draft: Pair };
-type Plan = { websiteId: string; slug: string; revision: number; before: string; changes: WebsiteChange[]; title: string; reasons: string[]; result: EditResult; nextDraft: WebsiteDocument; parts: DraftChange[] };
+type Plan = { websiteId: string; slug: string; revision: number; before: string; changes: WebsiteChange[]; title: string; reasons: string[]; result: EditResult; nextDraft: WebsiteDocument; parts: DraftChange[]; writeRecord?: WriteRecord };
 
 /** Only the signed-in owner changes a practice, never someone looking at a preview of an account. */
 export async function ownAuthor(userId: string): Promise<Author> {
@@ -34,11 +38,18 @@ export async function ownAuthor(userId: string): Promise<Author> {
 }
 
 async function editContext(websiteId: string, userId: string): Promise<EditContext> {
-  const [assets, reviews] = await Promise.all([
+  const [assets, reviews, facts] = await Promise.all([
     prisma.visualBuilderAsset.findMany({ where: { websiteId, userId, complete: true }, select: { id: true }, take: 1000 }),
     prisma.practiceReview.findMany({ where: { userId }, select: { text: true }, orderBy: { publishedAt: 'desc' }, take: 300 }),
+    readFacts(userId).catch(() => null),
   ]);
-  return { media: new Set(assets.map(asset => `/api/visual-media/${asset.id}`)), reviews: reviews.flatMap(review => (review.text ? [review.text] : [])) };
+  return {
+    media: new Set(assets.map(asset => `/api/visual-media/${asset.id}`)),
+    reviews: reviews.flatMap(review => (review.text ? [review.text] : [])),
+    ...(facts?.booking ? { bookingLink: facts.booking } : {}),
+    ...(facts?.phone ? { phone: facts.phone } : {}),
+    ...(facts?.email ? { email: facts.email } : {}),
+  };
 }
 
 /** Every changed page has to build before anything is saved. */
@@ -51,23 +62,56 @@ function checkBuilds(document: WebsiteDocument, pages: string[], slug: string) {
 
 /** Works out exactly what would happen, without saving anything. */
 export async function planWebsiteChange(userId: string, input: { revision?: unknown; changes?: unknown; summary?: unknown }, ctx: DirectContext = {}, expectedWebsite?: string): Promise<Plan> {
-  const parsed = WebsiteChangesSchema.safeParse(input.changes);
-  if (!parsed.success) throw new WebsiteEditError(`Those changes aren't in the right shape: ${parsed.error.issues.slice(0, 4).map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`);
-  const changes = parsed.data;
+  const rawList = Array.isArray(input.changes) ? input.changes : null;
+  if (!rawList || !rawList.length || rawList.length > 40) throw new WebsiteEditError('Give between 1 and 40 changes.');
+  const hasBrief = rawList.some(item => item && typeof item === 'object' && 'brief' in item);
   const website = await prisma.websiteSettings.findUnique({ where: { userId }, select: { id: true, slug: true } });
   if (!website || (expectedWebsite && expectedWebsite !== website.id)) throw new WebsiteEditError('There is no website on this account yet.');
   const site = await prisma.visualWebsite.findFirst({ where: { id: website.id, userId } });
   if (!site) throw new WebsiteEditError("Your website was made in an older editor, so it cannot be edited yet. Open My website to move it first. Nothing on it has changed.");
   if (Number(input.revision) !== site.revision) throw new WebsiteEditError('The website changed since you read it. Call np_get_website again and use its new revision and refs.');
 
+  const draft = checkedDocument(site.draft), context = await editContext(website.id, userId);
+  let changes: WebsiteChange[];
+  let writeNotes: string[] = [];
+  let writeRecord: WriteRecord | undefined;
+
+  if (hasBrief) {
+    const briefs: AskedChange[] = [];
+    const direct: WebsiteChange[] = [];
+    for (const item of rawList) {
+      if (item && typeof item === 'object' && 'brief' in item) {
+        const b = BriefChangeSchema.safeParse(item);
+        if (!b.success) throw new WebsiteEditError(`Those changes aren't in the right shape: ${b.error.issues.slice(0, 4).map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`);
+        briefs.push(b.data);
+      } else {
+        const d = WebsiteChangesSchema.safeParse([item]);
+        if (!d.success) throw new WebsiteEditError(`Those changes aren't in the right shape: ${d.error.issues.slice(0, 4).map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`);
+        direct.push(...d.data);
+      }
+    }
+    const facts = await readFacts(userId);
+    if (!facts) throw new WebsiteEditError('Read your Practice Information first before writing new pages.');
+    const written = await fillBriefs(briefs, { facts, now: draft, websiteId: website.id, stopped: ctx.stopped, onStep: ctx.onStep });
+    if (written.stopped) throw new WebsiteEditError('Stopped before anything was saved.');
+    writeNotes = written.notes;
+    writeRecord = written.record;
+    if (!written.changes.length && !direct.length) throw new WebsiteEditError(written.notes[0] || 'Could not write those pages just now. Nothing was changed.');
+    changes = [...written.changes, ...direct];
+  } else {
+    const parsed = WebsiteChangesSchema.safeParse(rawList);
+    if (!parsed.success) throw new WebsiteEditError(`Those changes aren't in the right shape: ${parsed.error.issues.slice(0, 4).map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`);
+    changes = parsed.data;
+  }
+
   if (ctx.focus) checkFocus(ctx.focus, website.id, site.revision, changes);
 
-  const draft = checkedDocument(site.draft), context = await editContext(website.id, userId);
   const result = applyChanges(draft, changes, context);
+  result.notes = [...new Set([...writeNotes, ...result.notes])].slice(0, 30);
   const nextDraft = checkedDocument(result.document);
   checkBuilds(nextDraft, result.pages, website.slug);
   const title = (typeof input.summary === 'string' && input.summary.trim() ? input.summary.trim() : result.lines[0]).slice(0, 160);
-  return { websiteId: website.id, slug: website.slug, revision: site.revision, before: stable(draft), changes, title, reasons: ctx.outsideText ? [OUTSIDE_REASON] : [], result, nextDraft, parts: draftChanges(draft, nextDraft) };
+  return { websiteId: website.id, slug: website.slug, revision: site.revision, before: stable(draft), changes, title, reasons: ctx.outsideText ? [OUTSIDE_REASON] : [], result, nextDraft, parts: draftChanges(draft, nextDraft), ...(writeRecord ? { writeRecord } : {}) };
 }
 
 /** The same for a change that a button of the builder makes: `change` works on the newest draft. */
@@ -95,6 +139,16 @@ export async function carryOut(plan: Plan, author: Author): Promise<DirectChange
     return { websiteId: id, draft: { before: before.versionId!, after: after.versionId! } } satisfies WebsiteUndo;
   }, { maxWait: 5000, timeout: 20_000 });
   await confirmDraft(id, author.id, plan.nextDraft);
+  if (plan.writeRecord) {
+    void appendExecutionEvent({
+      userId: author.id,
+      agentId: getAiAgent('webster').copilotAgentId,
+      tool: 'page_writer',
+      outcome: 'ok',
+      summary: plan.title,
+      params: { writeRecord: plan.writeRecord },
+    }).catch(() => {});
+  }
   return { id: crypto.randomUUID(), kind: 'website', title: plan.title, lines: plan.result.lines, parts: plan.parts, status: 'done', live: false, href: BUILDER_PATH, at: Date.now(), undo };
 }
 export const BUILDER_PATH = '/my-website';

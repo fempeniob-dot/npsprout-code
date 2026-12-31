@@ -1,10 +1,12 @@
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
+import { applyChanges } from '@/lib/visual-builder/edit';
 import { checkWebsite } from '@/lib/visual-builder/checkup';
 import type { WebsiteDocument } from '@/lib/visual-builder/types';
 import type { Author } from '@/lib/visual-builder/revisions';
 import { renderDocument } from '@/lib/visual-builder/render';
+import { aiGaveNoAnswer } from '@/lib/copilot/completion-response';
 import { enoughToStart, readFacts, type StartFacts } from '@/lib/website-start/facts';
 import { LOOKS, rankLooks } from '@/lib/website-start/looks';
 import { BUTTON_QUESTION, SERVICES_QUESTION, VOICE_QUESTION } from '@/lib/website-start/questions';
@@ -14,9 +16,11 @@ import { writeWords } from '@/lib/website-start/words';
 import type { ActionAnswer, StartChoice, StartInfo, StartStep } from '@/lib/website-workspace/contract';
 import { getAiAgent } from './agents';
 import type { DirectChange, DirectContext } from './direct-changes';
+import { appendExecutionEvent } from './execution-ledger';
 import { BUILDER_PATH } from './website-actions';
 import { cancelled, readJob, stateNow, type Job } from './jobs';
 import { addWebsiteJob, changeJob, markMessage } from './job-store';
+import { writeSite, type WriteRecord } from './page-writer';
 
 /**
  * The first draft as work Webster does in the background: it goes on when the page is closed, it can be
@@ -57,7 +61,12 @@ export async function startProgress(userId: string): Promise<StartProgress> {
   if (!last) return {};
   const kept = last.choice ? { kept: last.choice } : {}, state = stateNow(last.job, Date.now());
   if (state === 'waiting' || state === 'running') {
-    const label = last.job.steps.at(-1), step = (Object.keys(LABELS) as StartStep[]).find(key => LABELS[key] === label) || 'reading';
+    const label = last.job.steps.at(-1) || '';
+    const step: StartStep = /^Writing /i.test(label) || /^Updating design/i.test(label)
+      ? 'writing'
+      : /^Planning /i.test(label)
+        ? 'reading'
+        : (Object.keys(LABELS) as StartStep[]).find(key => LABELS[key] === label) || 'reading';
     return { ...kept, making: { step } };
   }
   return state === 'done' ? {} : { ...kept, ended: state === 'stopped' || state === 'cancelled' ? 'stopped' : 'failed' };
@@ -94,10 +103,28 @@ export async function stopStart(userId: string): Promise<ActionAnswer> {
 }
 
 /** `change` is there only when this work really saved the draft. It makes the card with "Open my website". */
-export type Made = { state: 'done' | 'stopped' | 'failed'; text: string; change?: DirectChange };
-const madeChange = (draft: WebsiteDocument): DirectChange => ({ id: crypto.randomUUID(), kind: 'website', title: 'Made the first draft of your website', lines: [`Pages: ${draft.project.pages.filter(page => page.visible !== false).map(page => page.name).join(', ')}`], status: 'done', live: false, href: BUILDER_PATH, at: Date.now() });
-type Doing = { facts: typeof readFacts; words: typeof writeWords; author: (userId: string) => Promise<Author | null>; save: typeof saveFirstDraft; exists: typeof hasWebsite; busy: (userId: string) => Promise<boolean> };
-const REAL: Doing = { facts: readFacts, words: writeWords, author: id => prisma.user.findUnique({ where: { id }, select: { id: true, name: true } }), save: saveFirstDraft, exists: hasWebsite, busy: async id => { const last = await newest(id); return !!last && going(last.job); } };
+export type Made = { state: 'done' | 'stopped' | 'failed'; text: string; change?: DirectChange; record?: WriteRecord; notes?: string[] };
+const madeChange = (draft: WebsiteDocument, extraLines: string[] = []): DirectChange => ({ id: crypto.randomUUID(), kind: 'website', title: 'Made the first draft of your website', lines: [`Pages: ${draft.project.pages.filter(page => page.visible !== false).map(page => page.name).join(', ')}`, ...extraLines.slice(0, 6)], status: 'done', live: false, href: BUILDER_PATH, at: Date.now() });
+type Doing = {
+  facts: typeof readFacts;
+  words: typeof writeWords;
+  author: (userId: string) => Promise<Author | null>;
+  save: typeof saveFirstDraft;
+  exists: typeof hasWebsite;
+  busy: (userId: string) => Promise<boolean>;
+  writeSite?: typeof writeSite;
+  logRecord?: (userId: string, record: WriteRecord) => Promise<unknown>;
+};
+const REAL: Doing = {
+  facts: readFacts,
+  words: writeWords,
+  author: id => prisma.user.findUnique({ where: { id }, select: { id: true, name: true } }),
+  save: saveFirstDraft,
+  exists: hasWebsite,
+  busy: async id => { const last = await newest(id); return !!last && going(last.job); },
+  writeSite,
+  logRecord: (userId, record) => appendExecutionEvent({ userId, agentId: AGENT, tool: 'write_site', outcome: 'ok', summary: `Wrote ${record.parts.length} pages (${record.calls} AI calls)`, params: { writeRecord: record } }),
+};
 const LOOK_MS = 1500;
 
 /** Every page has to open the way visitors would get it, with nothing wrong except what is honestly marked as missing. */
@@ -119,23 +146,66 @@ export async function makeStart(userId: string, start: unknown, stopped: () => P
     const [facts, author] = await Promise.all([use.facts(userId), use.author(userId)]);
     if (!choice || !facts || !author || !enoughToStart(facts)) return { state: 'failed', text: WORDS.failed };
     if (await stopped()) return over;
-    onStep(LABELS.writing);
-    // Stop works while the words are being written, without waiting for them.
     const stop = new Promise<null>(done => { timer = setInterval(() => void stopped().then(yes => { if (yes) done(null); }, () => {}), LOOK_MS); });
-    const words = await Promise.race([use.words(facts, choice), stop]);
-    if (!words) return over;
-    const own = buildDraft(facts, choice, words);
-    onStep(LABELS.checking);
-    let draft = own;
-    if (!check(own, facts)) { draft = buildDraft(facts, choice); if (!check(draft, facts)) return { state: 'failed', text: WORDS.failed }; }
+    let draft: WebsiteDocument;
+    let record: WriteRecord | undefined;
+    let notes: string[] = [];
+    if (use.writeSite) {
+      const wishes = [choice.goal, ...choice.answers.map(a => a.text || a.option || '')].filter(Boolean).join(' ');
+      const written = await Promise.race([use.writeSite({ facts, wishes, now: null, stopped, onStep }), stop]);
+      if (!written || written.stopped) return over;
+      record = written.record;
+      notes = written.notes;
+      const base = buildDraft(facts, choice);
+      let built = base;
+      if (written.changes.length) {
+        try {
+          const addedSlugs = new Set(written.changes.flatMap(c => (c.op === 'add_page' ? [c.slug] : [])));
+          const spareNames = new Set(record.spare.map(s => s.toLowerCase()));
+          const startPages = base.project.pages.filter(p => p.id === base.homePage || (spareNames.has(p.name.toLowerCase()) && !addedSlugs.has(p.slug)));
+          const startBase = { ...base, project: { ...base.project, pages: startPages } };
+          built = applyChanges(startBase, written.changes, {
+            bookingLink: facts.booking || undefined,
+            phone: facts.phone || undefined,
+            email: facts.email || undefined,
+          }).document;
+        } catch (e) {
+          console.error('[website-start] free draft fallback:', e instanceof Error ? e.message : e);
+          notes = [...notes, 'Some custom pages could not be applied, so the ready-made draft was used.'];
+          record.spare = [...new Set([...record.spare, ...base.project.pages.map(p => p.name)])];
+          built = base;
+        }
+      }
+      onStep(LABELS.checking);
+      draft = built;
+      if (!check(draft, facts)) {
+        draft = base;
+        notes = [...notes, 'The generated pages did not pass the safety check, so the ready-made draft was used.'];
+        record.spare = [...new Set([...record.spare, ...base.project.pages.map(p => p.name)])];
+        if (!check(draft, facts)) return { state: 'failed', text: WORDS.failed };
+      }
+    } else {
+      onStep(LABELS.writing);
+      // Stop works while the words are being written, without waiting for them.
+      const words = await Promise.race([use.words(facts, choice), stop]);
+      if (!words) return over;
+      const own = buildDraft(facts, choice, words);
+      onStep(LABELS.checking);
+      draft = own;
+      if (!check(own, facts)) { draft = buildDraft(facts, choice); if (!check(draft, facts)) return { state: 'failed', text: WORDS.failed }; }
+    }
     if (await stopped()) return over;
     await use.save(author, draft, facts);
-    return { state: 'done', text: WORDS.made, change: madeChange(draft) };
+    if (record && use.logRecord) void use.logRecord(userId, record).catch(() => {});
+    const spareNote = record?.spare.length ? ` Ready-made pages were used for: ${[...new Set(record.spare)].join(', ')}.` : '';
+    return { state: 'done', text: `${WORDS.made}${spareNote}`, change: madeChange(draft, notes.filter(n => /ready-made|left out|unfinished/i.test(n))), ...(record ? { record } : {}), ...(notes.length ? { notes } : {}) };
   } catch (e) {
     if (e instanceof WebsiteExistsError) return { state: 'done', text: WORDS.exists };
     console.error('[website-start]', e instanceof Error ? e.message : e);
     // The answer to a save can get lost after it was made. The website itself says which it was.
-    return (await use.exists(userId).catch(() => false)) ? { state: 'done', text: WORDS.made } : { state: 'failed', text: WORDS.failed };
+    return (await use.exists(userId).catch(() => false))
+      ? { state: 'done', text: WORDS.made }
+      : { state: 'failed', text: aiGaveNoAnswer(e) ? 'The AI is not answering right now, so no draft was saved.' : WORDS.failed };
   } finally { clearInterval(timer); }
 }
 
