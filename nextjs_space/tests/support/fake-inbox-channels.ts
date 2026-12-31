@@ -13,6 +13,8 @@ export function fakeInboxChannels(options: {
   crisis?: boolean;
   flags?: Partial<InboxFlags>;
   channels?: ChannelView[];
+  /** An answer from a server that does not say yet who is waiting. */
+  noWaiting?: boolean;
 } = {}) {
   const base = fakeInbox({ empty: options.empty });
   const flags: InboxFlags = {
@@ -43,6 +45,8 @@ export function fakeInboxChannels(options: {
   const threadNotes = new Map<string, { id: string; body: string; authorName: string; createdAt: string }[]>();
   const threadBookings = new Map<string, { id: string; startsAt: string; status: string; source: string; note: string | null; createdAt: string }[]>();
   const requestIds = new Set<string>();
+  /** Switched off in a test, a reply comes back as not sent, the way the server answers it. */
+  const ways = { email: true, chat: true };
   const channelCalls: { method: string; path: string; body?: any }[] = [];
   const mergedPairs: { into: string; other: string }[] = [];
 
@@ -98,8 +102,15 @@ export function fakeInboxChannels(options: {
     } as any);
   }
 
+  /** The contact wrote after the newest staff reply that went out. */
+  const isWaiting = (t: any) => {
+    const newest = (rows: any[]) => Math.max(0, ...rows.map(one => +new Date(one.createdAt)));
+    const messages: any[] = t.messages || [];
+    return newest(messages.filter(one => one.direction === 'inbound')) > newest(messages.filter(one => one.direction !== 'inbound' && one.authorType === 'staff' && ['sent', 'delivered'].includes(one.deliveryStatus)));
+  };
   const withExtras = (t: any) => ({
     ...t,
+    ...(options.noWaiting ? {} : { waiting: isWaiting(t) }),
     notes: threadNotes.get(t.id) ?? t.notes ?? [],
     bookings: threadBookings.get(t.id) ?? t.bookings ?? [],
     calls: t.calls ?? [],
@@ -164,16 +175,20 @@ export function fakeInboxChannels(options: {
         if (reqId && requestIds.has(reqId)) {
           return ok({ ok: true, deliveryStatus: 'sent', deduplicated: true, warning: null, thread: withExtras(one) });
         }
-        const status = base.state.connected ? 'sent' : 'not_connected';
-        if (reqId && status === 'sent') requestIds.add(reqId);
         const via = body.via || 'channel';
+        const status = via === 'email' && !ways.email ? 'failed' : (one.channel === 'web' && via === 'channel' && !ways.chat) || !base.state.connected ? 'not_connected' : 'sent';
+        if (reqId && status === 'sent') requestIds.add(reqId);
+        // The same reply sent again uses its own row again.
+        const before = (one.messages as any[]).findIndex(row => row.clientRequestId && row.clientRequestId === body.clientRequestId);
+        if (before >= 0) one.messages.splice(before, 1);
         (one.messages as any[]).push({
+          clientRequestId: body.clientRequestId,
           id: `x${one.messages.length + 1}`, direction: 'outbound', kind: 'message', body: body.body,
           channel: via === 'email' ? 'email' : one.channel, authorType: 'staff', authorName: 'Maya',
           deliveryStatus: status, error: null, createdAt: new Date().toISOString(),
         });
-        if (base.state.connected) base.state.sent.push({ to: via === 'email' ? (one.contact as any).email : one.contact.phone, body: body.body, via, clientRequestId: body.clientRequestId });
-        return ok({ ok: true, deliveryStatus: status, warning: base.state.connected ? null : 'Texting is not connected yet.', thread: withExtras(one) });
+        if (status === 'sent') base.state.sent.push({ to: via === 'email' ? (one.contact as any).email : one.contact.phone, body: body.body, via, clientRequestId: body.clientRequestId });
+        return ok({ ok: true, deliveryStatus: status, warning: status === 'sent' ? null : status === 'failed' ? 'The email service did not accept it.' : one.channel === 'web' && !ways.chat ? 'Website chat is off, so this visitor cannot see your reply.' : 'Texting is not connected yet.', thread: withExtras(one) });
       }
       if (sub === 'notes' && method === 'POST') {
         const list = threadNotes.get(id) ?? [];
@@ -203,6 +218,7 @@ export function fakeInboxChannels(options: {
       }
       if (!sub && method === 'PATCH') {
         if (body.status) one.status = body.status;
+        if (body.unread === true) one.unreadCount = Math.max(1, one.unreadCount);
         if ('assignedToId' in body) (one as any).assignedTo = staff.find(s => s.id === body.assignedToId) || null;
         return ok({ thread: withExtras(one) });
       }
@@ -215,5 +231,5 @@ export function fakeInboxChannels(options: {
     return base.fetch(path, init);
   };
 
-  return { ...base, channels, flags, staff, savedReplies, channelCalls, mergedPairs, threadNotes, threadBookings, fetch };
+  return { ...base, channels, flags, staff, savedReplies, channelCalls, mergedPairs, threadNotes, threadBookings, ways, fetch };
 }

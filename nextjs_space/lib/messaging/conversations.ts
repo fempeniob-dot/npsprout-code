@@ -33,6 +33,8 @@ export type ThreadSummary = {
   lastMessageAt: string;
   lastPreview: string;
   unreadCount: number;
+  /** The contact wrote last: no staff reply was sent or delivered after their newest message. See `waitingAmong`. */
+  waiting: boolean;
 };
 
 export type ThreadMessage = {
@@ -101,7 +103,31 @@ type SummaryRow = {
 
 const phoneDisplay = (phone: string | null) => (phone ? formatPhone(phone) : '');
 
-function toSummary(c: SummaryRow): ThreadSummary {
+/**
+ * Which of these conversations wait for an answer: the contact's newest message is newer than the newest staff reply that was
+ * sent or delivered. Only what a person wrote counts as an answer, so not AI replies, an automatic text-back, system lines or the 911/988 notice.
+ * The database finds the newest times over all messages, in one query, so a long conversation is judged correctly too.
+ */
+async function waitingAmong(ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const newest = await prisma.msgMessage.groupBy({
+    by: ['conversationId', 'direction'],
+    where: {
+      conversationId: { in: ids },
+      OR: [
+        { direction: 'inbound', kind: { not: 'system' } },
+        { direction: 'outbound', authorType: 'staff', kind: { in: ['message', 'template'] }, deliveryStatus: { in: ['sent', 'delivered'] } },
+      ],
+    },
+    _max: { createdAt: true },
+  });
+  const time = (direction: string) => new Map(newest.filter((n) => n.direction === direction).map((n) => [n.conversationId, n._max.createdAt?.getTime() ?? 0]));
+  const asked = time('inbound');
+  const answered = time('outbound');
+  return new Set(ids.filter((id) => asked.has(id) && asked.get(id)! > (answered.get(id) ?? -Infinity)));
+}
+
+function toSummary(c: SummaryRow, waiting: boolean): ThreadSummary {
   return {
     id: c.id,
     channel: c.channel,
@@ -115,6 +141,7 @@ function toSummary(c: SummaryRow): ThreadSummary {
     lastMessageAt: c.lastMessageAt.toISOString(),
     lastPreview: c.lastPreview,
     unreadCount: c.unreadCount,
+    waiting,
   };
 }
 
@@ -152,8 +179,9 @@ export async function listThreads(userId: string, opts: { filter?: ThreadFilter;
       prisma.msgConversation.count({ where: { userId, status: 'closed' } }),
     ]),
   ]);
+  const waiting = await waitingAmong(rows.map((c) => c.id));
   return {
-    threads: rows.map(toSummary),
+    threads: rows.map((c) => toSummary(c, waiting.has(c.id))),
     counts: { all: counts[0], handed_off: counts[1], ai: counts[2], unassigned: counts[3], missed_call: counts[4], closed: counts[5] },
   };
 }
@@ -197,7 +225,7 @@ export async function getThread(userId: string, id: string, opts: { markRead?: b
         })
       : [];
   return {
-    ...toSummary(c),
+    ...toSummary(c, (await waitingAmong([c.id])).has(c.id)),
     unreadCount: opts.markRead ? 0 : c.unreadCount,
     textBackAt: c.textBackAt?.toISOString() ?? null,
     window: messagingWindow(c.channel, lastInbound),
@@ -366,6 +394,9 @@ export async function replyToThread(
   return { ok: true as const, messageId, deliveryStatus: sent.deliveryStatus, error: sent.error };
 }
 
+/** The words for a conversation that does not exist or belongs to someone else. `setHandling` uses the same ones. */
+export const THREAD_NOT_FOUND = 'Thread not found.';
+
 export async function updateThread(
   userId: string,
   id: string,
@@ -379,10 +410,12 @@ export async function updateThread(
     staffName?: string | null;
     /** Free-form tags (IN-05); `missed_call` is system-owned and kept as is. */
     tags?: string[];
+    /** Mark as unread. A count that is already higher stays as it is. */
+    unread?: true;
   },
 ) {
   const c = await prisma.msgConversation.findFirst({ where: { id, userId }, select: { id: true, contactId: true, tags: true, contact: { select: { smsConsent: true } } } });
-  if (!c) return { ok: false as const, error: 'Thread not found.' };
+  if (!c) return { ok: false as const, error: THREAD_NOT_FOUND };
   if (patch.assignedToId) {
     const staff = await prisma.msgStaff.findFirst({ where: { id: patch.assignedToId, userId }, select: { id: true } });
     if (!staff) return { ok: false as const, error: 'That staff member is not on your team.' };
@@ -395,6 +428,10 @@ export async function updateThread(
       ...(patch.tags ? { tags: sanitizeTags(patch.tags, c.tags) } : {}),
     },
   });
+  if (patch.unread) {
+    // Only from 0, checked by the database, so a message that arrives at the same moment is not lost from the count.
+    await prisma.msgConversation.updateMany({ where: { id, userId, unreadCount: 0 }, data: { unreadCount: 1 } });
+  }
   if (patch.contactName !== undefined) {
     await prisma.msgContact.update({ where: { id: c.contactId }, data: { name: patch.contactName?.trim() || null } });
   }
