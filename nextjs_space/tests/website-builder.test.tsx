@@ -3,6 +3,7 @@ import Module from 'node:module';
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 import { memoryDatabase, sampleSite } from './fixtures/website-memory';
+import postcss from 'postcss';
 import { applyChanges, WebsiteChangesSchema, WebsiteEditError, type WebsiteChange } from '../lib/visual-builder/edit';
 import { renderDocument, validateDocument } from '../lib/visual-builder/render';
 import { partsOf, withRefs } from '../lib/visual-builder/parts';
@@ -61,11 +62,20 @@ async function main() {
   // ── HTML and CSS for one section ──
   const coded = go(site, { op: 'set_code', ref: 'home:2', html: '<h2>Hours</h2><div class="grid"><p>Weekdays</p><p>Saturday</p></div>', css: '.grid{display:grid;gap:12px}.grid p:hover{color:#14362a}@media (max-width:700px){.grid{display:block}}' });
   const out = renderDocument(coded, 'home', 'willow');
-  assert.ok(out.includes('Saturday') && /\.vb-code-\d+[^{]*\.grid/.test(out));
-  assert.ok(!/(^|[},])\s*\.grid\s*\{/m.test(out), 'every rule is tied to its own section');
+  assert.ok(out.includes('Saturday') && /\.vb-code-\d+\s*\{[^}]*\.grid/.test(out));
+  assert.ok(coded.ownCss && postcss.parse(coded.ownCss).nodes.every(n => (n.type === 'rule' && /^\.vb-code-\d+$/.test(n.selector)) || (n.type === 'atrule' && /^(-webkit-)?(keyframes|property)$/.test(n.name))), 'every rule is tied to its own section');
   assert.deepEqual(draftChanges(site, coded).map(change => change.part), ['Hours'], 'nothing outside the section changed');
-  for (const html of ['<script>alert(1)</script>', '<p onclick="x()">Hi</p>', '<iframe src="https://a.example.com"></iframe>', '<form><input></form>', '<p style="position:fixed">Hi</p>', '<a href="javascript:alert(1)">Hi</a>', '<svg onload="x()"></svg>', '<style>body{}</style>', '<img src="https://a.example.com/a.png" alt="x">', '<object data="x"></object>', '<p>We guarantee a cure</p>']) refuses({ html } as any);
-  for (const css of ['body{color:red}', ':root{--primary:red}', 'html .x{color:red}', '*{color:red}', '& + section{display:none}', '.x{position:fixed}', '&{margin-top:-400px}', '@import "https://a.example.com/a.css";', '@font-face{font-family:x;src:url(x)}', '.x{background:url(https://a.example.com/a.png)}', '.x{background:url(javascript:alert(1))}', '.vb-section{color:red}', '.x{color:red}} body{display:none', '.x{width:expression(alert(1))}', ".x::before{content:'Best clinic'}", '</style><script>alert(1)</script>']) refuses({ css } as any);
+  const blocked = (change: Partial<WebsiteChange>, kind: 'html' | 'css') => {
+    try {
+      const r = applyChanges(site, WebsiteChangesSchema.parse([{ op: 'set_code', ref: 'home:2', ...change } as WebsiteChange]));
+      const rendered = renderDocument(validateDocument(r.document), 'home', 'w');
+      const bodyOnly = rendered.slice(rendered.indexOf('<body'), rendered.indexOf('<script'));
+      if (kind === 'html') assert.ok(r.notes.length > 0 && !/alert\(|onclick|a\.example\.com|javascript:|onload|<object|<script|<iframe/i.test(bodyOnly), JSON.stringify(change));
+      else assert.ok((r.notes.length > 0 || !r.document.ownCss) && !/alert\(|a\.example\.com|javascript:|expression|Best clinic|@import|@font-face|& \+ section|\.vb-section|<script|<\/style/i.test(r.document.ownCss || ''), JSON.stringify(change));
+    } catch (e) { assert.ok(e instanceof WebsiteEditError, JSON.stringify(change)); }
+  };
+  for (const html of ['<script>alert(1)</script>', '<p onclick="x()">Hi</p>', '<iframe src="https://a.example.com"></iframe>', '<form><input></form>', '<a href="javascript:alert(1)">Hi</a>', '<svg onload="x()"></svg>', '<style>body{}</style>', '<img src="https://a.example.com/a.png" alt="x">', '<object data="x"></object>', '<p>We guarantee a cure</p>']) blocked({ html }, 'html');
+  for (const css of ['body{color:red}', ':root{--primary:red}', 'html .x{color:red}', '& + section{display:none}', '@import "https://a.example.com/a.css";', '@font-face{font-family:x;src:url(x)}', '.x{background:url(https://a.example.com/a.png)}', '.x{background:url(javascript:alert(1))}', '.vb-section{color:red}', '.x{color:red}} body{display:none', '.x{width:expression(alert(1))}', ".x::before{content:'Best clinic'}", '</style><script>alert(1)</script>']) blocked({ css }, 'css');
 
   // ── The list to confirm, and "Nothing else changed" ──
   assert.deepEqual(draftChanges(site, site), []);

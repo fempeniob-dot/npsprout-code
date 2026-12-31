@@ -76,8 +76,10 @@ fails(() => go(site, { op: 'set_text', ref: 'home:1.0', text: 'Guaranteed result
 fails(() => go(site, { op: 'set_text', ref: 'home:1.0', text: 'Price to be confirmed' }), /filler/);
 fails(() => go(site, { op: 'set_link', ref: 'home:1.2', href: 'javascript:alert(1)' }), /can't|isn't a web address/);
 fails(() => go(site, { op: 'set_link', ref: 'home:1.2', href: 'page:nowhere' }), /doesn't match a page/);
-fails(() => go(site, { op: 'set_style', ref: 'home:1.0', style: { color: '#eeeeee' } }), /too close to read/);
-fails(() => go(site, { op: 'set_look', tokens: { primary: '#ffe08a' } }), /hard to read/);
+const pale = go(site, { op: 'set_style', ref: 'home:1.0', style: { color: '#eeeeee' } });
+assert.ok(pale.notes.some(n => /easier shade|hard to read/i.test(n)), 'D24: asked part color is kept and advised');
+const yellow = go(site, { op: 'set_look', tokens: { primary: '#ffe08a' } });
+assert.ok(yellow.document.tokens.primary && yellow.notes.some(n => /easier shade|hard to read/i.test(n)), 'D24: asked color is kept and advised');
 assert.ok(go(site, { op: 'set_look', tokens: { primary: '#1c6d41' } }));
 
 // What the member is told to look at before it goes live, and what needs no extra word.

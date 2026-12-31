@@ -42,7 +42,8 @@ window.fetch=function(...request){const answer=real.apply(window,request);if(req
 }catch{}})();`;
 
 /** Puts the counter at the end of a finished visitor page. Without a key to sign with, the page stays as it is. */
-export function withCounter(html: string, websiteId: string): string {
+export function withCounter(html: string, websiteId: string, nonce?: string): string {
   const token = metricToken(websiteId), end = html.lastIndexOf('</body>');
-  return token && end >= 0 ? `${html.slice(0, end)}<script>${counter(token)}</script>${html.slice(end)}` : html;
+  const mark = nonce && /^[A-Za-z0-9+/=_-]+$/.test(nonce) ? ` nonce="${nonce}"` : '';
+  return token && end >= 0 ? `${html.slice(0, end)}<script${mark}>${counter(token)}</script>${html.slice(end)}` : html;
 }

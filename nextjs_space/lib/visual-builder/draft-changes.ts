@@ -1,3 +1,4 @@
+import postcss from 'postcss';
 import { settingName } from './colors';
 import { children, codeRules, nodeText, ownText, sectionsOf, short, tagOf, wordsChanged } from './edit';
 import { sectionName } from './parts';
@@ -85,6 +86,7 @@ export function draftChanges(live: WebsiteDocument, draft: WebsiteDocument): Dra
     // Anything on the page that isn't inside a section: its own background, a loose line between two sections.
     const rest = (document: Page) => { const inside = new Set(sectionsOf(document).map(item => item.node)); const strip = (node: Node): unknown => (inside.has(node) ? 'section' : { ...node, components: Array.isArray(node.components) ? node.components.map(strip).filter(item => item !== 'section') : node.components }); return stable(strip(document.frames[0].component)); };
     if (rest(old) !== rest(page)) found.push({ pages: [page.name], part: 'Page background or layout', kind: 'changed', notes: ['The look or layout changed'], pageId: page.id });
+    if ((old.ownCss || '') !== (page.ownCss || '')) found.push({ pages: [page.name], part: 'Page design', kind: 'changed', notes: ['The look or layout changed'], pageId: page.id });
   }
   for (const page of live.project.pages) if (!draft.project.pages.some(item => item.id === page.id)) found.push({ pages: [page.name], part: 'Whole page', kind: 'removed', notes: [`Address: /${page.slug}`] });
 
@@ -92,7 +94,8 @@ export function draftChanges(live: WebsiteDocument, draft: WebsiteDocument): Dra
   const tokens = [...new Set([...Object.keys(live.tokens), ...Object.keys(draft.tokens)])].filter(key => key !== 'own-colors' && live.tokens[key] !== draft.tokens[key]);
   if (tokens.length) everywhere('Colours, fonts and spacing', [...new Set(tokens.map(settingName))].map(name => name[0].toUpperCase() + name.slice(1)));
   // Code for one part is reported with that part; styles left behind by a removed part paint nothing.
-  const shared = (document: WebsiteDocument) => stable([(document.project.styles || []).filter(rule => !/\.vb-code-\d/.test(String(rule?.selectorsAdd || ''))), document.sourceDesign ?? null]);
+  const sharedOwnCss = (css?: string) => { if (!css) return ''; try { return postcss.parse(css).nodes.filter(n => !(n.type === 'rule' && /^\.vb-code-\d+$/.test(n.selector))).map(n => n.toString()).join('\n'); } catch { return css; } };
+  const shared = (document: WebsiteDocument) => stable([(document.project.styles || []).filter(rule => !/\.vb-code-\d/.test(String(rule?.selectorsAdd || ''))), document.sourceDesign ?? null, sharedOwnCss(document.ownCss)]);
   if (shared(live) !== shared(draft)) everywhere('Styles', ['The look or layout changed']);
   if (live.homePage !== draft.homePage) everywhere('Home page', [`Now the ${draft.project.pages.find(page => page.id === draft.homePage)?.name || ''} page`]);
   if (live.name !== draft.name) everywhere('Website name', [draft.name]);
