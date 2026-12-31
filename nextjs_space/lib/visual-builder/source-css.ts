@@ -16,5 +16,16 @@ export function cleanSourceCss(value: unknown): string {
     const urls = [...d.value.matchAll(/url\(\s*(["']?)(.*?)\1\s*\)/gi)];
     if (urls.some(m => !/^(https:\/\/|\/(?!\/)|#|data:image\/(png|gif|jpeg|webp);base64,)/i.test(m[2]))) d.remove();
   });
-  return root.toString();
+  // The parser prints some parts as they were typed. Only the checked text stays.
+  root.walk(node => {
+    const raws = node.raws as Record<string, unknown>;
+    for (const key of Object.keys(raws)) {
+      const raw = raws[key], typed = typeof raw === 'string' ? raw : raw && typeof raw === 'object' ? String((raw as { raw?: unknown }).raw ?? '') : '';
+      if (typed.includes('<')) delete raws[key];
+    }
+    if (node.type === 'decl' && /[<>]/.test(node.prop)) node.remove();
+  });
+  const css = root.toString();
+  // Markup is not part of a stylesheet.
+  return css.includes('</') ? '' : css;
 }
