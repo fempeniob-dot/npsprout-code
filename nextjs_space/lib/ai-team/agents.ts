@@ -18,6 +18,8 @@ export type AiAgent = {
   available: boolean;
   /** Decorative teammate only: no chat, knowledge, tools, or execution. */
   standby?: boolean;
+  /** On standby as a chat teammate, but at work on another screen: how the agent looks and reads there. */
+  atWork?: Pick<AiAgent, 'role' | 'tagline' | 'mascot'>;
   /** What members read when they open a teammate that is not available yet. */
   comingSoon?: string;
   /** Copilot persona id (lib/copilot/agents.ts) that answers task requests. */
@@ -58,6 +60,7 @@ export const AI_AGENTS: AiAgent[] = [
     id: 'ava', name: 'Ava', role: 'Standby', tagline: 'Resting her eyes. No role or tasks assigned yet.',
     tint: '#eee8f4', ink: '#65527a', mascot: '/mascots/ava-standby-v1.png', available: false, standby: true,
     copilotAgentId: 'team-ava', area: 'overview', starters: [],
+    atWork: { role: 'Inbox', tagline: 'Helps you answer messages.', mascot: '/mascots/ava-v1.png' },
   },
 ];
 
@@ -76,6 +79,12 @@ export const STATUS_LABEL: Record<AiAgentStatus, string> = {
   unavailable: 'Coming soon',
   standby: 'Standby',
 };
+
+/** The agent as shown on the screen where the agent works. Ava is awake in the Inbox, and on standby in the team chat. */
+export function agentAtWork(id: AiAgent['id']): AiAgent {
+  const agent = getAiAgent(id);
+  return agent.atWork ? { ...agent, ...agent.atWork } : agent;
+}
 
 /** Dot + text colors for the status pill (NP Sprout palette: action green, clay for attention). */
 export const STATUS_STYLE: Record<AiAgentStatus, { dot: string; text: string; bg: string }> = {

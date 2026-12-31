@@ -6,14 +6,15 @@ import { useSearchParams } from 'next/navigation';
 import { ChevronDown } from 'lucide-react';
 import { useBuilderFocus } from '@/components/dashboard-shell';
 import { INBOX_HOMES } from '@/components/ai-team/mode-switch';
-import { FollowupJob, FollowupProgress } from '@/components/ai-team/followups/followup-job';
+import { FollowupBar, FollowupJob, FollowupProgress, useFollowupPreview } from '@/components/ai-team/followups/followup-job';
 import { firstNameOf } from '@/components/ai-team/followups/words';
+import type { FollowupPreview } from '@/lib/outreach/followups';
 import { settleAction } from '@/components/ai-team/team-api';
 import { AllowAgainDialog } from '@/components/outreach/allow-again/allow-again-dialog';
 import { STAGE_CHIP, activityLabel, dayWhen, longWhen, shortWhen } from '@/components/outreach/inbox-types';
 import { STAGES, STAGE_LABEL, type InquiryStage } from '@/components/np-inbox/types';
 import { sensitiveInput } from '@/lib/content-studio/safety';
-import { gapsIn } from '@/lib/inbox-draft';
+import { gapProblem } from '@/lib/inbox-draft';
 import { Acts, Btn, Chat, Crumb, Field, Head, ListPane, Middle, More, Panel, Popup, Text, Workspace, kit as s, type Said } from '@/components/workspace-kit/kit';
 import { usePageMode } from '@/components/workspace-kit/use-mode';
 import { FILTERS, linkedFilter, linkedKey, merge, nextUp, type Approval, type Filter, type Message } from './messages';
@@ -92,13 +93,20 @@ export function UnifiedInbox() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agents, at, canDraft, answered]);
 
+  // The follow-up emails that are open, read once for the panel and its bar.
+  const saved = at?.startsWith('plan:') ? inbox.from.approvals.find(one => one.messageId === id) : undefined, job = at ? jobs[at] || (saved ? { approval: saved, status: 'pending', runId: undefined, summary: undefined } : null) : null;
+  const reading = useFollowupPreview(job?.approval.messageId, job?.approval.action?.preview as FollowupPreview | undefined, job?.status === 'pending');
+  // A reply the member opens is scrolled fully above the bar. A reply Ava wrote leaves the message in view.
+  const replyBox = useRef<HTMLDivElement>(null), opened = !!at && write === at && !byAva[at];
+  useEffect(() => { if (opened) replyBox.current?.scrollIntoView?.({ block: 'nearest' }); }, [opened, at]);
+
   const type = (text: string) => { if (!at) return; setErr(''); setFailed(false); setDrafts(have => ({ ...have, [at]: text })); };
   const cancel = () => { if (!at) return; setErr(''); setFailed(false); setWrite(null); setDrafts(({ [at]: _, ...rest }) => rest); setByAva(({ [at]: _, ...rest }) => rest); };
   const sendReply = async () => {
     if (!at || !data || sending.current) return;
     const key = at, text = (drafts[key] || '').trim();
     if (!text) return setErr('Write your reply first.');
-    if (gapsIn(text).length) return setErr(`Fill in the part in brackets first: ${gapsIn(text)[0]}`);
+    const gap = gapProblem(text); if (gap) return setErr(gap);
     sending.current = true; setBusy(true); setErr('');
     const got = await inbox.answer(data, text);
     sending.current = false; setBusy(false);
@@ -142,10 +150,10 @@ export function UnifiedInbox() {
     if (at.startsWith('plan:')) return 'Maildred wrote these follow-up emails. Read them, then approve them or choose Not now.';
     if (at.startsWith('run:')) return 'Maildred looks after these follow-ups.';
     if (at.startsWith('site:')) return 'This came from your website. It may be a patient, so I leave the reply to you.';
-    if (at.startsWith('text:')) return `${first || 'Someone'} sent you a text. It may be a patient, so I leave the reply to you.`;
+    if (at.startsWith('text:')) return `${first || 'Someone'} sent you a text and may be a patient, so I leave the reply to you.`;
     if (!shown) return 'One moment. I am opening it.';
     if (!data) return 'I could not open this message.';
-    if (answered) return `Your reply to ${first} is saved here.`;
+    if (answered) return sent[at]?.note ? `This reply did not go to ${first}. The reason is below the message.` : `Your reply to ${first} was sent.`;
     if (partner && !contact) return 'I do not know this sender. Who is it?';
     if (blocked) return `Emails to ${first} are off.`;
     if (partner?.reply.intent === 'auto_reply') return 'This is an automatic reply. It does not need an answer.';
@@ -169,19 +177,19 @@ export function UnifiedInbox() {
     {inbox.missing && <div className={s.pad}><p role="alert" className={s.err}>Some messages did not load.</p><Text onClick={() => void inbox.load()}>Try again</Text></div>}
   </>;
 
+  const empty = !at && !list.length && !inbox.loading && !q && filter === 'all' && !inbox.missing;
   const panel = (): { body: ReactNode; bar?: ReactNode } => {
-    const talk = agents ? () => setTalking(true) : undefined, crumb = (menu?: ReactNode) => <Crumb agent="Ava" back="Inbox" onBack={home} talk={talk}>{menu}</Crumb>;
+    const talk = agents ? () => setTalking(true) : undefined, crumb = (menu?: ReactNode) => <Crumb agent="Ava" back="Inbox" always={agents} onBack={home} talk={talk}>{menu}</Crumb>;
     if (!at) {
-      if (!list.length && !inbox.loading && !q && filter === 'all' && !inbox.missing) return { body: <><Crumb agent="Ava" talk={talk}>{agents && <More about="Inbox" items={[{ label: 'Archived messages', onClick: () => setFilter('archived') }, { label: 'Use the older layout', href: '/inbox?view=older' }]} />}</Crumb><Middle title="You are all caught up" sub="New messages and replies show up here." /></>, bar: <Acts center>{newEmail(true)}</Acts> };
+      if (empty) return { body: <>{agents && <Crumb agent="Ava"><More about="Inbox" items={[{ label: 'Archived messages', onClick: () => setFilter('archived') }, { label: 'Use the older layout', href: '/inbox?view=older' }]} /></Crumb>}<Middle title="You are all caught up" sub="New messages and replies show up here." /></>, bar: <Acts center>{newEmail(true)}</Acts> };
       const start = nextUp(list);
       if (!agents) return { body: <Middle title={inbox.loading && !list.length ? 'Opening your inbox' : waiting.length ? `${waiting.length === 1 ? '1 message is' : `${waiting.length} messages are`} waiting for you` : 'Nothing is waiting for you'} sub="Choose any message from the list." />, bar: start && <Acts center><Btn go onClick={() => show(start.key)}>Start with {firstNameOf(start.name)}</Btn></Acts> };
-      return { body: <><Crumb agent="Ava" talk={talk} />{listBody}</>, bar: <Acts>{start && <Btn go onClick={() => show(start.key)}>Start with {firstNameOf(start.name)}</Btn>}{newEmail(!start)}</Acts> };
+      return { body: listBody, bar: <Acts>{start && <Btn go onClick={() => show(start.key)}>Start with {firstNameOf(start.name)}</Btn>}{newEmail(!start)}</Acts> };
     }
     if (at.startsWith('plan:') || at.startsWith('run:')) {
-      const job = jobs[at] || (inbox.from.approvals.some(one => one.messageId === id) ? { approval: inbox.from.approvals.find(one => one.messageId === id)!, status: 'pending' as string, runId: undefined, summary: undefined } : null);
-      const menu = <More items={[{ label: 'Talk to Maildred', href: '/agents?agent=maildred' }]} />, over = job && job.status !== 'pending' && job.status !== 'executing';
+      const menu = <More items={[{ label: 'Talk to Maildred', href: '/agents?agent=maildred' }]} />, waits = !!job && ['pending', 'executing'].includes(job.status), run = at.startsWith('run:');
       return { body: <>{crumb(menu)}<h1 tabIndex={-1} className="sr-only">Follow-up emails</h1><p className={s.sub}>Maildred looks after the follow-ups.</p>
-        {at.startsWith('run:') ? <FollowupProgress runId={id} /> : job?.approval.action ? <FollowupJob messageId={id} action={{ ...job.approval.action, runId: job.runId || job.approval.action.runId, summary: job.summary || job.approval.action.summary }} status={job.status} onSettle={decision => void settle(at, decision)} /> : <p className={`${s.sub} ${s.gap}`}>{inbox.loading ? 'Loading…' : 'These emails are no longer waiting for you.'}</p>}</>, bar: over || at.startsWith('run:') ? <Acts><Btn onClick={home}>Back to inbox</Btn></Acts> : undefined };
+        {run ? <FollowupProgress runId={id} /> : job?.approval.action ? <FollowupJob messageId={id} action={{ ...job.approval.action, runId: job.runId || job.approval.action.runId, summary: job.summary || job.approval.action.summary }} status={job.status} reading={reading} onSettle={decision => void settle(at, decision)} /> : <p className={`${s.sub} ${s.gap}`}>{inbox.loading ? 'Loading…' : 'These emails are no longer waiting for you.'}</p>}</>, bar: !run && waits && reading ? <div className={s.choices}><FollowupBar preview={reading} busy={job!.status === 'executing'} onSettle={decision => void settle(at, decision)} /></div> : <Acts><Btn onClick={home}>Back to inbox</Btn></Acts> };
     }
     if (!shown) return { body: <>{crumb()}<Head title={current?.name || 'Opening the message'} sub={current ? current.org : 'One moment.'} /></> };
     if (!shown.ok) return { body: <>{crumb()}<Middle title="This message did not open" sub={shown.error} /></>, bar: <Acts center><Btn go onClick={() => void read(at)}>Try again</Btn><Btn onClick={home}>Back to inbox</Btn></Acts> };
@@ -200,7 +208,7 @@ export function UnifiedInbox() {
       answered && !blocked && item.kind !== 'text' && { label: 'Write again', onClick: () => { setSent(({ [key]: _, ...rest }) => rest); setErr(''); setFlash(''); setWrite(key); } }, item.kind === 'text' && { label: 'All text tools', href: `/inbox?view=older&tab=messages&thread=${encodeURIComponent(id)}` }]} />;
 
     if (about && partner && contact) return { body: <><Crumb agent="Ava" back="Message" always onBack={() => { setErr(''); setFlash(''); setAbout(false); }} /><Head title={contact.name} sub={contact.practiceName || undefined} />
-      <dl className={`${s.facts} ${s.card}`}><div><dt>Email</dt><dd>{contact.email || partner.reply.fromEmail}</dd></div><div><dt>Emails</dt><dd>{blocked ? `Off. Nothing goes to ${who} from your account.` : 'Allowed'}</dd></div><div><dt>Stage</dt><dd>{STAGE_CHIP[contact.stage]?.label || contact.stage}</dd></div>{contact.nextFollowUpAt && <div><dt>Next step</dt><dd>{dayWhen(contact.nextFollowUpAt)}</dd></div>}</dl>
+      <dl className={`${s.facts} ${s.card}`}><div><dt>Email</dt><dd>{contact.email || partner.reply.fromEmail}</dd></div><div><dt>Emails</dt><dd>{blocked ? `Off. No emails go to ${who} from your account.` : 'Allowed'}</dd></div><div><dt>Stage</dt><dd>{STAGE_CHIP[contact.stage]?.label || contact.stage}</dd></div>{contact.nextFollowUpAt && <div><dt>Next step</dt><dd>{dayWhen(contact.nextFollowUpAt)}</dd></div>}</dl>
       {!!partner.activities.length && <section className={s.grp}><h2>What happened</h2><ul className={`${s.plain} ${s.card}`}>{partner.activities.map(one => <li key={one.id}><b>{activityLabel(one.type)}, {dayWhen(one.createdAt)}</b>{one.description}</li>)}</ul></section>}</>,
       bar: <>{note}{problem}<Acts><Btn go onClick={visit.onClick}>Plan a visit</Btn>{blocked && <Btn private onClick={() => setDialog('allow')}>Allow emails again</Btn>}</Acts></> };
 
@@ -221,7 +229,7 @@ export function UnifiedInbox() {
     }
     const noReply = item.kind === 'site' ? !item.data.email : item.kind === 'text' ? !inbox.phone?.number || item.data.contact.smsConsent === 'opted_out' || (item.data.window.applies && !item.data.window.open) : false;
     const canWrite = !away && !blocked && !noReply && !(partner && !contact) && (item.kind === 'text' || !answered || writing);
-    const box = writing && canWrite && <div className={s.gap}><Field id="ib-reply" label={agents && byAva[key] ? 'Your reply, written by Ava' : 'Your reply'} hint={visitor ? undefined : 'Leave out anything about a patient.'}><textarea id="ib-reply" autoFocus={!byAva[key]} className={s.in} rows={byAva[key] ? 9 : 5} maxLength={item.kind === 'text' ? 1600 : 4500} value={drafts[key] || ''} onChange={event => type(event.target.value)} /></Field></div>;
+    const box = writing && canWrite && <div ref={replyBox} className={`${s.gap} ${s.reply}`}><Field id="ib-reply" label={agents && byAva[key] ? 'Your reply, written by Ava' : 'Your reply'} hint={visitor ? undefined : 'Leave out anything about a patient.'}><textarea id="ib-reply" autoFocus={!byAva[key]} className={s.in} rows={byAva[key] ? 6 : 4} maxLength={item.kind === 'text' ? 1600 : 4500} value={drafts[key] || ''} onChange={event => type(event.target.value)} /></Field></div>;
     const verb = item.kind === 'text' ? 'Send text' : 'Send reply';
     let bar: ReactNode;
     if (away) bar = <>{problem}<Acts><Btn go busy={busy} onClick={() => move('restore')}>Move back to inbox</Btn></Acts></>;
@@ -242,9 +250,9 @@ export function UnifiedInbox() {
   if (!mode) return null;
   const view = panel(), lines: Said[] = [{ text: opening() }, ...(said.at === at ? said.lines : [])], close = () => { setDialog(null); setErr(''); };
   return <>
-    <Workspace name="Inbox" agentId="ava" mode={mode} status={drafting ? 'Writing' : waiting.length ? 'Needs your OK' : 'Inbox'} talking={talking} onTalk={setTalking} open={open} homes={INBOX_HOMES}
+    <Workspace name="Inbox" agentId="ava" mode={mode} status={drafting ? 'Writing' : waiting.length ? `${waiting.length} waiting` : 'Inbox'} talking={talking} onTalk={setTalking} open={open} homes={INBOX_HOMES}
       chat={<Chat agent="Ava" lines={lines} busy={!!drafting && drafting === at} placeholder={at && canDraft && !answered ? 'Tell Ava what to change' : 'Tell Ava what to do'} onSay={say} />}
-      list={<ListPane label="Messages" body={listBody} bar={newEmail()} />}
+      list={<ListPane label="Messages" body={listBody} bar={newEmail(empty)} phoneBar={empty} />}
       panel={<Panel label="Work" at={`${at}|${about}`} body={view.body} bar={view.bar} />} />
     {dialog === 'who' && partner && <Who inbox={inbox} email={partner.reply.fromEmail} name={partner.reply.fromName} onClose={close} onSave={contactId => act(() => inbox.onReply(partner.reply.id, 'link_contact', { contactId }))} />}
     {dialog === 'new' && <NewEmail inbox={inbox} onClose={close} onSent={text => { close(); home(); setFlash(text); }} />}

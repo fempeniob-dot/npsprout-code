@@ -210,7 +210,7 @@ function Flow({ contactId, onClose, onAllowed }: AllowAgainDialogProps) {
 
   return <Dialog.Root open onOpenChange={next => { if (!next) keep(); }}>
     <Dialog.Portal>
-      <Dialog.Overlay data-agent-private className="fixed inset-0 z-[80] bg-[#14362a]/55" />
+      <Dialog.Overlay data-agent-private className="fixed inset-0 z-[80] bg-[#14362a]/50" />
       <Dialog.Content
         data-agent-private
         role={alertDialog ? 'alertdialog' : 'dialog'}

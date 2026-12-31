@@ -14,6 +14,8 @@ export interface FollowupApprovalProps {
   onNotNow: () => void;
   onAddAddress: () => void;
   onSetUpReplies: () => void;
+  /** The page draws the buttons in its own bar, so they are left out here. */
+  bare?: boolean;
 }
 
 function rowOf(email: FollowupPreview['emails'][number], footer: string): EmailRow {
@@ -22,8 +24,21 @@ function rowOf(email: FollowupPreview['emails'][number], footer: string): EmailR
   return { title: email.subject || email.name, label: byEmail ? when : `${APPROVED.task} · ${when}`, body: email.body, footer: byEmail ? footer : undefined };
 }
 
-export function FollowupApproval({ preview, busy, error, onApprove, onNotNow, onAddAddress, onSetUpReplies }: FollowupApprovalProps) {
-  const n = preview.emails.filter(email => email.channel === 'email').length;
+const emailCount = (preview: FollowupPreview) => preview.emails.filter(email => email.channel === 'email').length;
+
+/** The next step for these emails, and "Not now". */
+export function FollowupChoices({ preview, busy, onApprove, onNotNow, onAddAddress, onSetUpReplies }: Pick<FollowupApprovalProps, 'preview' | 'busy' | 'onApprove' | 'onNotNow' | 'onAddAddress' | 'onSetUpReplies'>) {
+  const n = emailCount(preview), blocked = preview.blocked;
+  return <Actions>
+    {!blocked && <Action go spin busy={busy} onClick={onApprove}>{n === 1 ? OPEN.approveOne : APPROVED.approveAll(n)}</Action>}
+    {blocked?.code === 'no_address' && <Action go busy={busy} onClick={onAddAddress}>{APPROVED.addAddress}</Action>}
+    {blocked?.code === 'no_reply_address' && <Action go busy={busy} onClick={onSetUpReplies}>{OPEN.setUpReplies}</Action>}
+    <Action busy={busy} onClick={onNotNow}>{APPROVED.notNow}</Action>
+  </Actions>;
+}
+
+export function FollowupApproval({ preview, busy, error, onApprove, onNotNow, onAddAddress, onSetUpReplies, bare }: FollowupApprovalProps) {
+  const n = emailCount(preview);
   const first = firstNameOf(preview.contactName), blocked = preview.blocked;
   const tasks = preview.emails.length - n, taskLine = tasks ? OPEN.tasks(tasks) : '';
   const later = !preview.emails.find(email => email.channel === 'email')?.rightAway;
@@ -36,11 +51,6 @@ export function FollowupApproval({ preview, busy, error, onApprove, onNotNow, on
     {n > 1 ? <Notice lead={APPROVED.noticeLead}>{APPROVED.notice(first)}</Notice>
       : later ? <Notice lead={OPEN.oneLater}>{[OPEN.oneLaterMore, taskLine].filter(Boolean).join(' ')}</Notice>
       : tasks > 0 && <Notice lead={OPEN.onlyThis}>{taskLine}</Notice>}
-    <Actions>
-      {!blocked && <Action go spin busy={busy} onClick={onApprove}>{n === 1 ? OPEN.approveOne : APPROVED.approveAll(n)}</Action>}
-      {blocked?.code === 'no_address' && <Action go busy={busy} onClick={onAddAddress}>{APPROVED.addAddress}</Action>}
-      {blocked?.code === 'no_reply_address' && <Action go busy={busy} onClick={onSetUpReplies}>{OPEN.setUpReplies}</Action>}
-      <Action busy={busy} onClick={onNotNow}>{APPROVED.notNow}</Action>
-    </Actions>
+    {!bare && <FollowupChoices preview={preview} busy={busy} onApprove={onApprove} onNotNow={onNotNow} onAddAddress={onAddAddress} onSetUpReplies={onSetUpReplies} />}
   </section>;
 }

@@ -12,11 +12,11 @@
 .round:hover{background:var(--mist)}
 .pick{display:none;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:99px;border:1px solid #8a968f;background:#fff;color:var(--forest);font-weight:500;cursor:pointer}
 
-.ws h1,.ws h2,.dlg h2{font-family:var(--font-display),var(--font-sans),sans-serif;font-weight:500;color:var(--forest);letter-spacing:-.02em;margin:0;text-wrap:balance;overflow-wrap:anywhere}
+.ws h1,.grp h2,.sent h2,.dlg h2{font-family:var(--font-display),var(--font-sans),sans-serif;font-weight:500;color:var(--forest);letter-spacing:-.02em;margin:0;text-wrap:balance;overflow-wrap:anywhere}
 .ws h1{font-size:28px;line-height:1.2}
 .ws h1:focus{outline:0}
-.ws h2{font-size:16px;letter-spacing:-.005em}
-.ws p,.dlg p{margin:0}
+/* Only our own small headings: the follow-up screens bring their own sizes and spacing. */
+.grp h2,.sent h2{font-size:16px;font-weight:700;letter-spacing:-.005em}
 .ws :focus-visible,.dlg :focus-visible{outline:3px solid var(--go);outline-offset:2px}
 .ws h1:focus-visible{outline:0}
 .ws svg,.dlg svg{flex:none}
@@ -37,7 +37,7 @@
 .manual{grid-template-columns:336px minmax(0,1fr)}
 .work>*{min-width:0;min-height:0}
 .rail{display:flex;flex-direction:column;gap:4px;padding:10px 8px;border-right:1px solid var(--line);overflow:auto}
-.ag{display:grid;justify-items:center;gap:4px;padding:10px 4px;border:0;border-radius:14px;background:none;color:var(--forest);font-size:15px;font-weight:500;line-height:1.25;text-decoration:none;cursor:pointer}
+.ag{display:grid;justify-items:center;gap:4px;padding:10px 4px;border:0;border-radius:14px;background:none;color:var(--forest);font-size:15px;font-weight:500;line-height:1.25;text-align:center;text-decoration:none;cursor:pointer}
 .ag:hover{background:var(--mist)}
 .ag[aria-current]{background:#e6f1ea}
 .ag small{font-size:13px;font-weight:400;color:#5d574f}
@@ -76,12 +76,15 @@ textarea.in{min-height:128px;resize:vertical}
 .crumb{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;margin:-14px 0 10px}
 .right{display:flex;gap:16px;align-items:center;margin-left:auto}
 .narrow{display:none}
+.phoneBar{display:none}
 .sub{color:var(--soft)}
 .ws p.sub{margin-top:4px;overflow-wrap:anywhere}
 .card{margin-top:20px;padding:20px 22px;border:1px solid var(--sage);border-radius:18px;background:#fff}
+.card.read{max-width:none}
 .manual .panel .card{margin-top:24px;padding:0;border:0}
 .read{max-width:64ch;white-space:pre-wrap;overflow-wrap:anywhere}
 .gap,.ws p.gap{margin-top:24px}
+.reply{scroll-margin:20px}
 .mark{padding:1px 3px;border-bottom:2px solid #b42318;border-radius:3px;background:#fbefec;color:#b42318;font-weight:600}
 .markSoft{padding:1px 3px;border-bottom:2px solid #b7791f;border-radius:3px;background:#fbf5e8;color:#7a4f10;font-weight:600}
 
@@ -151,16 +154,16 @@ textarea.in{min-height:128px;resize:vertical}
  .agents .chat{display:none}
  .talk .panel{display:none}
  .talk .chat{display:grid;border:0}
- .agents .narrow{display:inline-flex}
+ .agents .narrow,.pick{display:inline-flex}
  .manual{grid-template-columns:300px minmax(0,1fr)}
 }
 @container (max-width:680px){
  .top{gap:8px;padding-inline:10px}
  .logo,.okPill{display:none}
- .pick{display:inline-flex}
  .agents,.manual{grid-template-columns:minmax(0,1fr)}
  .rail{display:none}
  .manual .list{border:0}
+ .phoneBar{display:block}
  .manual:not(.open) .panel,.open .list{display:none}
  .manual .narrow{display:inline-flex}
  .ws h1{font-size:24px}
@@ -168,8 +171,9 @@ textarea.in{min-height:128px;resize:vertical}
  .panel .bar{padding-inline:16px}
  .card{padding:16px 18px}
  .row{padding:13px 16px}
- .panel .bar .go,.panel .bar .wait{flex:1}
- .bar .b{padding-inline:16px}
+ .panel .bar .go,.panel .bar .wait,.choices button:first-child{flex:1}
+ .panel .bar .acts{gap:8px}
+ .bar .b{padding-inline:14px}
  .facts div,.two{grid-template-columns:minmax(0,1fr)}
  .facts div{gap:0}
 }
