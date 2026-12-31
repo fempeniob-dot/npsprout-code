@@ -42,16 +42,22 @@ export function StatusChip({ kind, status }: { kind: ChannelKind; status: Channe
   );
 }
 
+const openSupport = () => window.dispatchEvent(new CustomEvent('np:open-support'));
+
 export function ChannelsPanel({
-  channels, loading, error, crumb, onRetry, onOpenWebsite, onOpenChannel, onBack,
+  channels, loading, error, crumb, busy, err, onRetry, onOpenWebsite, onOpenChannel, onConnectTest, onBack,
 }: {
   channels: ChannelView[];
   loading: boolean;
   error: string;
   crumb: ReactNode;
+  busy: boolean;
+  /** Why the test number was not connected. */
+  err: string;
   onRetry: () => void;
   onOpenWebsite: () => void;
   onOpenChannel: (kind: ChannelKind) => void;
+  onConnectTest: () => void;
   onBack: () => void;
 }) {
   const byKind = new Map(channels.map(ch => [ch.kind, ch]));
@@ -60,7 +66,12 @@ export function ChannelsPanel({
   const actionFor = (ch: ChannelView) => {
     if (ch.kind === 'email' || ch.status === 'not_available') return null;
     if (ch.kind === 'website') return <Btn onClick={onOpenWebsite}>{ch.status === 'on' ? 'Settings' : 'Set up'}</Btn>;
-    if (ch.kind === 'sms') return ch.status === 'connected' ? null : <Btn onClick={() => window.dispatchEvent(new CustomEvent('np:open-support'))}>Ask for a number</Btn>;
+    if (ch.kind === 'sms') {
+      if (ch.status === 'connected' || ch.status === 'waiting') return null;
+      if (ch.status === 'needs_attention') return <Btn onClick={openSupport}>Ask for help</Btn>;
+      // The server says `canSimulate` only in a test copy, never in the live app.
+      return ch.canSimulate === true ? <Btn busy={busy} onClick={onConnectTest}>Connect test number</Btn> : <Btn onClick={openSupport}>Ask for a number</Btn>;
+    }
     const label = ch.status === 'connected' ? 'Manage' : ch.status === 'waiting' ? 'Check again' : ch.status === 'needs_attention' ? 'Fix' : 'Connect';
     return <Btn onClick={() => onOpenChannel(ch.kind)}>{label}</Btn>;
   };
@@ -85,7 +96,14 @@ export function ChannelsPanel({
                 <div className="min-w-0 flex-1">
                   <h2 className="font-display text-[18px] font-medium text-[#14362a]">{META[ch.kind].name}</h2>
                   <p className="text-[14px] text-[#6b655c]">{META[ch.kind].desc}</p>
-                  <StatusChip kind={ch.kind} status={ch.status} />
+                  {ch.kind === 'sms' ? (
+                    <div role="status">
+                      <StatusChip kind={ch.kind} status={ch.status} />
+                      {ch.status === 'connected' && ch.accountName && <p className="mt-1 text-[14px] text-[#2b2824]">Your number: {ch.accountName}</p>}
+                      {ch.status === 'needs_attention' && <p className="mt-1 text-[14px] text-[#2b2824]">Texts are not working right now. Our team can fix this for you.</p>}
+                    </div>
+                  ) : <StatusChip kind={ch.kind} status={ch.status} />}
+                  {ch.kind === 'sms' && err && <p role="alert" className={`mt-1 ${s.err}`}>{err}</p>}
                 </div>
                 {actionFor(ch)}
               </li>

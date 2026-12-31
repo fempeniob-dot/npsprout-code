@@ -6,13 +6,16 @@ import { prisma } from '@/lib/db';
 import { freeUserPreviewActive } from '@/lib/preview-actor';
 import { fakeProvidersEnabled, getInboxFlags } from '@/lib/messaging/flags';
 import {
+  connectPretendNumber,
   disconnectMemberChannel,
+  disconnectSmsNumber,
   ensureWebsiteChannel,
   listMemberChannels,
   previewMemberChannels,
   readWebsiteChatState,
   serializeChannelView,
 } from '@/lib/messaging/channels';
+import { pretendTextsEnabled } from '@/lib/messaging/providers/simulated';
 import { BuilderError } from '@/lib/visual-builder/server';
 import { changeSettings, NOT_CONFIRMED } from '@/lib/website-workspace/settings';
 import type { ChannelPatchRequest } from '@/lib/messaging/channel-contracts';
@@ -30,7 +33,7 @@ export async function GET() {
   return NextResponse.json(await listMemberChannels(userId), { status: 200, headers: HEADERS });
 }
 
-// PATCH /api/messaging/channels — toggle website chat draft switch or safely disconnect a channel.
+// PATCH /api/messaging/channels — toggle website chat draft switch, connect a pretend texting number, or safely disconnect a channel.
 export async function PATCH(req: NextRequest) {
   const session = await auth();
   const userId = session?.user?.id;
@@ -99,10 +102,16 @@ export async function PATCH(req: NextRequest) {
     if (!flags.sms) {
       return NextResponse.json({ error: 'Texting is not available yet.' }, { status: 403, headers: HEADERS });
     }
-    if (action === 'connect_simulated' && !fakeProvidersEnabled()) {
+    if (action === 'connect_simulated' && !pretendTextsEnabled()) {
       return NextResponse.json({ error: 'Simulated texting is not enabled.' }, { status: 403, headers: HEADERS });
     }
-    return NextResponse.json({ error: 'Texting setup is not enabled in this build yet.' }, { status: 403, headers: HEADERS });
+    try {
+      const r = action === 'disconnect' ? await disconnectSmsNumber(userId) : await connectPretendNumber(userId);
+      return NextResponse.json(r.ok ? { ok: true, channel: r.channel } : { error: r.error }, { status: r.ok ? 200 : 409, headers: HEADERS });
+    } catch (e) {
+      console.error('[messaging/channels]', e instanceof Error ? e.name : 'failed');
+      return NextResponse.json({ error: 'The texting number was not changed. Try again.' }, { status: 500, headers: HEADERS });
+    }
   }
 
   return NextResponse.json({ error: 'Unknown channel.' }, { status: 400, headers: HEADERS });

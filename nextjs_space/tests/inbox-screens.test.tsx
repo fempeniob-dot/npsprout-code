@@ -174,7 +174,7 @@ async function main() {
   assert(ui.canPress('Next: Lena') || ui.canPress('Next: Jordan')); await ui.more('Write again'); assert(ui.canPress('Send reply'));
 
   // ── Not sent, then sent once ──
-  server = fakeInbox(); server.state.fail['/emails/send'] = new Error('offline'); await start('manual', server); await ui.open('David Morales'); await ui.press('Reply to David'); await ui.type('ib-reply', 'Hello David'); await ui.press('Send reply'); ui.has('This was not sent.'); assert.equal(ui.every('textarea')[0].props.value, 'Hello David'); await ui.press('Try again'); ui.has('You replied just now');
+  server = fakeInbox(); server.state.fail['/emails/send'] = new Error('offline'); await start('manual', server); await ui.open('David Morales'); await ui.press('Reply to David'); await ui.type('ib-reply', 'Hello David'); await ui.press('Send reply'); ui.has('I cannot tell if this was sent.'); ui.lacks('This was not sent.'); assert.equal(ui.every('textarea')[0].props.value, 'Hello David'); await ui.press('Try again'); ui.has('You replied just now');
   const ids = server.calls.filter((call: any) => call.path.endsWith('/emails/send')).map((call: any) => call.body.requestId); assert.equal(ids[0], ids[1]); assert.equal(server.state.sent.length, 1);
   server = fakeInbox(); server.state.sandbox = 'maya@npsprout.example'; await start('manual', server); await ui.open('David Morales'); await ui.press('Reply to David'); await ui.type('ib-reply', 'Hello'); await ui.press('Send reply'); ui.has('Test mode is on. This went only to maya@npsprout.example, not to David.');
 
@@ -262,7 +262,7 @@ async function main() {
   chServer.state.fail['POST /api/messaging/threads/w2/reply'] = new Error('timeout');
   await ui.type('ib-reply', 'Yes, Tuesday evenings are open.');
   await ui.press('Send email');
-  ui.has('This was not sent.');
+  ui.has('I cannot tell if this was sent.'); ui.lacks('This was not sent.');
   assert.equal(ui.every('textarea')[0].props.value, 'Yes, Tuesday evenings are open.');
   await ui.press('Try again');
   ui.has('Sent by email');
@@ -364,7 +364,7 @@ async function main() {
   // "Try again" still sends the email
   webServer = fakeInboxChannels({ includeChannelsThreads: true }); webServer.ways.email = false; await writeMail(webServer); webServer.ways.email = true; await ui.press('Try again'); ui.has('Sent by email.'); assert.deepEqual(replies(webServer).map(one => one.via), ['email', 'email']); assert.equal(replies(webServer)[0].clientRequestId, replies(webServer)[1].clientRequestId);
   // No answer came back: the email may have gone, so the chat is not offered
-  webServer = fakeInboxChannels({ includeChannelsThreads: true }); webServer.state.fail['POST /api/messaging/threads/w2/reply'] = new Error('timeout'); await writeMail(webServer); ui.has('This was not sent.'); assert(!ui.canPress(ONLY)); ui.lacks(HOW);
+  webServer = fakeInboxChannels({ includeChannelsThreads: true }); webServer.state.fail['POST /api/messaging/threads/w2/reply'] = new Error('timeout'); await writeMail(webServer); ui.has('I cannot tell if this was sent.'); ui.lacks('This was not sent.'); assert(!ui.canPress(ONLY)); ui.lacks(HOW);
   // The chat is off: nothing is lost, and both ways are still there
   webServer = fakeInboxChannels({ includeChannelsThreads: true }); webServer.ways.email = false; webServer.ways.chat = false; await writeMail(webServer); await ui.press(ONLY);
   ui.has('Website chat is off, so this visitor cannot see your reply.'); assert.equal(ui.every('textarea')[0].props.value, words); assert(ui.canPress(ONLY)); assert(ui.canPress('Send email')); assert(!ui.canPress('Try again'), 'it is clear which button sends the email');
@@ -386,6 +386,90 @@ async function main() {
   assert.equal(chServer.threadBookings.get('fb1')?.length, 1);
   await ui.more('Join with another conversation'); ui.lacks('You can separate them later.'); await ui.type('ib-join', 't1'); await ui.press('Join them');
   assert.deepEqual(chServer.mergedPairs, [{ into: 'fb1', other: 't1' }]);
+
+  // ── Item 66 Part 2: the Texts row on the Channels screen ──
+  const textsRow = () => ui.every('li').find((one: any) => ui.inner(one).startsWith('Text messages'));
+  const inRow = (name: string) => textsRow().findAll((one: any) => one.type === 'button').some((one: any) => ui.inner(one) === name);
+  const channelsOf = async (sms: any, on = true) => {
+    const made = fakeInboxChannels({ includeChannelsThreads: true, flags: { sms: on } });
+    Object.assign(made.channels.find(one => one.kind === 'sms')!, sms); await start('manual', made); await ui.more('Channels', 'More: Inbox'); return made;
+  };
+  await channelsOf({}, false); assert(ui.inner(textsRow()).includes('Not available yet')); assert.equal(textsRow().findAll((one: any) => one.type === 'button').length, 0);
+  await channelsOf({ status: 'not_connected', canSimulate: false }); assert(ui.inner(textsRow()).includes('Not connected')); assert(!ui.canPress('Connect test number'), 'a member never sees the test number'); assert(inRow('Ask for a number')); await ui.press('Ask for a number'); assert(ui.heard.includes('np:open-support'));
+  await channelsOf({ status: 'waiting' }); assert(ui.inner(textsRow()).includes('Waiting')); assert(!inRow('Ask for a number'));
+  await channelsOf({ status: 'needs_attention', accountName: '(503) 555-0199', lastError: 'Texting credentials need attention.' }); assert(ui.inner(textsRow()).includes('Needs attention')); ui.has('Texts are not working right now.'); ui.lacks('credentials'); assert(!inRow('Ask for a number')); assert(inRow('Ask for help')); await ui.press('Ask for help'); assert(ui.heard.includes('np:open-support'));
+  await channelsOf({ status: 'connected', accountName: '(503) 555-0199' }); assert(ui.inner(textsRow()).includes('Connected')); assert(ui.inner(textsRow()).includes('(503) 555-0199')); assert.equal(textsRow().findAll((one: any) => one.type === 'button').length, 0);
+  // Only in a test copy: a made-up number, asked for once, with a clear answer when it is refused
+  const pretend = await channelsOf({ status: 'not_connected', canSimulate: true }); pretend.state.number = null; assert(!ui.canPress('Ask for a number'));
+  pretend.state.fail['PATCH /api/messaging/channels'] = { status: 403, body: { error: 'Simulated texting is not enabled.' } }; await ui.press('Connect test number'); ui.has('Simulated texting is not enabled.'); assert(ui.canPress('Connect test number'));
+  const connect = ui.every('button').find((one: any) => ui.inner(one) === 'Connect test number'); connect.props.onClick(); connect.props.onClick(); await ui.settle();
+  assert.deepEqual(pretend.channelCalls.filter(c => c.method === 'PATCH').map(c => c.body), [{ kind: 'sms', action: 'connect_simulated' }, { kind: 'sms', action: 'connect_simulated' }], 'the refused one, then one for two quick presses');
+  ui.lacks('Simulated texting is not enabled.'); assert(ui.inner(textsRow()).includes('(555) 019-0001')); assert(!ui.canPress('Connect test number'));
+  await ui.press('Inbox'); await ui.open('Jordan Sample'); assert(ui.canPress('Reply to Jordan'), 'texting works right away');
+
+  // ── Item 66 Part 2: send a text ──
+  let check8: (() => void) | null = null;
+  const texting = async (noWaiting = false) => {
+    const made = fakeInboxChannels({ flags: { sms: true }, noWaiting });
+    g.setInterval = (fn: () => void, ms: number) => { if (ms === INBOX_POLL_MS) check8 = fn; return realInterval(() => {}, 1e8); };
+    await start('manual', made); g.setInterval = realInterval; await ui.open('Jordan Sample'); return made;
+  };
+  const next8 = async () => { check8!(); await ui.settle(); }, box = () => ui.every('textarea')[0];
+  const jordan = (made: any) => made.db.texts.find((one: any) => one.id === 't1'), sends = (made: any) => made.channelCalls.filter((c: any) => c.method === 'POST' && c.path.includes('/threads/t1/reply')).map((c: any) => c.body);
+  let phone = await texting(); await ui.press('Reply to Jordan'); ui.has('0 of 1,600 characters'); assert.equal(box().props.maxLength, 1600);
+  await ui.type('ib-reply', 'x'.repeat(1600)); ui.has('1,600 of 1,600 characters'); assert.equal(box().props['aria-describedby'], 'ib-count');
+  // The phone company refuses it: the words stay, and Try again uses the same id
+  phone.ways.text = false; await ui.type('ib-reply', 'Yes, until 7.'); ui.has('13 of 1,600 characters'); await ui.press('Send text'); ui.has('This was not sent.'); ui.has('The phone company did not accept it.'); assert.equal(box().props.value, 'Yes, until 7.'); ui.lacks('Your last text was not sent.');
+  phone.ways.text = true; const again = ui.every('button').find((one: any) => ui.inner(one) === 'Try again'); assert(again.props['data-agent-send']); again.props.onClick(); again.props.onClick(); await ui.settle();
+  assert.equal(sends(phone).length, 2, 'two quick presses send once'); assert.equal(sends(phone)[0].clientRequestId, sends(phone)[1].clientRequestId); assert.equal(phone.state.sent.length, 1); assert.equal(jordan(phone).messages.filter((one: any) => one.direction === 'outbound').length, 1); ui.lacks('not sent'); assert(ui.canPress('Write another text'));
+
+  // ── Item 66 Part 2: a text that was sent fails later ──
+  const reads = () => phone.channelCalls.filter(c => c.method === 'GET' && c.path.endsWith('/threads/t1')).length;
+  await ui.press('Write another text'); await ui.type('ib-reply', 'Half a sent');
+  jordan(phone).messages.at(-1).deliveryStatus = 'failed'; ui.lacks('not sent'); await next8();
+  ui.has(', not sent'); ui.has('Your last text was not sent.'); assert.equal(box().props.value, 'Half a sent', 'the words being typed stay'); assert(ui.canPress('Send text'));
+  let seen = reads(); await next8(); assert.equal(reads(), seen, 'nothing is on its way, so the conversation is not loaded again');
+  await ui.press('Send text'); ui.lacks('Your last text was not sent.');
+  // The check itself fails: the conversation and the words stay on the screen
+  await ui.press('Write another text'); await ui.type('ib-reply', 'More words'); phone.state.fail['GET /api/messaging/threads/t1'] = { status: 500, body: { error: 'Down.' } }; await next8(); ui.lacks('This message did not open'); assert.equal(box().props.value, 'More words');
+  jordan(phone).messages.at(-1).deliveryStatus = 'delivered'; await next8(); seen = reads(); await next8(); assert.equal(reads(), seen, 'a delivered text cannot fail any more');
+  // After "Mark as unread" the check never loads it again
+  phone = await texting(); await ui.press('Reply to Jordan'); await ui.type('ib-reply', 'Yes.'); await ui.press('Send text'); await ui.more('Mark as unread'); seen = reads(); await next8(); assert.equal(reads(), seen); assert(jordan(phone).unreadCount > 0);
+
+  // ── Item 66 Part 2: the list shows a reply that failed, also when the conversation is closed and read ──
+  const LOST = 'Your reply was not sent', inGroup = (made: any, line: string, group: string) => { const text = ui.every('section').map((one: any) => ui.inner(one)).filter((one: string) => one.includes('Jordan Sample')).pop() || ''; assert(text.startsWith(group), `Jordan is under ${group}`); assert.equal(ui.inner(ui.row('Jordan Sample')).includes(line), true, line); assert.equal(jordan(made).unreadCount, 0, 'it was read'); };
+  for (const missing of [false, true]) {
+    phone = await texting(missing); await ui.press('Inbox'); await next8(); inGroup(phone, 'Text message', 'Earlier'); ui.lacks(LOST);
+    await ui.open('Jordan Sample'); await ui.press('Reply to Jordan'); await ui.type('ib-reply', 'Yes, until 7.'); await ui.press('Send text'); await ui.press('Inbox'); inGroup(phone, 'Text message', 'Earlier');
+    jordan(phone).messages.at(-1).deliveryStatus = 'failed'; await next8();
+    if (missing) { inGroup(phone, 'Text message', 'Earlier'); ui.lacks(LOST); continue; }
+    inGroup(phone, LOST, 'Waiting for you'); assert(!ui.inner(ui.row('Jordan Sample')).includes('Waiting for your reply'));
+    await ui.open('Jordan Sample'); ui.has('Your last text was not sent.'); await ui.more('Mark as unread'); assert(ui.inner(ui.row('Jordan Sample')).includes(LOST));
+    await ui.open('Jordan Sample'); await ui.press('Write another text'); await ui.type('ib-reply', 'Until 7 today.'); await ui.press('Send text'); await ui.press('Inbox'); inGroup(phone, 'Text message', 'Earlier'); ui.lacks(LOST);
+    // An archived conversation is not put back on the list of things to do
+    jordan(phone).messages.at(-1).deliveryStatus = 'failed'; jordan(phone).status = 'closed'; await next8(); assert(!ui.row('Jordan Sample'));
+    const shows = ui.every('select').find((one: any) => one.props['aria-label'] === 'Show'); shows.props.onChange({ target: { value: 'archived' } }); await ui.settle(); assert(ui.row('Jordan Sample')); ui.lacks(LOST);
+  }
+  // A possible crisis keeps its own line and stays first
+  phone = fakeInboxChannels({ crisis: true, flags: { sms: true } }); const danger: any = phone.db.texts.find((one: any) => one.id === 'cr1');
+  danger.unreadCount = 0; danger.messages.push({ ...danger.messages[0], id: 'mcr3', direction: 'outbound', authorType: 'staff', deliveryStatus: 'failed', createdAt: new Date().toISOString() });
+  jordan(phone).messages.push({ ...jordan(phone).messages[0], id: 'x9', direction: 'outbound', authorType: 'staff', deliveryStatus: 'failed', createdAt: new Date().toISOString() });
+  await start('manual', phone); assert(topRow().includes(PIN)); assert(!topRow().includes(LOST)); assert(ui.inner(ui.row('Jordan Sample')).includes(LOST));
+
+  // ── Item 66 Part 2: a lost connection is described in one way, also while nothing can be reached ──
+  phone = await texting(); await ui.press('Reply to Jordan'); await ui.type('ib-reply', 'Are you there?'); phone.state.fail['POST /api/messaging/threads/t1/reply'] = new Error('offline'); phone.state.fail['GET /api/messaging/threads/t1'] = new Error('offline'); await ui.press('Send text');
+  ui.has('I cannot tell if this was sent.'); ui.lacks('This was not sent.'); ui.lacks('did not open'); assert.equal(box().props.value, 'Are you there?'); await ui.press('Try again'); assert.equal(phone.state.sent.length, 1); assert.equal(sends(phone)[0].clientRequestId, sends(phone)[1].clientRequestId); ui.lacks('I cannot tell');
+  server = fakeInbox(); await start('manual', server); await ui.press('New email'); await ui.type('ib-to', 'c3'); await ui.type('ib-subject', 'Hello'); await ui.type('ib-text', 'A note.'); await ui.press('Check and send'); server.state.fail['/emails/send'] = new Error('offline'); await ui.press('Send email'); ui.has('I cannot tell if this was sent.'); ui.lacks('This was not sent.'); await ui.press('Try again'); assert.equal(server.state.sent.length, 1);
+
+  // ── Item 66 Part 2: STOP and START ──
+  const texted = (made: any, id: string, body: string, consent: string) => { const one = jordan(made); one.contact.smsConsent = consent; one.lastMessageAt = new Date(Date.now() + Number(id)).toISOString(); one.messages.push({ id: `in${id}`, direction: 'inbound', kind: 'message', body, channel: null, authorType: 'contact', authorName: null, deliveryStatus: 'received', error: null, createdAt: one.lastMessageAt }); };
+  phone = await texting(); await ui.press('Reply to Jordan'); await ui.type('ib-reply', 'One more thing'); texted(phone, '1000', 'STOP', 'opted_out'); await next8();
+  ui.has('Jordan asked not to get texts, so you cannot text back here.'); assert(!ui.canPress('Send text') && !ui.canPress('Reply to Jordan') && !ui.canPress('Write another text')); assert.equal(ui.every('textarea').length, 0);
+  await ui.press('More'); assert(!ui.canPress('Saved replies')); assert(ui.canPress('Add a private note')); await ui.press('More');
+  texted(phone, '2000', 'START', 'opted_in'); await next8(); assert.equal(box().props.value, 'One more thing', 'the words come back when texts are allowed again'); assert(ui.canPress('Send text'));
+  // STOP arrives between two checks: the server refuses, and the screen says why
+  jordan(phone).contact.smsConsent = 'opted_out'; await ui.press('Send text'); assert.equal(phone.state.sent.length, 0); ui.has('Jordan asked not to get texts'); assert(!ui.canPress('Try again'));
+  await start('manual', chServer); await ui.open('Sam Rivera');
 
   // ── Item 66 Part 1: Channels screen, Website chat setup, Disconnect confirm ──
   await ui.press('Inbox');

@@ -30,7 +30,7 @@ export function fakeInboxChannels(options: {
     { kind: 'facebook', status: flags.meta ? 'connected' : 'not_available', accountName: 'Willow Street Psychiatry (sample Page)' },
     { kind: 'instagram', status: flags.meta ? 'needs_attention' : 'not_available', lastError: null },
     { kind: 'whatsapp', status: 'not_available' },
-    { kind: 'sms', status: flags.sms ? 'not_connected' : 'not_available' },
+    { kind: 'sms', status: flags.sms ? 'not_connected' : 'not_available', canSimulate: false },
     { kind: 'email', status: 'connected', accountName: 'maya@npsprout.example' },
   ];
   const staff = [
@@ -46,7 +46,7 @@ export function fakeInboxChannels(options: {
   const threadBookings = new Map<string, { id: string; startsAt: string; status: string; source: string; note: string | null; createdAt: string }[]>();
   const requestIds = new Set<string>();
   /** Switched off in a test, a reply comes back as not sent, the way the server answers it. */
-  const ways = { email: true, chat: true };
+  const ways = { email: true, chat: true, text: true };
   const channelCalls: { method: string; path: string; body?: any }[] = [];
   const mergedPairs: { into: string; other: string }[] = [];
 
@@ -108,9 +108,11 @@ export function fakeInboxChannels(options: {
     const messages: any[] = t.messages || [];
     return newest(messages.filter(one => one.direction === 'inbound')) > newest(messages.filter(one => one.direction !== 'inbound' && one.authorType === 'staff' && ['sent', 'delivered'].includes(one.deliveryStatus)));
   };
+  /** The newest reply from a person failed. */
+  const replyFailed = (t: any) => (t.messages || []).filter((one: any) => one.direction !== 'inbound' && one.authorType === 'staff').at(-1)?.deliveryStatus === 'failed';
   const withExtras = (t: any) => ({
     ...t,
-    ...(options.noWaiting ? {} : { waiting: isWaiting(t) }),
+    ...(options.noWaiting ? {} : { waiting: isWaiting(t), replyFailed: replyFailed(t) }),
     notes: threadNotes.get(t.id) ?? t.notes ?? [],
     bookings: threadBookings.get(t.id) ?? t.bookings ?? [],
     calls: t.calls ?? [],
@@ -148,6 +150,12 @@ export function fakeInboxChannels(options: {
           ch.needsPublish = body.enabled && !ch.live;
           return ok({ ok: true, channel: ch, live: !!ch.live, needsPublish: !!ch.needsPublish });
         }
+        if (body.action === 'connect_simulated') {
+          if (!ch.canSimulate) return fail(403, 'Simulated texting is not enabled.');
+          Object.assign(ch, { status: 'connected', accountName: '(555) 019-0001' });
+          base.state.number = '+15550190001';
+          return ok({ ok: true, channel: ch });
+        }
         if (body.action === 'disconnect') {
           ch.status = 'not_connected';
           ch.accountName = null;
@@ -175,8 +183,9 @@ export function fakeInboxChannels(options: {
         if (reqId && requestIds.has(reqId)) {
           return ok({ ok: true, deliveryStatus: 'sent', deduplicated: true, warning: null, thread: withExtras(one) });
         }
+        if (one.channel === 'sms' && one.contact.smsConsent === 'opted_out') return fail(400, 'This contact replied STOP; texting them again is blocked.');
         const via = body.via || 'channel';
-        const status = via === 'email' && !ways.email ? 'failed' : (one.channel === 'web' && via === 'channel' && !ways.chat) || !base.state.connected ? 'not_connected' : 'sent';
+        const status = (via === 'email' && !ways.email) || (one.channel === 'sms' && !ways.text) ? 'failed' : (one.channel === 'web' && via === 'channel' && !ways.chat) || !base.state.connected ? 'not_connected' : 'sent';
         if (reqId && status === 'sent') requestIds.add(reqId);
         // The same reply sent again uses its own row again.
         const before = (one.messages as any[]).findIndex(row => row.clientRequestId && row.clientRequestId === body.clientRequestId);
@@ -188,7 +197,7 @@ export function fakeInboxChannels(options: {
           deliveryStatus: status, error: null, createdAt: new Date().toISOString(),
         });
         if (status === 'sent') base.state.sent.push({ to: via === 'email' ? (one.contact as any).email : one.contact.phone, body: body.body, via, clientRequestId: body.clientRequestId });
-        return ok({ ok: true, deliveryStatus: status, warning: status === 'sent' ? null : status === 'failed' ? 'The email service did not accept it.' : one.channel === 'web' && !ways.chat ? 'Website chat is off, so this visitor cannot see your reply.' : 'Texting is not connected yet.', thread: withExtras(one) });
+        return ok({ ok: true, deliveryStatus: status, warning: status === 'sent' ? null : status === 'failed' ? (one.channel === 'sms' ? 'The phone company did not accept it.' : 'The email service did not accept it.') : one.channel === 'web' && !ways.chat ? 'Website chat is off, so this visitor cannot see your reply.' : 'Texting is not connected yet.', thread: withExtras(one) });
       }
       if (sub === 'notes' && method === 'POST') {
         const list = threadNotes.get(id) ?? [];

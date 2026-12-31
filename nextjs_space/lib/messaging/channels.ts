@@ -1,11 +1,12 @@
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { cleanOrigins, newWidgetKey } from '@/lib/brand-voice/admin';
 import { DEFAULT_TEMPLATES, DEFAULT_TONE } from '@/lib/brand-voice/playbook';
 import { connectedOrigin } from '@/lib/custom-domain/server';
 import { getNpMailbox } from '@/lib/np-inbox/mailbox';
 import { fakeProvidersEnabled, getInboxFlags, type InboxFlags } from './flags';
-import { twilioConfigured } from './twilio';
+import { formatPhone, twilioConfigured } from './twilio';
+import { pretendNumberFor, pretendTextsEnabled } from './providers/simulated';
 import type { ChannelKind, ChannelStatus, ChannelView, ChannelsResponse } from './channel-contracts';
 
 type DbLike = typeof prisma | Prisma.TransactionClient;
@@ -203,11 +204,11 @@ export function serializeChannelView(
     canSimulate: boolean;
     channel?: SafeChannelRow | null;
     websiteState?: WebsiteChatState;
-    smsNumber?: string | null;
+    sms?: { number: string; provider: string } | null;
     mailbox?: { address: string | null; live: boolean } | null;
   },
 ): ChannelView {
-  const { flags, canSimulate, channel, websiteState, smsNumber, mailbox } = opts;
+  const { flags, canSimulate, channel, websiteState, sms, mailbox } = opts;
 
   if (kind === 'website') {
     if (!flags.webChat) {
@@ -229,12 +230,14 @@ export function serializeChannelView(
 
   if (kind === 'sms') {
     if (!flags.sms) return { kind: 'sms', status: 'not_available', accountName: null, canSimulate: false };
-    if (smsNumber) {
-      const ok = canSimulate || twilioConfigured();
+    // A pretend number exists only in pretend mode. A real number is not used there.
+    const pretend = sms?.provider === 'simulated';
+    if (sms && (canSimulate || !pretend)) {
+      const ok = canSimulate ? pretend : twilioConfigured();
       return {
         kind: 'sms',
         status: ok ? 'connected' : 'needs_attention',
-        accountName: smsNumber,
+        accountName: formatPhone(sms.number),
         lastError: ok ? null : 'Texting credentials need attention.',
         canSimulate,
       };
@@ -277,14 +280,14 @@ export async function listMemberChannels(
   env: Record<string, string | undefined> = process.env,
 ): Promise<ChannelsResponse> {
   const flags = getInboxFlags(env);
-  const canSimulate = fakeProvidersEnabled(env);
+  const canSimulate = fakeProvidersEnabled(env), canSimulateTexts = pretendTextsEnabled(env);
   const [rows, sms, mailbox, websiteState] = await Promise.all([
     prisma.brandVoiceChannel.findMany({
       where: { userId },
       orderBy: { createdAt: 'asc' },
       select: { id: true, kind: true, name: true, widgetKey: true, status: true, lastError: true, meta: true },
     }),
-    prisma.msgPhoneNumber.findUnique({ where: { userId }, select: { number: true } }),
+    prisma.msgPhoneNumber.findUnique({ where: { userId }, select: { number: true, provider: true } }),
     getNpMailbox(userId),
     readWebsiteChatState(userId),
   ]);
@@ -296,10 +299,10 @@ export async function listMemberChannels(
   const channels = kinds.map((kind) =>
     serializeChannelView(kind, {
       flags,
-      canSimulate,
+      canSimulate: kind === 'sms' ? canSimulateTexts : canSimulate,
       channel: byKind.get(kind) ?? null,
       websiteState,
-      smsNumber: sms?.number ?? null,
+      sms,
       mailbox,
     }),
   );
@@ -318,4 +321,32 @@ export async function disconnectMemberChannel(
   });
   const flags = getInboxFlags(env);
   return serializeChannelView(kind, { flags, canSimulate: fakeProvidersEnabled(env), channel: null });
+}
+
+type SmsChange = { ok: true; channel: ChannelView } | { ok: false; error: string };
+const smsView = (sms: { number: string; provider: string } | null) => serializeChannelView('sms', { flags: getInboxFlags(), canSimulate: pretendTextsEnabled(), sms });
+
+/** Gives the member one pretend number of their own. Asking again returns the same one. */
+export async function connectPretendNumber(userId: string): Promise<SmsChange> {
+  if (!pretendTextsEnabled()) return { ok: false, error: 'Simulated texting is not enabled.' };
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const existing = await prisma.msgPhoneNumber.findUnique({ where: { userId }, select: { number: true, provider: true } });
+    if (existing && existing.provider !== 'simulated') return { ok: false, error: 'This practice already has a texting number.' };
+    if (existing) return { ok: true, channel: smsView(existing) };
+    try {
+      const made = await prisma.msgPhoneNumber.create({ data: { userId, number: pretendNumberFor(userId, attempt), provider: 'simulated' }, select: { number: true, provider: true } });
+      return { ok: true, channel: smsView(made) };
+    } catch (e) {
+      // Taken by another member, or a second press was a moment earlier: look again, then try the next number.
+      if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')) throw e;
+    }
+  }
+  return { ok: false, error: 'No test number is free. Try again.' };
+}
+
+/** Removes a pretend number; the conversations stay. A real number is kept: without it, a STOP could no longer be matched to this practice. */
+export async function disconnectSmsNumber(userId: string): Promise<SmsChange> {
+  await prisma.msgPhoneNumber.deleteMany({ where: { userId, provider: 'simulated' } });
+  const real = await prisma.msgPhoneNumber.findUnique({ where: { userId }, select: { number: true } });
+  return real ? { ok: false, error: 'Ask our team to disconnect this number.' } : { ok: true, channel: smsView(null) };
 }
