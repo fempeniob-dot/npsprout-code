@@ -2,7 +2,7 @@
 // Channels screen, Website chat setup, and channel management panels matching the approved inbox-channels design.
 import type { ReactNode } from 'react';
 import { Acts, Btn, BtnLink, Head, Popup, kit as s } from '@/components/workspace-kit/kit';
-import type { ChannelKind, ChannelStatus, ChannelView } from '@/lib/messaging/channel-contracts';
+import type { ChannelConnectResult, ChannelKind, ChannelStatus, ChannelView, MetaSignInKind } from '@/lib/messaging/channel-contracts';
 
 const META: Record<ChannelKind, { name: string; desc: string }> = {
   website: { name: 'Website chat', desc: 'A chat button on your NP Sprout website.' },
@@ -73,7 +73,7 @@ export function ChannelsPanel({
       return ch.canSimulate === true ? <Btn busy={busy} onClick={onConnectTest}>Connect test number</Btn> : <Btn onClick={openSupport}>Ask for a number</Btn>;
     }
     const label = ch.status === 'connected' ? 'Manage' : ch.status === 'waiting' ? 'Check again' : ch.status === 'needs_attention' ? 'Fix' : 'Connect';
-    return <Btn onClick={() => onOpenChannel(ch.kind)}>{label}</Btn>;
+    return <Btn onClick={() => onOpenChannel(ch.kind)}>{label}{ch.kind !== 'whatsapp' && <span className="sr-only"> {META[ch.kind].name}</span>}</Btn>;
   };
 
   return {
@@ -198,22 +198,47 @@ export function renderWebsiteChat({
   };
 }
 
+/** Why the sign-in did not connect the channel, with what to do next. */
+function whyNot(kind: MetaSignInKind, result: ChannelConnectResult): string {
+  const page = kind === 'facebook';
+  switch (result) {
+    case 'missing_permission': return 'You did not allow every permission that NP Sprout needs. Connect again and allow each one.';
+    case 'no_account': return page ? 'You did not share a Facebook Page. Connect again and choose the Page for your practice.' : 'You did not share a professional Instagram account. Connect again and choose the one for your practice.';
+    case 'several_accounts': return page ? 'You shared more than one Page. Connect again and choose only one.' : 'You shared more than one account. Connect again and choose only one.';
+    case 'already_used': return `This ${page ? 'Page' : 'account'} is already connected to another practice. If it is yours, ask our team for help.`;
+    case 'expired': return 'This sign-in can no longer be used. Connect again to start a new one.';
+    default: return 'Something went wrong during the sign-in. Connect again.';
+  }
+}
+
 export function renderChannelManage({
-  kind, channel, crumb, busy, err, confirmDrop, onConfirmDrop, onDisconnect, onBack, onInbox,
+  kind, channel, loading, loadError, result, crumb, busy, err, confirmDrop, onConfirmDrop, onDisconnect, onConnect, onRetry, onBack, onInbox,
 }: {
   kind: Exclude<ChannelKind, 'website' | 'email' | 'sms'>;
   channel: ChannelView | undefined;
+  /** The channel list has not answered yet, so nothing is known. */
+  loading: boolean;
+  loadError: string;
+  /** How the sign-in ended, when the member just came back from it. The channel list decides what is true. */
+  result: ChannelConnectResult | null;
   crumb: ReactNode;
   busy: boolean;
   err: string;
   confirmDrop: boolean;
   onConfirmDrop: (open: boolean) => void;
   onDisconnect: () => void;
+  onConnect: (kind: MetaSignInKind) => void;
+  onRetry: () => void;
   onBack: () => void;
   onInbox: () => void;
 }): { body: ReactNode; bar: ReactNode } {
   const name = META[kind].name;
   const status = channel?.status || 'not_available';
+  const signIn: MetaSignInKind | null = kind === 'whatsapp' ? null : kind;
+  const toChannels = <Btn onClick={onBack}>Back to channels</Btn>, problem = err && <p role="alert" className={`mt-3 ${s.err}`}>{err}</p>;
+
+  if (loading) return { body: <>{crumb}<Head title={name} /><p role="status" className={s.card}><span className={s.spin} /> Checking the connection</p></>, bar: <Acts>{toChannels}</Acts> };
+  if (loadError && !channel) return { body: <>{crumb}<Head title={name} /><p role="alert" className={`mt-3 ${s.err}`}>{loadError}</p></>, bar: <Acts><Btn go onClick={onRetry}>Try again</Btn>{toChannels}</Acts> };
 
   if (status === 'connected') {
     return {
@@ -242,6 +267,23 @@ export function renderChannelManage({
     };
   }
 
+  // A stopped sign-in is not a mistake: a channel that already needs attention just shows that again.
+  if (signIn && result && status !== 'not_available' && !(result === 'cancelled' && status === 'needs_attention')) {
+    const used = result === 'already_used';
+    return {
+      body: (
+        <>
+          {crumb}
+          {result === 'cancelled'
+            ? <Head title={`${name} is not connected yet`} sub="You stopped the sign-in. Nothing changed." />
+            : <><Head title={`${name} did not connect`} sub="Nothing changed." /><p className={s.card}>{whyNot(signIn, result)}</p></>}
+          {problem}
+        </>
+      ),
+      bar: <Acts>{used ? <Btn go onClick={openSupport}>Ask for help</Btn> : <Btn go busy={busy} onClick={() => onConnect(signIn)}>Connect again</Btn>}{toChannels}</Acts>,
+    };
+  }
+
   if (status === 'needs_attention') {
     return {
       body: (
@@ -251,9 +293,10 @@ export function renderChannelManage({
           <p className={s.card}>
             {channel?.lastError || 'The permission for NP Sprout has ended. Connect again to receive messages. Your earlier conversations stay in the inbox.'}
           </p>
+          {problem}
         </>
       ),
-      bar: <Acts><Btn go onClick={onBack}>Back to channels</Btn></Acts>,
+      bar: signIn ? <Acts><Btn go busy={busy} onClick={() => onConnect(signIn)}>Connect again</Btn>{toChannels}</Acts> : <Acts><Btn go onClick={onBack}>Back to channels</Btn></Acts>,
     };
   }
 
@@ -285,8 +328,9 @@ export function renderChannelManage({
           <p>You sign in with {provider} and allow NP Sprout to read and send your practice&apos;s messages. NP Sprout never asks for your password or a code to paste.</p>
           <p className="mt-2">Do not use {name} to send or ask for health information.</p>
         </div>
+        {problem}
       </>
     ),
-    bar: <Acts><Btn go onClick={onBack}>Back to channels</Btn></Acts>,
+    bar: signIn ? <Acts><Btn go busy={busy} onClick={() => onConnect(signIn)}>{signIn === 'facebook' ? 'Continue to Facebook' : 'Continue to Instagram'}</Btn><Btn onClick={onBack}>Cancel</Btn></Acts> : <Acts><Btn go onClick={onBack}>Back to channels</Btn></Acts>,
   };
 }

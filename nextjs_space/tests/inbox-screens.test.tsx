@@ -471,6 +471,100 @@ async function main() {
   jordan(phone).contact.smsConsent = 'opted_out'; await ui.press('Send text'); assert.equal(phone.state.sent.length, 0); ui.has('Jordan asked not to get texts'); assert(!ui.canPress('Try again'));
   await start('manual', chServer); await ui.open('Sam Rivera');
 
+  // ── Item 66 Part 3: connect Messenger and Instagram ──
+  const went: string[] = [], cleaned: string[] = [];
+  g.window.location = { origin: 'https://app.npsprout.example', href: '', assign: (to: string) => went.push(to) }; g.window.history = { replaceState: (_: unknown, __: string, to: string) => cleaned.push(to) };
+  const greens = () => ui.every('button').filter((one: any) => /\bgo\b/.test(one.props.className || '')).map((one: any) => ui.inner(one));
+  const twice = async (name: string) => { const one = ui.every('button').filter((node: any) => ui.inner(node) === name)[0]; assert(one, name); one.props.onClick(); one.props.onClick(); await ui.settle(); };
+  const asks = (made: any) => made.channelCalls.filter((c: any) => c.path === '/api/messaging/channels/connect').map((c: any) => c.body);
+  const metaRow = (name: string) => ui.every('li').find((one: any) => ui.inner(one).startsWith(name)).findAll((one: any) => one.type === 'button')[0];
+  const metaServer = (status: string, extra: any = {}) => { const made = fakeInboxChannels({ includeChannelsThreads: true, flags: { meta: true } }); for (const kind of ['facebook', 'instagram']) Object.assign(made.channels.find(one => one.kind === kind)!, { status, accountName: null, lastError: null }, extra); return made; };
+  const channelPage = async (made: any, name: string) => { went.length = 0; await start('manual', made); await ui.more('Channels', 'More: Inbox'); metaRow(name).props.onClick(); await ui.settle(); };
+  for (const [name, button, need, by] of [['Messenger', 'Continue to Facebook', 'You need a Facebook Page that you manage for your practice.', 'Meta'], ['Instagram', 'Continue to Instagram', 'You need a professional Instagram account for your practice.', 'Instagram']]) {
+    const made = metaServer('not_connected'); if (name === 'Instagram') made.signIn.authorizeUrl = 'https://www.instagram.com/oauth/authorize?state=made-up';
+    await channelPage(made, name); ui.has(`Connect ${name}`); ui.has(need); ui.has(`You sign in with ${by}`); assert.deepEqual(greens(), [button], 'one main button'); assert.equal(ui.every('input').length, 0);
+    await ui.press('Cancel'); ui.has('Choose where messages come from.'); assert.equal(asks(made).length, 0);
+    metaRow(name).props.onClick(); await ui.settle(); await twice(button);
+    assert.deepEqual(asks(made), [{ kind: name === 'Messenger' ? 'facebook' : 'instagram' }], 'two quick presses ask once'); assert.deepEqual(went, [made.signIn.authorizeUrl]);
+  }
+  // Only Facebook, Instagram or our own address
+  for (const [to, fine] of [['/inbox/pretend?x=1', true], ['https://app.npsprout.example/api/pretend', true], ['https://facebook.com.evil.example/', false], ['http://www.facebook.com/', false], ['https://www.facebook.com@evil.example/', false], ['https://www.facebook.com:444/', false], ['//evil.example/x', false], ['/\\evil.example', false], ['javascript:alert(1)', false], ['https://m.facebook.com/', false], ['', false], [undefined, false], [{}, false]] as const) {
+    const made = metaServer('not_connected'); made.signIn.authorizeUrl = to; await channelPage(made, 'Messenger'); await ui.press('Continue to Facebook');
+    if (fine) { assert.deepEqual(went, [new URL(to as string, 'https://app.npsprout.example').href]); continue; }
+    assert.deepEqual(went, [], `never goes to ${String(to)}`); ui.has('Messenger did not connect'); ui.has('Nothing changed.'); assert.deepEqual(greens(), ['Connect again']);
+  }
+  // The server refuses: its reason is shown, and the button can be pressed again. The list decides if it is connected after all.
+  let meta = metaServer('not_connected'); await channelPage(meta, 'Messenger'); meta.state.fail['POST /api/messaging/channels/connect'] = { status: 403, body: { error: 'Changes cannot be saved in preview mode.' } }; await ui.press('Continue to Facebook'); ui.has('Changes cannot be saved in preview mode.'); assert.deepEqual(went, []); await ui.press('Continue to Facebook'); assert.equal(went.length, 1);
+  meta = metaServer('not_connected'); await channelPage(meta, 'Messenger'); Object.assign(meta.channels.find(one => one.kind === 'facebook')!, { status: 'connected', accountName: 'Willow Street (sample Page)' }); await ui.press('Continue to Facebook'); ui.has('Messenger is connected'); assert.deepEqual(went, []);
+  // The member leaves while the server is still answering: nothing takes them away
+  meta = metaServer('not_connected'); let letGo = () => {}; const lazy = { ...meta, fetch: async (to: string, init?: any) => { if (String(to).endsWith('/connect')) await new Promise<void>(done => { letGo = done; }); return meta.fetch(to, init); } };
+  await channelPage(lazy, 'Messenger'); await ui.press('Continue to Facebook'); await ui.press('Cancel'); letGo(); await ui.settle(); assert.deepEqual(went, []); ui.has('Choose where messages come from.');
+  metaRow('Messenger').props.onClick(); await ui.settle(); await ui.press('Continue to Facebook'); letGo(); await ui.settle(); assert.equal(went.length, 1);
+
+  // ── Item 66 Part 3: coming back from the sign-in ──
+  const comeBack = async (status: string, query: string, made = metaServer(status, status === 'connected' ? { accountName: 'Willow Street (sample Page)' } : {})) => { went.length = 0; cleaned.length = 0; g.window.location.href = `https://app.npsprout.example/inbox?view=manual&${query}`; await start('manual', made, `&${query}`); return made; };
+  await comeBack('connected', 'connect=facebook&result=connected'); ui.has('Messenger is connected'); ui.has('Willow Street (sample Page)'); ui.has('24 hours after their last message'); assert.deepEqual(cleaned, ['/inbox?view=manual'], 'both are gone from the address'); assert.deepEqual(greens(), ['Back to inbox']);
+  await comeBack('not_connected', 'connect=facebook&result=connected'); ui.lacks('Messenger is connected'); ui.has('Messenger did not connect');
+  await comeBack('connected', 'connect=instagram&result=expired'); ui.has('Instagram is connected'); ui.lacks('did not connect');
+  await comeBack('not_available', 'connect=instagram&result=failed'); ui.has('Instagram is not available yet');
+  for (const [kind, result, says, main] of [
+    ['facebook', 'several_accounts', 'You shared more than one Page. Connect again and choose only one.', 'Connect again'], ['instagram', 'several_accounts', 'You shared more than one account.', 'Connect again'],
+    ['facebook', 'no_account', 'You did not share a Facebook Page.', 'Connect again'], ['instagram', 'no_account', 'You did not share a professional Instagram account.', 'Connect again'],
+    ['facebook', 'missing_permission', 'You did not allow every permission', 'Connect again'], ['facebook', 'expired', 'This sign-in can no longer be used.', 'Connect again'], ['facebook', 'failed', 'Something went wrong during the sign-in.', 'Connect again'],
+    ['facebook', 'already_used', 'This Page is already connected to another practice.', 'Ask for help'], ['instagram', 'already_used', 'This account is already connected to another practice.', 'Ask for help'],
+  ]) { await comeBack('not_connected', `connect=${kind}&result=${result}`); ui.has(`${kind === 'facebook' ? 'Messenger' : 'Instagram'} did not connect`); ui.has(says); assert.deepEqual(greens(), [main], result); assert(ui.canPress('Back to channels')); }
+  let returned = await comeBack('not_connected', 'connect=facebook&result=cancelled'); ui.has('Messenger is not connected yet'); ui.has('You stopped the sign-in. Nothing changed.'); ui.lacks('did not connect'); assert(!ui.every('p').some((one: any) => one.props.role === 'alert')); await twice('Connect again'); assert.equal(asks(returned).length, 1); assert.equal(went.length, 1);
+  await comeBack('needs_attention', 'connect=facebook&result=cancelled'); ui.has('Messenger needs attention'); assert.deepEqual(greens(), ['Connect again']);
+  // It is shown once
+  await comeBack('not_connected', 'connect=facebook&result=failed'); await ui.press('Back to channels'); metaRow('Messenger').props.onClick(); await ui.settle(); ui.has('Connect Messenger'); ui.lacks('did not connect');
+  // Values that we do not know are ignored
+  for (const query of ['connect=whatsapp&result=connected', 'connect=facebook&result=hello', 'connect=facebook', 'result=failed', 'connect=toString&result=toString']) { await comeBack('connected', query); ui.lacks('is connected'); ui.lacks('did not connect'); ui.has('waiting for you'); assert.deepEqual(cleaned, ['/inbox?view=manual']); }
+  await start('manual', metaServer('connected')); assert.equal(cleaned.length, 1, 'a normal address is left alone');
+  // The list does not load: nothing is claimed
+  const down = metaServer('connected'); down.state.fail['GET /api/messaging/channels'] = { status: 500, body: { error: 'The channels did not load.' } }; await comeBack('', 'connect=facebook&result=connected', down); ui.has('The channels did not load.'); ui.lacks('is connected'); await ui.press('Try again'); ui.has('Messenger is connected');
+  // Back button of the browser: the page it kept can be used again
+  returned = metaServer('not_connected'); await channelPage(returned, 'Messenger'); await ui.press('Continue to Facebook'); assert(!ui.canPress('Continue to Facebook') || ui.every('button').some((one: any) => one.props.disabled)); g.window.dispatchEvent(Object.assign(new g.CustomEvent('pageshow'), { persisted: true })); await ui.settle(); await ui.press('Continue to Facebook'); assert.equal(went.length, 2);
+
+  // ── Item 66 Part 3: needs attention, and Disconnect ──
+  meta = metaServer('needs_attention', { lastError: 'The permission for NP Sprout has ended.' }); await channelPage(meta, 'Instagram'); ui.has('Instagram needs attention'); ui.has('The permission for NP Sprout has ended.'); assert.deepEqual(greens(), ['Connect again']); assert(ui.canPress('Back to channels')); await twice('Connect again'); assert.deepEqual(asks(meta), [{ kind: 'instagram' }]);
+  meta = metaServer('connected', { accountName: 'Willow Street (sample Page)' }); await channelPage(meta, 'Messenger'); await ui.press('Disconnect'); ui.has('Disconnect Messenger?'); assert(greens().includes('Keep connected')); assert(!greens().includes('Disconnect')); await twice('Disconnect'); assert.deepEqual(meta.channelCalls.filter(c => c.method === 'PATCH').map(c => c.body), [{ kind: 'facebook', action: 'disconnect' }]); ui.has('Choose where messages come from.');
+  // WhatsApp stays as it is
+  meta = metaServer('not_connected'); Object.assign(meta.channels.find(one => one.kind === 'whatsapp')!, { status: 'not_connected' }); await channelPage(meta, 'WhatsApp'); ui.has('Connect WhatsApp'); assert.deepEqual(greens(), ['Back to channels']);
+
+  // ── Item 66 Part 3: conversations in Messenger and Instagram ──
+  let checkMeta: (() => void) | null = null;
+  const metaThread = async (who = 'Sam Rivera') => {
+    const made = metaServer('connected'); g.setInterval = (fn: () => void, ms: number) => { if (ms === INBOX_POLL_MS) checkMeta = fn; return realInterval(() => {}, 1e8); };
+    await start('manual', made); g.setInterval = realInterval; await ui.open(who); return made;
+  };
+  const checkNow = async () => { checkMeta!(); await ui.settle(); }, samOf = (made: any) => made.db.texts.find((one: any) => one.id === 'fb1'), samReplies = (made: any) => made.channelCalls.filter((c: any) => c.method === 'POST' && c.path.endsWith('/threads/fb1/reply')).map((c: any) => c.body), samReads = (made: any) => made.channelCalls.filter((c: any) => c.method === 'GET' && c.path.endsWith('/threads/fb1')).length;
+  const CLOSED = "You can't reply now. Messenger allows a reply for 24 hours after their last message. You can write again when Sam does.";
+  let dm = await metaThread(); const closing = new Date(samOf(dm).window.closesAt); ui.has(`You can reply until ${closing.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}${closing.toDateString() === new Date().toDateString() ? '' : ' tomorrow'}.`);
+  let readsNow = samReads(dm); await checkNow(); assert.equal(samReads(dm), readsNow, 'an open conversation with nothing on its way is not loaded again');
+  // The time ends while the screen is open: the box closes at the next check, and the words stay
+  await ui.press('Reply to Sam'); await ui.type('ib-reply', 'Yes, we do.'); samOf(dm).window.closesAt = new Date(Date.now() - 1000).toISOString();
+  // (the screen learned the old time, so it reads again when that time has passed)
+  const realNow = Date.now; Date.now = () => realNow() + 25 * 3600000; await checkNow(); Date.now = realNow;
+  ui.has(CLOSED); assert.equal(ui.every('textarea').length, 0); ui.has('Your reply, not sent'); ui.has('Yes, we do.'); ui.lacks('template'); assert(!ui.canPress('Send reply') && !ui.canPress('Try again')); await ui.press('More'); assert(!ui.canPress('Saved replies')); await ui.press('More');
+  samOf(dm).window.closesAt = new Date(Date.now() + 3600000).toISOString(); samOf(dm).lastMessageAt = new Date().toISOString(); await checkNow(); assert.equal(ui.every('textarea')[0].props.value, 'Yes, we do.', 'they wrote again, so the words are back in the box'); ui.lacks('Your reply, not sent');
+  // The time ends between two checks: the server refuses, the screen says why, and the words stay
+  samOf(dm).window.closesAt = new Date(Date.now() - 1000).toISOString(); await ui.press('Send reply'); ui.has('This was not sent.'); ui.has(CLOSED); assert.equal(ui.text().split(CLOSED).length, 2, 'the reason is there once'); ui.has('Your reply, not sent'); ui.has('Yes, we do.'); assert.equal(dm.state.sent.length, 0);
+  // A closed Instagram conversation
+  dm = await metaThread('Casey'); ui.has('You can write again when Casey does.'); ui.lacks('Your reply, not sent'); assert(!ui.canPress('Reply to Casey')); await ui.press('More'); assert(!ui.canPress('Saved replies')); assert(ui.canPress('Archive')); ui.lacks('template'); await ui.press('More');
+  // A failed reply: the same id on "Try again", and no offer to connect while the channel is fine
+  dm = await metaThread(); dm.ways.meta = false; await ui.press('Reply to Sam'); await ui.type('ib-reply', 'Yes, we do.'); await ui.press('Send reply'); ui.has('This was not sent.'); assert.equal(ui.every('textarea')[0].props.value, 'Yes, we do.'); assert(!ui.canPress('Connect Messenger again'));
+  // The permission ended: a way to "Connect again", also when the first failure had another reason
+  Object.assign(dm.channels.find(one => one.kind === 'facebook')!, { status: 'needs_attention', lastError: 'The permission for NP Sprout has ended.' }); await ui.press('Try again'); assert(ui.canPress('Connect Messenger again')); assert.deepEqual(greens(), ['Try again']);
+  await ui.press('Connect Messenger again'); ui.has('Messenger needs attention'); assert.deepEqual(greens(), ['Connect again']); assert.equal(asks(dm).length, 0, 'opening it does not sign in yet');
+  await ui.press('Channels'); await ui.press('Inbox'); await ui.open('Sam Rivera'); assert.equal(ui.every('textarea')[0].props.value, 'Yes, we do.', 'the words are still there'); assert(ui.canPress('Connect Messenger again'));
+  Object.assign(dm.channels.find(one => one.kind === 'facebook')!, { status: 'connected' }); dm.ways.meta = true; await twice('Send reply'); assert.equal(samReplies(dm).length, 3); assert.equal(new Set(samReplies(dm).map((one: any) => one.clientRequestId)).size, 1); assert.equal(dm.state.sent.length, 1); assert(!ui.canPress('Connect Messenger again'));
+  // It fails later, or nobody can tell
+  await ui.press('Write again'); await ui.type('ib-reply', 'Half a sent'); samOf(dm).messages.at(-1).deliveryStatus = 'failed'; await checkNow(); ui.has('Your last reply was not sent.'); ui.lacks('Your last text'); assert.equal(ui.every('textarea')[0].props.value, 'Half a sent');
+  dm.state.fail['POST /api/messaging/threads/fb1/reply'] = new Error('offline'); await ui.press('Send reply'); ui.has('I cannot tell if this was sent.'); ui.lacks('This was not sent.'); await ui.press('Try again'); const lastTwo = samReplies(dm).slice(-2); assert.equal(lastTwo[0].clientRequestId, lastTwo[1].clientRequestId); assert.equal(dm.state.sent.length, 2);
+  // Nobody can tell, and then the time ends: the words stay, and the screen does not say that they were not sent
+  dm = await metaThread(); await ui.press('Reply to Sam'); await ui.type('ib-reply', 'Yes, we do.'); dm.state.fail['POST /api/messaging/threads/fb1/reply'] = new Error('offline'); await ui.press('Send reply'); samOf(dm).window.closesAt = new Date(Date.now() - 1000).toISOString(); Date.now = () => realNow() + 25 * 3600000; await checkNow(); Date.now = realNow; ui.has(CLOSED); ui.has('I cannot tell if this was sent.'); ui.has('Yes, we do.'); ui.lacks('not sent');
+  await start('manual', chServer); await ui.open('Sam Rivera');
+
   // ── Item 66 Part 1: Channels screen, Website chat setup, Disconnect confirm ──
   await ui.press('Inbox');
   await ui.more('Channels', 'More: Inbox');
@@ -494,7 +588,7 @@ async function main() {
   ui.lacks('Visitors do not see it.'); ui.has('Off in your draft. Visitors still see it.'); assert.equal(ui.link('Open website builder'), '/my-website?live=1');
   // Manage connected Facebook Page -> Disconnect confirm keeps earlier conversations
   await ui.press('Channels');
-  await ui.press('Manage');
+  await ui.press('Manage Messenger');
   ui.has('Messenger is connected');
   await ui.press('Disconnect');
   ui.has('Earlier conversations stay in the inbox.');

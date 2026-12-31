@@ -38,6 +38,30 @@ export type ChannelPatchRequest =
   | { kind: 'sms'; action: 'connect_simulated' | 'disconnect' }
   | { kind: 'facebook' | 'instagram' | 'whatsapp'; action: 'disconnect' };
 
+/** Channels a member connects by signing in with Meta (Part 3). */
+export type MetaSignInKind = 'facebook' | 'instagram';
+
+/** POST /api/messaging/channels/connect. The member never sends a token, a code or a password. */
+export type ChannelConnectRequest = { kind: MetaSignInKind };
+/** The browser goes to this address in the same tab. The sign-in proof stays in an httpOnly cookie. */
+export type ChannelConnectResponse = { authorizeUrl: string };
+
+/**
+ * After the sign-in the member returns to /inbox?connect=<MetaSignInKind>&result=<ChannelConnectResult>.
+ * Nothing else is ever in that address: no token, code, account name or provider error.
+ */
+export const CHANNEL_CONNECT_RESULTS = [
+  'connected',
+  'cancelled', // closed or refused the sign-in
+  'missing_permission', // signed in, but did not allow a permission we need
+  'no_account', // no Page or professional account was shared
+  'several_accounts', // more than one Page was shared, so we do not guess
+  'already_used', // the account belongs to another practice
+  'expired', // the sign-in took too long or was already used
+  'failed',
+] as const;
+export type ChannelConnectResult = (typeof CHANNEL_CONNECT_RESULTS)[number];
+
 export type ContactSummary = {
   id: string;
   phone: string | null;

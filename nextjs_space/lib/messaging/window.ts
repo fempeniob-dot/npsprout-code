@@ -1,15 +1,15 @@
 /**
  * IN-02 — Meta's 24-hour customer-service window.
  *
- * On Messenger (fb) and WhatsApp (wa) a business may send free-form text only
- * within 24 hours of the contact's last inbound message. After that, Messenger
- * has to wait for the contact to write again; WhatsApp may send a pre-approved
- * template message. SMS and website chat have no such rule.
+ * On Messenger (fb), Instagram (ig) and WhatsApp (wa) a business may send free-form
+ * text only within 24 hours of the contact's last inbound message on that channel.
+ * After that, Messenger and Instagram have to wait for the contact to write again;
+ * WhatsApp may send a pre-approved template message. SMS and website chat have no such rule.
  */
 
 export const WINDOW_MS = 24 * 60 * 60 * 1000;
 
-export const WINDOW_CHANNELS = new Set(['fb', 'wa']);
+export const WINDOW_CHANNELS = new Set(['fb', 'ig', 'wa']);
 
 export type MessagingWindow = {
   /** Whether the 24-hour rule applies to this channel at all. */
@@ -26,7 +26,14 @@ export type MessagingWindow = {
   explanation: string | null;
 };
 
-export function messagingWindow(channel: string, lastInboundAt: Date | null, now: Date = new Date()): MessagingWindow {
+/** Messenger and Instagram: the approved words. `name` is the contact's name, when we know it. */
+function closedUntilTheyWrite(channel: string, name?: string | null) {
+  const who = name?.trim();
+  return `You can't reply now. ${channel === 'ig' ? 'Instagram' : 'Messenger'} allows a reply for 24 hours after their last message. You can write again when ${who ? `${who} does` : 'they do'}.`;
+}
+
+/** `lastInboundAt` must be the person's last message on this same channel: a text never opens the Messenger window. */
+export function messagingWindow(channel: string, lastInboundAt: Date | null, now: Date = new Date(), name?: string | null): MessagingWindow {
   if (!WINDOW_CHANNELS.has(channel)) {
     return { applies: false, open: true, closesAt: null, lastInboundAt: lastInboundAt?.toISOString() ?? null, templatesAllowed: false, explanation: null };
   }
@@ -40,7 +47,7 @@ export function messagingWindow(channel: string, lastInboundAt: Date | null, now
       templatesAllowed,
       explanation: templatesAllowed
         ? 'This contact has not messaged you on WhatsApp yet, so only an approved template can be sent.'
-        : 'This contact has not messaged you on Messenger yet. Meta only allows replies within 24 hours of their last message.',
+        : closedUntilTheyWrite(channel, name),
     };
   }
   const closesAt = new Date(lastInboundAt.getTime() + WINDOW_MS);
@@ -55,7 +62,7 @@ export function messagingWindow(channel: string, lastInboundAt: Date | null, now
       ? null
       : templatesAllowed
         ? 'It has been more than 24 hours since this contact last messaged you, so WhatsApp only allows an approved template until they write back.'
-        : 'It has been more than 24 hours since this contact last messaged you. Messenger blocks new messages until they write back.',
+        : closedUntilTheyWrite(channel, name),
   };
 }
 

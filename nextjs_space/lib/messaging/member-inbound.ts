@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db';
 import { classifyByRules } from '@/lib/brand-voice/safety';
 import { detectCrisis, flagCrisis } from './alerts';
 import { toE164 } from './twilio';
+import { isPretendId, pretendMetaEnabled } from './providers/simulated-meta';
 import type { ThreadChannel, WidgetMessageView } from './channel-contracts';
 
 /** Approved member-mode website chat greeting (no automated-assistant claim). */
@@ -49,6 +50,48 @@ export function parseVisitorContact(raw: unknown): { type: 'email'; value: strin
   return e164 ? { type: 'phone', value: e164 } : null;
 }
 
+type DbLike = typeof prisma | Prisma.TransactionClient;
+/** Each server has one database connection. Wait for it longer than the usual 2 seconds. */
+const PATIENT = { maxWait: 6_000, timeout: 6_000 };
+const isDuplicate = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
+
+/** Text the database can always save: without empty characters and broken halves of a character. */
+const cleanText = (text: string) =>
+  (text || '').trim().slice(0, 4000).replace(/\u0000/g, '').replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD');
+
+/** Meta's own time of the message. One that lies in the future, or cannot be read, becomes now, so it never keeps the 24 hours open for longer. */
+function safeTime(at: Date | undefined): Date {
+  const now = new Date();
+  return at && at.getTime() > 0 && at <= now ? at : now;
+}
+
+/**
+ * Messenger and Instagram: the key we save with each message. It names our account row and the person as that account knows them.
+ * So a reply goes to the right person through the right account, also after contacts were joined or the practice moved to another Page.
+ * It also keeps two practices apart when Meta gives both sides of one conversation the same message id.
+ */
+export const metaMessageKey = (accountId: string, personId: string, mid: string) => `meta:${accountId}:${encodeURIComponent(personId)}:${mid}`;
+export function metaPersonOf(key: string | null | undefined): { accountId: string; personId: string } | null {
+  const m = /^meta:([^:]+):([^:]+):/.exec(key ?? '');
+  return m ? { accountId: m[1], personId: decodeURIComponent(m[2]) } : null;
+}
+
+/** A disconnected account is not used. A pretend account counts only in pretend mode, and a real one only outside it. */
+export const accountUsable = (row: { status: string; externalId: string | null }) =>
+  row.status !== 'disabled' && !!row.externalId && isPretendId(row.externalId) === pretendMetaEnabled();
+
+/** The contact this one belongs to now, however many times the member joined contacts. */
+type ContactRow = NonNullable<Awaited<ReturnType<typeof prisma.msgContact.findFirst>>>;
+async function currentContact<T extends { id: string; mergedIntoId: string | null }>(contact: T, userId: string): Promise<T | ContactRow> {
+  let now: T | ContactRow = contact;
+  for (let step = 0; now.mergedIntoId && step < 20; step++) {
+    const next: ContactRow | null = await prisma.msgContact.findFirst({ where: { id: now.mergedIntoId, userId } });
+    if (!next) break;
+    now = next;
+  }
+  return now;
+}
+
 async function resolveMemberContact(args: {
   userId: string;
   externalChannel: ThreadChannel;
@@ -62,11 +105,7 @@ async function resolveMemberContact(args: {
     where: { userId_externalChannel_externalId: { userId, externalChannel, externalId } },
   });
   if (existing) {
-    let target = existing;
-    if (existing.mergedIntoId) {
-      const primary = await prisma.msgContact.findFirst({ where: { id: existing.mergedIntoId, userId } });
-      if (primary) target = primary;
-    }
+    let target = await currentContact(existing, userId);
     if (cleanName && !target.name) {
       target = await prisma.msgContact.update({ where: { id: target.id }, data: { name: cleanName } });
     }
@@ -102,8 +141,8 @@ async function findOrCreateMemberConversation(args: {
   channelAccountId: string;
   channel: ThreadChannel;
   at: Date;
-}) {
-  const openThreads = await prisma.msgConversation.findMany({
+}, db: DbLike = prisma) {
+  const openThreads = await db.msgConversation.findMany({
     where: { userId: args.userId, contactId: args.contactId, status: 'open' },
     orderBy: { lastMessageAt: 'desc' },
   });
@@ -114,7 +153,7 @@ async function findOrCreateMemberConversation(args: {
     null;
   if (found) return found;
 
-  return prisma.msgConversation.create({
+  return db.msgConversation.create({
     data: {
       userId: args.userId,
       contactId: args.contactId,
@@ -143,28 +182,24 @@ export type MemberInboundResult =
 /**
  * Routes an inbound message from a member-owned BrandVoiceChannel into `MsgContact`, `MsgConversation`,
  * and `MsgMessage`. Makes ZERO AI calls; runs deterministic crisis/emergency rules synchronously.
+ * The thread and the message are saved together or not at all, so a repeat after a failure finishes the work.
  */
 export async function recordMemberInboundMessage(input: MemberInboundInput): Promise<MemberInboundResult> {
-  const body = (input.text || '').trim().slice(0, 4000);
+  const body = cleanText(input.text);
   if (!body) return { ok: false, reason: 'Empty message' };
-  const receivedAt = input.receivedAt ?? new Date();
+  const receivedAt = safeTime(input.receivedAt);
   const threadChannel = channelKindToThreadChannel(input.channel.kind);
+  const social = threadChannel === 'fb' || threadChannel === 'ig';
+  const sid = input.providerSid && social ? metaMessageKey(input.channel.id, input.externalUserId, input.providerSid) : input.providerSid || null;
 
-  if (input.providerSid) {
-    const dupe = await prisma.msgMessage.findUnique({
-      where: { providerSid: input.providerSid },
-      select: { conversationId: true, conversation: { select: { contactId: true } } },
-    });
-    if (dupe) {
-      return {
-        ok: true,
-        conversationId: dupe.conversationId,
-        contactId: dupe.conversation.contactId,
-        duplicate: true,
-        crisis: false,
-      };
-    }
-  }
+  const already = async (): Promise<MemberInboundResult | null> => {
+    const dupe = sid
+      ? await prisma.msgMessage.findUnique({ where: { providerSid: sid }, select: { conversationId: true, conversation: { select: { contactId: true } } } })
+      : null;
+    return dupe ? { ok: true, conversationId: dupe.conversationId, contactId: dupe.conversation.contactId, duplicate: true, crisis: false } : null;
+  };
+  const dupe = await already();
+  if (dupe) return dupe;
 
   const contact = await resolveMemberContact({
     userId: input.channel.userId,
@@ -173,63 +208,63 @@ export async function recordMemberInboundMessage(input: MemberInboundInput): Pro
     displayName: input.displayName,
   });
 
-  const conversation = await findOrCreateMemberConversation({
-    userId: input.channel.userId,
-    contactId: contact.id,
-    channelAccountId: input.channel.id,
-    channel: threadChannel,
-    at: receivedAt,
-  });
-
   const crisis = isCrisisOrEmergency(body);
-  const ops: Prisma.PrismaPromise<unknown>[] = [
-    prisma.msgMessage.create({
-      data: {
-        conversationId: conversation.id,
-        direction: 'inbound',
-        kind: 'message',
-        body,
-        channel: conversation.channels.length > 0 ? threadChannel : null,
-        authorType: 'contact',
-        providerSid: input.providerSid ?? null,
-        deliveryStatus: 'received',
-        createdAt: receivedAt,
-      },
-    }),
-    prisma.msgConversation.update({
-      where: { id: conversation.id },
-      data: {
-        lastMessageAt: receivedAt,
-        lastPreview: body.slice(0, 160),
-        unreadCount: { increment: 1 },
-        status: 'open',
-        channelAccountId: input.channel.id,
-        // Saved together with the message, so the thread is marked even when the alert below fails.
-        ...(crisis ? { crisisAt: receivedAt, tags: conversation.tags.includes('crisis') ? conversation.tags : [...conversation.tags, 'crisis'] } : {}),
-        ...(conversation.channels.length > 0 && conversation.channel !== threadChannel ? { channel: threadChannel } : {}),
-      },
-    }),
-  ];
-
-  if (crisis && threadChannel === 'web') {
-    ops.push(
-      prisma.msgMessage.create({
+  let conversation: { id: string };
+  try {
+    conversation = await prisma.$transaction(async (tx) => {
+      // Holds the contact until the end, so two messages at the same moment do not open two threads.
+      await tx.msgContact.update({ where: { id: contact.id }, data: { updatedAt: new Date() } });
+      const thread = await findOrCreateMemberConversation({ userId: input.channel.userId, contactId: contact.id, channelAccountId: input.channel.id, channel: threadChannel, at: receivedAt }, tx);
+      // Meta can deliver late and out of order. An older message is added, but does not change what is newest in the thread.
+      const newest = receivedAt >= thread.lastMessageAt;
+      const latestTheyWrote = !(await tx.msgMessage.findFirst({ where: { conversationId: thread.id, direction: 'inbound', kind: 'message', createdAt: { gt: receivedAt } }, select: { id: true } }));
+      await tx.msgMessage.create({
         data: {
-          conversationId: conversation.id,
-          direction: 'outbound',
-          kind: 'crisis_notice',
-          body: MEMBER_CRISIS_NOTICE_TEXT,
-          channel: conversation.channels.length > 0 ? threadChannel : null,
-          authorType: 'system',
-          authorName: 'System',
-          deliveryStatus: 'delivered',
-          createdAt: new Date(receivedAt.getTime() + 1),
+          conversationId: thread.id,
+          direction: 'inbound',
+          kind: 'message',
+          body,
+          channel: thread.channels.length > 0 ? threadChannel : null,
+          authorType: 'contact',
+          providerSid: sid,
+          deliveryStatus: 'received',
+          createdAt: receivedAt,
         },
-      }),
-    );
+      });
+      await tx.msgConversation.update({
+        where: { id: thread.id },
+        data: {
+          ...(newest ? { lastMessageAt: receivedAt, lastPreview: body.slice(0, 160) } : {}),
+          unreadCount: { increment: 1 },
+          status: 'open',
+          // Saved together with the message, so the thread is marked even when the alert below fails.
+          ...(crisis ? { crisisAt: receivedAt, tags: thread.tags.includes('crisis') ? thread.tags : [...thread.tags, 'crisis'] } : {}),
+          ...(latestTheyWrote ? { channelAccountId: input.channel.id } : {}),
+          ...(latestTheyWrote && thread.channels.length > 0 && thread.channel !== threadChannel ? { channel: threadChannel } : {}),
+        },
+      });
+      if (crisis && threadChannel === 'web') {
+        await tx.msgMessage.create({
+          data: {
+            conversationId: thread.id,
+            direction: 'outbound',
+            kind: 'crisis_notice',
+            body: MEMBER_CRISIS_NOTICE_TEXT,
+            channel: thread.channels.length > 0 ? threadChannel : null,
+            authorType: 'system',
+            authorName: 'System',
+            deliveryStatus: 'delivered',
+            createdAt: new Date(receivedAt.getTime() + 1),
+          },
+        });
+      }
+      return thread;
+    }, PATIENT);
+  } catch (e) {
+    const saved = isDuplicate(e) ? await already() : null;
+    if (saved) return saved;
+    throw e;
   }
-
-  await prisma.$transaction(ops);
 
   if (crisis) {
     try {
@@ -242,53 +277,91 @@ export async function recordMemberInboundMessage(input: MemberInboundInput): Pro
   return { ok: true, conversationId: conversation.id, contactId: contact.id, crisis };
 }
 
-/** Records an echo typed directly in Meta's native inbox for a member-owned channel (zero AI calls). */
+/** What `replyToThread` saves when Meta gave no clear answer. The echo of that message then settles it. */
+export const META_UNSURE = 'We could not confirm that this reply was sent. Look at the conversation in Messenger or Instagram before you write it again.';
+/** Sent along with a Messenger reply and returned in its echo, so the echo finds its own row. */
+export const metaReplyTag = (messageId: string) => `np-reply:${messageId}`;
+const squash = (text: string) => text.normalize('NFC').replace(/\s+/g, ' ').trim();
+/** Meta's time of an echo is the time of sending, so it lies close to the moment we saved the reply. */
+const ECHO_NEAR_MS = 5 * 60 * 1000;
+
+/**
+ * Records a reply typed in Meta's own inbox for a member-owned channel (zero AI calls). Every message id from Meta ends up on exactly
+ * one row: an echo of our own reply that comes before its id was saved gives that waiting row its id ('own'). If the waiting row turns
+ * out to belong to another id, `replyToThread` puts this one on a row of its own, so a typed reply is never lost.
+ */
 export async function recordMemberMetaEcho(input: {
   channel: { id: string; userId: string; kind: string };
   recipientId: string;
   text: string;
   mid: string;
   at?: Date;
+  metadata?: string | null;
+  fromOurApp?: boolean;
 }): Promise<'own' | 'recorded' | 'ignored'> {
-  const body = (input.text || '').trim().slice(0, 4000);
+  const body = cleanText(input.text);
   if (!body) return 'ignored';
-  const existing = await prisma.msgMessage.findUnique({ where: { providerSid: input.mid }, select: { id: true } });
-  if (existing) return 'own';
+  const { userId } = input.channel;
+  const sid = metaMessageKey(input.channel.id, input.recipientId, input.mid);
+  if (await prisma.msgMessage.findUnique({ where: { providerSid: sid }, select: { id: true } })) return 'own';
 
-  const at = input.at ?? new Date();
+  const at = safeTime(input.at);
   const threadChannel = channelKindToThreadChannel(input.channel.kind);
-  const contact = await resolveMemberContact({
-    userId: input.channel.userId,
-    externalChannel: threadChannel,
-    externalId: input.recipientId,
+  const known = await prisma.msgContact.findUnique({
+    where: { userId_externalChannel_externalId: { userId, externalChannel: threadChannel, externalId: input.recipientId } },
+    select: { id: true, mergedIntoId: true },
   });
-  const conversation = await findOrCreateMemberConversation({
-    userId: input.channel.userId,
-    contactId: contact.id,
-    channelAccountId: input.channel.id,
-    channel: threadChannel,
-    at,
-  });
+  if (known) {
+    const contactId = (await currentContact(known, userId)).id;
+    const waiting = await prisma.msgMessage.findMany({
+      where: { direction: 'outbound', authorType: 'staff', kind: 'message', providerSid: null, deliveryStatus: { in: ['queued', 'failed'] }, conversation: { userId, contactId } },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, body: true, channel: true, deliveryStatus: true, error: true, createdAt: true, conversation: { select: { channel: true } } },
+    });
+    const own = waiting.find((m) => {
+      if ((m.channel ?? m.conversation.channel) !== threadChannel) return false;
+      if (m.deliveryStatus === 'failed' && m.error !== META_UNSURE) return false;
+      if (input.metadata) return input.metadata === metaReplyTag(m.id);
+      if (Math.abs(at.getTime() - m.createdAt.getTime()) > ECHO_NEAR_MS) return false;
+      // Messenger returns our tag, so there the same words without a tag were typed by hand. Instagram has no tag.
+      return (input.fromOurApp || threadChannel === 'ig') && squash(m.body) === squash(body);
+    });
+    if (own) {
+      try {
+        const claimed = await prisma.msgMessage.updateMany({ where: { id: own.id, providerSid: null }, data: { providerSid: sid, deliveryStatus: 'sent', error: null } });
+        if (claimed.count) return 'own';
+      } catch (e) {
+        if (isDuplicate(e)) return 'own';
+        throw e;
+      }
+    }
+  }
 
-  await prisma.$transaction([
-    prisma.msgMessage.create({
-      data: {
-        conversationId: conversation.id,
-        direction: 'outbound',
-        kind: 'message',
-        body,
-        channel: conversation.channels.length > 0 ? threadChannel : null,
-        authorType: 'staff',
-        providerSid: input.mid,
-        deliveryStatus: 'sent',
-        createdAt: at,
-      },
-    }),
-    prisma.msgConversation.update({
-      where: { id: conversation.id },
-      data: { lastMessageAt: at, lastPreview: body.slice(0, 160), unreadCount: 0, channelAccountId: input.channel.id },
-    }),
-  ]);
+  const contact = await resolveMemberContact({ userId, externalChannel: threadChannel, externalId: input.recipientId });
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.msgContact.update({ where: { id: contact.id }, data: { updatedAt: new Date() } });
+      const thread = await findOrCreateMemberConversation({ userId, contactId: contact.id, channelAccountId: input.channel.id, channel: threadChannel, at }, tx);
+      await tx.msgMessage.create({
+        data: {
+          conversationId: thread.id,
+          direction: 'outbound',
+          kind: 'message',
+          body,
+          channel: thread.channels.length > 0 ? threadChannel : null,
+          authorType: 'staff',
+          providerSid: sid,
+          deliveryStatus: 'sent',
+          createdAt: at,
+        },
+      });
+      // An echo that is older than the person's newest message does not mark that message as read.
+      if (at >= thread.lastMessageAt) await tx.msgConversation.update({ where: { id: thread.id }, data: { lastMessageAt: at, lastPreview: body.slice(0, 160), unreadCount: 0 } });
+    }, PATIENT);
+  } catch (e) {
+    if (isDuplicate(e)) return 'own';
+    throw e;
+  }
   return 'recorded';
 }
 

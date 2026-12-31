@@ -8,8 +8,8 @@ import type { ChannelKind } from './playbook';
 
 export const graphVersion = () => process.env.META_GRAPH_VERSION || 'v24.0';
 // Overridable only so the test suite can point sends at a local Graph-shaped server.
-const facebookHost = () => process.env.META_GRAPH_BASE || 'https://graph.facebook.com';
-const instagramHost = () => process.env.META_INSTAGRAM_GRAPH_BASE || 'https://graph.instagram.com';
+export const facebookHost = () => process.env.META_GRAPH_BASE || 'https://graph.facebook.com';
+export const instagramHost = () => process.env.META_INSTAGRAM_GRAPH_BASE || 'https://graph.instagram.com';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -32,6 +32,21 @@ export function verifySignature(rawBody: string | Buffer, header: string | null,
   if (!secret || !header || !header.startsWith('sha256=')) return false;
   const expected = `sha256=${crypto.createHmac('sha256', secret).update(rawBody).digest('hex')}`;
   return safeEqual(header, expected);
+}
+
+/**
+ * The signature of a real webhook. Instagram Login has an app secret of its own, and Meta's pages do not say which of the two signs
+ * its events, so that secret is accepted too, but only when it is set and only for Instagram events.
+ */
+export function verifyWebhookSignature(rawBody: string, header: string | null): boolean {
+  if (verifySignature(rawBody, header)) return true;
+  const instagramSecret = process.env.META_INSTAGRAM_APP_SECRET;
+  if (!instagramSecret || !verifySignature(rawBody, header, instagramSecret)) return false;
+  try {
+    return obj(JSON.parse(rawBody)).object === 'instagram';
+  } catch {
+    return false;
+  }
 }
 
 export function appSecretProof(token: string, secret = process.env.META_APP_SECRET): string | null {
@@ -68,6 +83,8 @@ export interface MetaEvent {
   appId: string | null;
   timestamp: number;
   type: 'message' | 'postback';
+  /** Messenger only: what we sent along with our own message (`SendArgs.metadata`), returned in its echo. */
+  metadata?: string;
 }
 
 type Json = Record<string, unknown>;
@@ -97,7 +114,7 @@ export function parseWebhook(body: unknown): MetaEvent[] {
         const text = str(message.text) || str(obj(message.quick_reply).payload) || (attachments.length ? `[${attachments.join(', ')} attachment]` : '');
         const mid = str(message.mid);
         if (!mid || !text) continue;
-        out.push({ object, entryId: str(entry.id), senderId, recipientId, mid, text, isEcho: Boolean(message.is_echo), appId: str(message.app_id) || null, timestamp, type: 'message' });
+        out.push({ object, entryId: str(entry.id), senderId, recipientId, mid, text, isEcho: Boolean(message.is_echo), appId: str(message.app_id) || null, timestamp, type: 'message', ...(str(message.metadata) ? { metadata: str(message.metadata) } : {}) });
       } else if (item.postback) {
         const text = str(postback.title) || str(postback.payload);
         if (!text) continue;
@@ -110,7 +127,7 @@ export function parseWebhook(body: unknown): MetaEvent[] {
 
 export type SendResult =
   | { ok: true; messageId: string }
-  | { ok: false; error: string; code?: number; authError?: boolean; rateLimited?: boolean; windowClosed?: boolean };
+  | { ok: false; error: string; code?: number; authError?: boolean; rateLimited?: boolean; windowClosed?: boolean; /** Meta may have sent it: there was no clear answer. */ uncertain?: boolean };
 
 export function interpretGraphError(status: number, body: unknown): Extract<SendResult, { ok: false }> {
   const err = obj(obj(body).error);
@@ -120,7 +137,7 @@ export function interpretGraphError(status: number, body: unknown): Extract<Send
   if (code === 190 || status === 401) return { ok: false, code, authError: true, error: `Meta rejected the access token (reconnect this channel): ${message}` };
   if (status === 429 || code === 4 || code === 17 || code === 32 || code === 613) return { ok: false, code, rateLimited: true, error: `Meta rate limit reached, try again shortly: ${message}` };
   if (code === 10 || subcode === 2018278 || subcode === 2534022) return { ok: false, code, windowClosed: true, error: `Outside Meta's messaging window: ${message}` };
-  return { ok: false, code, error: message };
+  return { ok: false, code, error: message, ...(status >= 500 ? { uncertain: true } : {}) };
 }
 
 export interface SendArgs {
@@ -131,11 +148,13 @@ export interface SendArgs {
   recipientId: string;
   text: string;
   window: Extract<WindowCheck, { ok: true }>;
+  /** Messenger returns this in the echo of the message. Instagram does not document it, so it is not sent there. */
+  metadata?: string;
 }
 
 /** Builds the Send API request for the channel (exported for tests). */
 export function buildSendRequest(args: SendArgs): { url: string; body: Json } {
-  const body: Json = { recipient: { id: args.recipientId }, message: { text: args.text } };
+  const body: Json = { recipient: { id: args.recipientId }, message: { text: args.text, ...(args.metadata && args.kind === 'facebook' ? { metadata: args.metadata } : {}) } };
   if (args.window.messagingType === 'MESSAGE_TAG') { body.messaging_type = 'MESSAGE_TAG'; body.tag = args.window.tag; }
   else if (args.kind === 'facebook' || args.authMode !== 'instagram') body.messaging_type = 'RESPONSE';
   const query = new URLSearchParams({ access_token: args.token });
@@ -147,6 +166,10 @@ export function buildSendRequest(args: SendArgs): { url: string; body: Json } {
   return { url: `${facebookHost()}/${graphVersion()}/me/messages?${query}`, body };
 }
 
+/** The connection was never made, so nothing can have been sent. */
+const neverConnected = (error: unknown) =>
+  ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT'].includes(str(obj(error instanceof Error ? (error as { cause?: unknown }).cause : null).code));
+
 export async function sendText(args: SendArgs): Promise<SendResult> {
   const { url, body } = buildSendRequest(args);
   try {
@@ -154,9 +177,9 @@ export async function sendText(args: SendArgs): Promise<SendResult> {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return interpretGraphError(res.status, data);
     const messageId = str(obj(data).message_id);
-    return messageId ? { ok: true, messageId } : { ok: false, error: 'Meta accepted the request but returned no message id.' };
+    return messageId ? { ok: true, messageId } : { ok: false, uncertain: true, error: 'Meta accepted the request but returned no message id.' };
   } catch (error) {
-    return { ok: false, error: `Could not reach Meta: ${error instanceof Error ? error.message : 'network error'}` };
+    return { ok: false, ...(neverConnected(error) ? {} : { uncertain: true }), error: `Could not reach Meta: ${error instanceof Error ? error.message : 'network error'}` };
   }
 }
 

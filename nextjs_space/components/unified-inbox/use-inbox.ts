@@ -7,7 +7,7 @@ import { TEAM_CHANGED } from '@/components/ai-team/team-api';
 import { isFollowups } from '@/lib/ai-team/one-tap';
 import type { FollowupStatus } from '@/lib/outreach/followups';
 import type { SavedReply, StaffMember, ThreadDetail, ThreadSummary } from '@/lib/messaging/conversations';
-import type { ChannelPatchRequest, ChannelsResponse, ChannelView } from '@/lib/messaging/channel-contracts';
+import type { ChannelConnectResponse, ChannelPatchRequest, ChannelsResponse, ChannelView, MetaSignInKind } from '@/lib/messaging/channel-contracts';
 import type { InboxFlags } from '@/lib/messaging/flags';
 import { EMPTY, type Approval, type Filter, type Message, type Sources } from './messages';
 
@@ -131,6 +131,9 @@ export function useInbox(filter: Filter, q: string, onCheck?: () => void) {
     return got;
   };
 
+  /** The address where the member signs in. No token, code or password ever passes through this screen. */
+  const connectChannel = (kind: MetaSignInKind) => call<ChannelConnectResponse>('/api/messaging/channels/connect', { kind });
+
   /** Both copies of one email move together. The practice mailbox copy is second: a partner reply is the main one. */
   const move = async (message: Pick<Message, 'key' | 'id' | 'twin'>, to: 'archive' | 'restore' | 'unread' | 'ignore'): Promise<Result> => {
     const kind = message.key.split(':')[0], mail = to === 'unread' ? { read: false } : { archived: to !== 'restore' };
@@ -178,7 +181,7 @@ export function useInbox(filter: Filter, q: string, onCheck?: () => void) {
   const people = async (): Promise<Result<Person[]>> => { const got = await call<(Person & { isSample?: boolean })[]>('/api/referral-contacts'); return got.ok ? { ok: true, data: got.data.filter(one => !one.isSample) } : got; };
   return {
     from: { ...from, replies }, more: older.of === of && older.more, address, phone, staff, savedReplies, practice,
-    channels, flags, channelsLoading, channelsError, loadChannels, patchChannel,
+    channels, flags, channelsLoading, channelsError, loadChannels, patchChannel, connectChannel,
     loading, missing, load, loadOlder, open, move, twinRead, onReply, onSite, patchThread, addNote, addBooking, mergeCandidates, mergeThread, email, answer, draft, people,
   };
 }

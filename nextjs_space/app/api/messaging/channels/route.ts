@@ -90,8 +90,13 @@ export async function PATCH(req: NextRequest) {
     if ((raw as { action?: unknown }).action !== 'disconnect') {
       return NextResponse.json({ error: 'Invalid channel action.' }, { status: 400, headers: HEADERS });
     }
-    const channel = await disconnectMemberChannel(userId, raw.kind);
-    return NextResponse.json({ ok: true, channel }, { status: 200, headers: HEADERS });
+    try {
+      const channel = await disconnectMemberChannel(userId, raw.kind);
+      return NextResponse.json({ ok: true, channel }, { status: 200, headers: HEADERS });
+    } catch (e) {
+      console.error('[messaging/channels]', e instanceof Error ? e.name : 'failed');
+      return NextResponse.json({ error: 'The channel was not disconnected. Try again.' }, { status: 500, headers: HEADERS });
+    }
   }
 
   if (raw.kind === 'sms') {
