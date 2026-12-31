@@ -3,7 +3,7 @@
 // Maildred writes and runs the follow-ups, so those are shown here as Maildred's work. Nothing is sent without a tap on Send or Approve.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ChevronDown } from 'lucide-react';
+import { AlertTriangle, ChevronDown } from 'lucide-react';
 import { useBuilderFocus } from '@/components/dashboard-shell';
 import { INBOX_HOMES } from '@/components/ai-team/mode-switch';
 import { FollowupBar, FollowupJob, FollowupProgress, useFollowupPreview } from '@/components/ai-team/followups/followup-job';
@@ -13,26 +13,35 @@ import { settleAction } from '@/components/ai-team/team-api';
 import { AllowAgainDialog } from '@/components/outreach/allow-again/allow-again-dialog';
 import { STAGE_CHIP, activityLabel, dayWhen, longWhen, shortWhen } from '@/components/outreach/inbox-types';
 import { STAGES, STAGE_LABEL, type InquiryStage } from '@/components/np-inbox/types';
+import { fillPlaceholders } from '@/lib/messaging/placeholders';
 import { sensitiveInput } from '@/lib/content-studio/safety';
 import { gapProblem } from '@/lib/inbox-draft';
+import type { ChannelKind, ChannelPatchRequest } from '@/lib/messaging/channel-contracts';
+import type { ThreadDetail } from '@/lib/messaging/conversations';
 import { Acts, Btn, Chat, Crumb, Field, Head, ListPane, Middle, More, Panel, Popup, Text, Workspace, kit as s, type Said } from '@/components/workspace-kit/kit';
 import { usePageMode } from '@/components/workspace-kit/use-mode';
-import { FILTERS, linkedFilter, linkedKey, merge, nextUp, type Approval, type Filter, type Message } from './messages';
-import { useInbox, type Detail, type Person, type Result } from './use-inbox';
+import { ChannelsPanel, renderChannelManage, renderWebsiteChat } from './channels-panel';
+import { FILTERS, channelNameOf, linkedFilter, linkedKey, merge, nextUp, shortName, threadContactName, threadContactOrg, type Approval, type Filter, type ThreadContactLike } from './messages';
+import { useInbox, type Detail, type MergeCandidate, type Person, type Result } from './use-inbox';
 
 const HEALTH = 'This may be a patient. Write about appointments only, and leave out health details.';
 const today = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
-type Dialog = null | 'who' | 'new' | 'visit' | 'note' | 'stop' | 'allow';
+const timeShort = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+/** The one system line members need: an email or phone a website visitor left, which may not be on the contact. Written by the server. */
+const LEFT_CONTACT = /^The visitor left /;
+type Dialog = null | 'who' | 'new' | 'visit' | 'note' | 'stop' | 'allow' | 'saved' | 'assign' | 'book' | 'join';
+type SubPage = '' | 'channels' | 'website' | `channel:${Exclude<ChannelKind, 'website' | 'email' | 'sms'>}`;
 
 export function UnifiedInbox() {
   const mode = usePageMode(), params = useSearchParams(), { setBare } = useBuilderFocus(), agents = mode === 'agents';
   const [filter, setFilter] = useState<Filter>(() => linkedFilter(params?.get('tab') || null)), [find, setFind] = useState(false), [q, setQ] = useState('');
   const inbox = useInbox(filter, q);
   const [at, setAt] = useState<string | null>(() => (params ? linkedKey(params) : null)), [detail, setDetail] = useState<{ key: string; got: Result<Detail> } | null>(null);
-  const [open, setOpen] = useState(!!at), [talking, setTalking] = useState(false), [about, setAbout] = useState(false);
+  const [open, setOpen] = useState(!!at), [talking, setTalking] = useState(false), [about, setAbout] = useState(false), [subPage, setSubPage] = useState<SubPage>('');
   const [drafts, setDrafts] = useState<Record<string, string>>({}), [earlier, setEarlier] = useState<Record<string, string>>({}), [write, setWrite] = useState<string | null>(null), [byAva, setByAva] = useState<Record<string, boolean>>({});
-  const [err, setErr] = useState(''), [flash, setFlash] = useState(''), [sent, setSent] = useState<Record<string, { text: string; note?: string }>>({}), [failed, setFailed] = useState(false);
+  const [err, setErr] = useState(''), [flash, setFlash] = useState(''), [sent, setSent] = useState<Record<string, { text: string; note?: string; via?: 'channel' | 'email' }>>({}), [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false), [drafting, setDrafting] = useState<string | null>(null), [dialog, setDialog] = useState<Dialog>(null);
+  const [channelBusy, setChannelBusy] = useState(false), [channelErr, setChannelErr] = useState(''), [previewOpen, setPreviewOpen] = useState(false), [confirmDrop, setConfirmDrop] = useState(false);
   const [jobs, setJobs] = useState<Record<string, { approval: Approval; status: string; runId?: string; summary?: string }>>({});
   const [said, setSaid] = useState<{ at: string | null; lines: Said[] }>({ at: null, lines: [] });
   const tried = useRef(new Set<string>()), typed = useRef(drafts), asked = useRef(0), sending = useRef(false); typed.current = drafts;
@@ -51,7 +60,7 @@ export function UnifiedInbox() {
     return got;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Opening a message marks it as read, so the list is read again after it. A new text in the open conversation shows by itself.
+  // Opening a message marks it as read, so the list is read again after it. A new message in the open thread shows by itself.
   const fresh = at?.startsWith('text:') ? current?.at : '';
   useEffect(() => {
     if (!at || /^(plan|run):/.test(at)) return;
@@ -59,17 +68,18 @@ export function UnifiedInbox() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at, fresh, read]);
 
-  const clear = () => { setErr(''); setFlash(''); setFailed(false); setDialog(null); setAbout(false); };
+  const clear = () => { setErr(''); setFlash(''); setFailed(false); setDialog(null); setAbout(false); setChannelErr(''); setPreviewOpen(false); setConfirmDrop(false); };
+  const openChannels = () => { clear(); setSubPage('channels'); setAt(null); setOpen(true); setTalking(false); void inbox.loadChannels(); };
   const show = (key: string) => {
-    clear(); setAt(key); setWrite(drafts[key] ? key : null); setOpen(true); setTalking(false);
+    clear(); setSubPage(''); setAt(key); setWrite(drafts[key] ? key : null); setOpen(true); setTalking(false);
     const approval = key.startsWith('plan:') && inbox.from.approvals.find(one => `plan:${one.messageId}` === key);
     if (approval) setJobs(have => ({ ...have, [key]: have[key]?.status === 'pending' || !have[key] ? { approval, status: 'pending' } : have[key] }));
   };
-  const home = () => { clear(); setAt(null); setWrite(null); setOpen(false); };
+  const home = () => { clear(); setSubPage(''); setAt(null); setWrite(null); setOpen(false); };
 
   const partner = data?.kind === 'reply' ? data.data : null, contact = partner?.contact || null;
-  const first = contact ? firstNameOf(contact.name) : current ? firstNameOf(current.name) : '';
-  const blocked = !!partner && (partner.suppressed);
+  const first = contact ? firstNameOf(contact.name) : current ? shortName(current.name) : '';
+  const blocked = !!partner && partner.suppressed;
   const answered = !!at && (!!sent[at] || (partner ? !!partner.reply.repliedBackAt : data?.kind === 'mail' ? !!data.data.repliedAt : false));
   const canDraft = !!partner && !!contact && !blocked && partner.reply.intent === 'reply';
 
@@ -102,17 +112,17 @@ export function UnifiedInbox() {
 
   const type = (text: string) => { if (!at) return; setErr(''); setFailed(false); setDrafts(have => ({ ...have, [at]: text })); };
   const cancel = () => { if (!at) return; setErr(''); setFailed(false); setWrite(null); setDrafts(({ [at]: _, ...rest }) => rest); setByAva(({ [at]: _, ...rest }) => rest); };
-  const sendReply = async () => {
+  const sendReply = async (via?: 'channel' | 'email') => {
     if (!at || !data || sending.current) return;
     const key = at, text = (drafts[key] || '').trim();
     if (!text) return setErr('Write your reply first.');
     const gap = gapProblem(text); if (gap) return setErr(gap);
     sending.current = true; setBusy(true); setErr('');
-    const got = await inbox.answer(data, text);
+    const got = await inbox.answer(data, text, via);
     sending.current = false; setBusy(false);
     if (got.ok) {
       const note = got.data.testTo ? `Test mode is on. This went only to ${got.data.testTo}, not to ${first}.` : got.data.saved ? `This was saved here but not sent. ${got.data.saved}` : undefined;
-      setSent(have => ({ ...have, [key]: { text, note } })); setDrafts(({ [key]: _, ...rest }) => rest); setByAva(({ [key]: _, ...rest }) => rest); setWrite(null); setFailed(false);
+      setSent(have => ({ ...have, [key]: { text, note, via: got.data.via } })); setDrafts(({ [key]: _, ...rest }) => rest); setByAva(({ [key]: _, ...rest }) => rest); setWrite(null); setFailed(false);
     } else { setErr(got.error); setFailed(true); }
     void read(key); void inbox.load();
   };
@@ -130,10 +140,27 @@ export function UnifiedInbox() {
     setJobs(have => ({ ...have, [key]: { ...job, status: got.status, runId: got.runId || job.runId, summary: got.summary } })); void inbox.load();
   };
 
+  const toggleWebsiteChat = async (enabled: boolean) => {
+    if (channelBusy) return;
+    setChannelBusy(true); setChannelErr('');
+    const got = await inbox.patchChannel({ kind: 'website', enabled });
+    setChannelBusy(false);
+    if (!got.ok) setChannelErr(got.error);
+  };
+  const patchChannelAction = async (body: ChannelPatchRequest) => {
+    if (channelBusy) return;
+    setChannelBusy(true); setChannelErr('');
+    const got = await inbox.patchChannel(body);
+    setChannelBusy(false);
+    if (got.ok) { setConfirmDrop(false); setSubPage('channels'); }
+    else setChannelErr(got.error);
+  };
+
   const say = (text: string) => {
     const reply = (answer: string) => setSaid(have => ({ at, lines: [...(have.at === at ? have.lines : []), { me: true, text }, { text: answer }] }));
     if (sensitiveInput(text)) return reply('That looks like patient information, so I did not use it. Please leave it out and ask again.');
     if (/^\W*(?:please\s+)?send\b/i.test(text)) return reply('I do not send anything myself. Read the reply, then press Send reply.');
+    if (subPage) return reply('Channels bring messages into this inbox. You connect them yourself.');
     if (at?.startsWith('plan:') || at?.startsWith('run:')) return reply('Maildred looks after the follow-ups. Choose Talk to Maildred under More to change them.');
     if (at?.startsWith('site:') || at?.startsWith('text:')) return reply('This may be a patient, so I do not write this one. You can reply below.');
     if (!at) return reply('Open a message from a referral partner first. Then tell me what the reply should say.');
@@ -145,12 +172,15 @@ export function UnifiedInbox() {
     void draft(text).then(done => { if (done) setSaid(have => ({ at: have.at, lines: [...have.lines, { text: 'I changed the reply. Please read it again.' }] })); });
   };
   const waiting = list.filter(one => one.group === 'waiting');
+  const firstCrisis = waiting.find(one => one.crisis) || null;
   const opening = (): string => {
-    if (!at) return waiting.length ? `${waiting.length === 1 ? 'One message is' : `${waiting.length} messages are`} waiting for you.` : 'Nothing is waiting for you.';
+    if (subPage) return 'Channels bring messages into this inbox. You connect them yourself.';
+    if (!at) return firstCrisis ? 'A website chat may be about a crisis. Please read it first.' : waiting.length ? `${waiting.length === 1 ? 'One message is' : `${waiting.length} messages are`} waiting for you.` : 'Nothing is waiting for you.';
     if (at.startsWith('plan:')) return 'Maildred wrote these follow-up emails. Read them, then approve them or choose Not now.';
     if (at.startsWith('run:')) return 'Maildred looks after these follow-ups.';
+    if (current?.crisis) return current.kind === 'web' ? 'A website chat may be about a crisis. Read it now.' : 'This message may be about a crisis. Read it now.';
     if (at.startsWith('site:')) return 'This came from your website. It may be a patient, so I leave the reply to you.';
-    if (at.startsWith('text:')) return `${first || 'Someone'} sent you a text and may be a patient, so I leave the reply to you.`;
+    if (at.startsWith('text:')) return `${first === 'the visitor' ? 'A website visitor' : first || 'Someone'} sent you a message and may be a patient, so I leave the reply to you.`;
     if (!shown) return 'One moment. I am opening it.';
     if (!data) return 'I could not open this message.';
     if (answered) return sent[at]?.note ? `This reply did not go to ${first}. The reason is below the message.` : `Your reply to ${first} was sent.`;
@@ -162,29 +192,63 @@ export function UnifiedInbox() {
     return canDraft ? 'Tell me what you want to say, and I will write the reply.' : 'You can answer this one yourself.';
   };
 
-  const next = nextUp(list, at), onward = next ? <Btn go onClick={() => show(next.key)}>Next: {firstNameOf(next.name)}</Btn> : <Btn go onClick={home}>Back to inbox</Btn>;
+  const next = nextUp(list, at), onward = next ? <Btn go onClick={() => show(next.key)}>Next: {shortName(next.name)}</Btn> : <Btn go onClick={home}>Back to inbox</Btn>;
   const newEmail = (primary = false) => <Btn go={primary} onClick={() => { setErr(''); setDialog('new'); }}>New email</Btn>;
   const groups = filter === 'archived' ? [['Archived', list] as const] : ([['Waiting for you', waiting], ['New', list.filter(one => one.group === 'new')], ['Earlier', list.filter(one => one.group === 'earlier')]] as const).filter(group => group[1].length);
   const copyAddress = async () => { try { await navigator.clipboard.writeText(inbox.address!); setFlash('Your practice email address is copied.'); } catch { setFlash(`Your practice email address is ${inbox.address}`); } };
   const listBody = <>
-    <div className={s.lh}><h1 tabIndex={-1}>Inbox</h1><More about="Inbox" items={[{ label: 'Search', onClick: () => { setFind(true); } }, inbox.address && { label: 'Copy my practice email', onClick: copyAddress }, { label: 'Use the older layout', href: '/inbox?view=older' }]} /></div>
+    <div className={s.lh}><h1 tabIndex={-1}>Inbox</h1><More about="Inbox" items={[{ label: 'Search', onClick: () => { setFind(true); } }, { label: 'Channels', onClick: openChannels }, inbox.address && { label: 'Copy my practice email', onClick: copyAddress }, { label: 'Use the older layout', href: '/inbox?view=older' }]} /></div>
     <div className={s.pad}><select aria-label="Show" className={`${s.pickf} ${s.pickLeft}`} value={filter} onChange={event => { setFlash(''); setFilter(event.target.value as Filter); }}>{Object.entries(FILTERS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
     {find && <form className={s.pad} role="search" onSubmit={event => { event.preventDefault(); setQ(String(new FormData(event.currentTarget).get('q') || '')); }}><input name="q" autoFocus aria-label="Search the inbox" className={s.in} defaultValue={q} placeholder="Name or clinic, then press Enter" /><Text onClick={() => { setFind(false); setQ(''); }}>Close search</Text></form>}
-    {flash && !at && <p role="status" className={`${s.sub} ${s.pad}`}>{flash}</p>}
-    {groups.map(([name, rows]) => !!rows.length && <section key={name} className={s.grp}><h2>{name}</h2><ul className={s.rows}>{rows.map(one => <li key={one.key}><button type="button" className={s.row} aria-current={(!agents && at === one.key) || undefined} onClick={() => show(one.key)}><b>{one.name}</b><time dateTime={one.at}>{+new Date(one.at) ? shortWhen(one.at) : ''}</time><span className={one.group === 'waiting' ? s.need : undefined}>{one.line}</span></button></li>)}</ul></section>)}
+    {flash && !at && !subPage && <p role="status" className={`${s.sub} ${s.pad}`}>{flash}</p>}
+    {groups.map(([name, rows]) => !!rows.length && <section key={name} className={s.grp}><h2>{name}</h2><ul data-sensitive="true" data-agent-private="true" className={s.rows}>{rows.map(one => <li key={one.key}><button type="button" className={s.row} aria-current={(!agents && at === one.key) || undefined} onClick={() => show(one.key)}><b>{one.name}</b><time dateTime={one.at}>{+new Date(one.at) ? shortWhen(one.at) : ''}</time>{one.channelLabel && one.channelLabel !== one.line && <span className="text-[13px]">{one.channelLabel}</span>}<span className={one.group === 'waiting' ? s.need : undefined}>{one.line}</span></button></li>)}</ul></section>)}
     {!list.length && <p className={`${s.sub} ${s.grp} ${s.pad}`}>{inbox.loading ? 'Loading your messages…' : q || filter !== 'all' ? 'No messages match.' : 'No messages yet.'}</p>}
     {inbox.more && ['all', 'partner', 'email', 'archived'].includes(filter) && <div className={s.pad}><Text onClick={inbox.loadOlder}>Load older emails</Text></div>}
     {inbox.missing && <div className={s.pad}><p role="alert" className={s.err}>Some messages did not load.</p><Text onClick={() => void inbox.load()}>Try again</Text></div>}
   </>;
 
-  const empty = !at && !list.length && !inbox.loading && !q && filter === 'all' && !inbox.missing;
+  const empty = !at && !subPage && !list.length && !inbox.loading && !q && filter === 'all' && !inbox.missing;
   const panel = (): { body: ReactNode; bar?: ReactNode } => {
     const talk = agents ? () => setTalking(true) : undefined, crumb = (menu?: ReactNode) => <Crumb agent="Ava" back="Inbox" always={agents} onBack={home} talk={talk}>{menu}</Crumb>;
+    if (subPage === 'channels') {
+      return ChannelsPanel({
+        channels: inbox.channels, loading: inbox.channelsLoading, error: inbox.channelsError,
+        crumb: crumb(),
+        onRetry: () => void inbox.loadChannels(),
+        onOpenWebsite: () => { setChannelErr(''); setPreviewOpen(false); setSubPage('website'); },
+        onOpenChannel: kind => { if (kind !== 'website' && kind !== 'email' && kind !== 'sms') { setChannelErr(''); setConfirmDrop(false); setSubPage(`channel:${kind}`); } },
+        onBack: home,
+      });
+    }
+    if (subPage === 'website') {
+      return renderWebsiteChat({
+        channel: inbox.channels.find(ch => ch.kind === 'website'),
+        crumb: <Crumb agent="Ava" back="Channels" always onBack={() => { setChannelErr(''); setPreviewOpen(false); setSubPage('channels'); }} talk={talk} />,
+        busy: channelBusy, err: channelErr, previewOpen,
+        onToggle: enabled => void toggleWebsiteChat(enabled),
+        onPreview: setPreviewOpen,
+        onBack: () => { setChannelErr(''); setPreviewOpen(false); setSubPage('channels'); },
+      });
+    }
+    if (subPage.startsWith('channel:')) {
+      const kind = subPage.slice(8) as Exclude<ChannelKind, 'website' | 'email' | 'sms'>;
+      return renderChannelManage({
+        kind,
+        channel: inbox.channels.find(ch => ch.kind === kind),
+        crumb: <Crumb agent="Ava" back="Channels" always onBack={() => { setChannelErr(''); setConfirmDrop(false); setSubPage('channels'); }} talk={talk} />,
+        busy: channelBusy, err: channelErr, confirmDrop,
+        onConfirmDrop: setConfirmDrop,
+        onDisconnect: () => void patchChannelAction({ kind, action: 'disconnect' }),
+        onBack: () => { setChannelErr(''); setConfirmDrop(false); setSubPage('channels'); },
+        onInbox: home,
+      });
+    }
     if (!at) {
-      if (empty) return { body: <>{agents && <Crumb agent="Ava"><More about="Inbox" items={[{ label: 'Archived messages', onClick: () => setFilter('archived') }, { label: 'Use the older layout', href: '/inbox?view=older' }]} /></Crumb>}<Middle title="You are all caught up" sub="New messages and replies show up here." /></>, bar: <Acts center>{newEmail(true)}</Acts> };
+      if (empty) return { body: <>{agents && <Crumb agent="Ava"><More about="Inbox" items={[{ label: 'Channels', onClick: openChannels }, { label: 'Archived messages', onClick: () => setFilter('archived') }, { label: 'Use the older layout', href: '/inbox?view=older' }]} /></Crumb>}<Middle title="You are all caught up" sub="New messages and replies show up here." /></>, bar: <Acts center>{newEmail(true)}</Acts> };
       const start = nextUp(list);
-      if (!agents) return { body: <Middle title={inbox.loading && !list.length ? 'Opening your inbox' : waiting.length ? `${waiting.length === 1 ? '1 message is' : `${waiting.length} messages are`} waiting for you` : 'Nothing is waiting for you'} sub="Choose any message from the list." />, bar: start && <Acts center><Btn go onClick={() => show(start.key)}>Start with {firstNameOf(start.name)}</Btn></Acts> };
-      return { body: listBody, bar: <Acts>{start && <Btn go onClick={() => show(start.key)}>Start with {firstNameOf(start.name)}</Btn>}{newEmail(!start)}</Acts> };
+      if (!agents && firstCrisis) return { body: <Middle title={firstCrisis.kind === 'web' ? 'A website chat may be a crisis' : 'A message may be a crisis'} sub="Read it now." />, bar: <Acts center><Btn go onClick={() => show(firstCrisis.key)}>Read now</Btn></Acts> };
+      if (!agents) return { body: <Middle title={inbox.loading && !list.length ? 'Opening your inbox' : waiting.length ? `${waiting.length === 1 ? '1 message is' : `${waiting.length} messages are`} waiting for you` : 'Nothing is waiting for you'} sub="Choose any message from the list." />, bar: start && <Acts center><Btn go onClick={() => show(start.key)}>Start with {shortName(start.name)}</Btn></Acts> };
+      return { body: listBody, bar: <Acts>{start && <Btn go onClick={() => show(start.key)}>{start.crisis ? 'Read now' : `Start with ${shortName(start.name)}`}</Btn>}{newEmail(!start)}</Acts> };
     }
     if (at.startsWith('plan:') || at.startsWith('run:')) {
       const menu = <More items={[{ label: 'Talk to Maildred', href: '/agents?agent=maildred' }]} />, waits = !!job && ['pending', 'executing'].includes(job.status), run = at.startsWith('run:');
@@ -199,67 +263,119 @@ export function UnifiedInbox() {
   const message = (item: Detail, crumb: (menu?: ReactNode) => ReactNode): { body: ReactNode; bar: ReactNode } => {
     const key = at!, away = filter === 'archived' || (item.kind === 'reply' ? !!(item.data.reply.archivedAt || item.data.reply.ignoredAt) : item.kind === 'mail' ? !!item.data.archivedAt : item.kind === 'site' ? item.data.stage === 'archived' : item.data.status === 'closed');
     const visitor = item.kind === 'site' || item.kind === 'text', writing = write === key, mine = sent[key];
-    const name = item.kind === 'reply' ? contact?.name || item.data.reply.fromName || item.data.reply.fromEmail : item.kind === 'mail' ? item.data.fromName || item.data.fromEmail : item.kind === 'site' ? item.data.name : item.data.contact.name || item.data.contact.phoneDisplay;
-    const org = item.kind === 'reply' ? contact?.practiceName || item.data.reply.fromEmail : item.kind === 'mail' ? item.data.fromEmail : item.kind === 'site' ? 'From your website' : `Text message, ${item.data.contact.phoneDisplay}`;
-    const who = firstNameOf(name), note = flash && <p role="status" className={s.say}>{flash}</p>, problem = err && !failed && <p role="alert" className={`${s.say} ${s.err}`}>{err}</p>;
+    const thread = item.kind === 'text' ? item.data : null;
+    const threadContact = thread ? (thread.contact as ThreadContactLike) : null;
+    const webEmail = thread && thread.channel === 'web' ? threadContact?.email || null : null;
+    const isCrisis = !!thread && thread.tags.includes('crisis');
+    const name = item.kind === 'reply' ? contact?.name || item.data.reply.fromName || item.data.reply.fromEmail : item.kind === 'mail' ? item.data.fromName || item.data.fromEmail : item.kind === 'site' ? item.data.name : threadContactName(thread!.channel, threadContact!);
+    const orgBase = item.kind === 'reply' ? contact?.practiceName || item.data.reply.fromEmail : item.kind === 'mail' ? item.data.fromEmail : item.kind === 'site' ? 'From your website' : threadContactOrg(thread!.channel, threadContact!);
+    const org = thread && thread.window.applies && thread.window.open && thread.window.closesAt ? `${orgBase}. You can reply until ${timeShort(thread.window.closesAt)}.` : orgBase;
+    const who = shortName(name), note = flash && <p role="status" className={s.say}>{flash}</p>, problem = err && !failed && <p role="alert" className={`${s.say} ${s.err}`}>{err}</p>;
     const visit = { label: 'Plan a visit', onClick: () => { setErr(''); setDialog('visit'); } }, addNote = { label: item.kind === 'site' ? 'Edit my private note' : 'Add a private note', onClick: () => { setErr(''); setDialog('note'); } };
-    const menu = <More items={[away ? { label: 'Move back to inbox', onClick: () => move('restore') } : { label: 'Archive', onClick: () => move('archive') }, (item.kind === 'reply' || item.kind === 'mail') && !away && { label: 'Mark as unread', onClick: () => move('unread') },
-      contact && { label: 'Open contact', onClick: () => { setErr(''); setFlash(''); setAbout(true); } }, contact && visit, (contact || item.kind === 'site') && addNote, contact && !blocked && { label: 'Stop emails', onClick: () => { setErr(''); setDialog('stop'); } },
-      answered && !blocked && item.kind !== 'text' && { label: 'Write again', onClick: () => { setSent(({ [key]: _, ...rest }) => rest); setErr(''); setFlash(''); setWrite(key); } }, item.kind === 'text' && { label: 'All text tools', href: `/inbox?view=older&tab=messages&thread=${encodeURIComponent(id)}` }]} />;
+    const menu = <More items={[
+      thread && { label: 'Saved replies', onClick: () => { setErr(''); setDialog('saved'); } },
+      thread && { label: 'Assign to a staff member', onClick: () => { setErr(''); setDialog('assign'); } },
+      thread && { label: 'Bookings', onClick: () => { setErr(''); setDialog('book'); } },
+      thread && { label: 'Join with another conversation', onClick: () => { setErr(''); setDialog('join'); } },
+      (contact || item.kind === 'site' || thread) && addNote,
+      away ? { label: 'Move back to inbox', onClick: () => move('restore') } : { label: 'Archive', onClick: () => move('archive') },
+      (item.kind === 'reply' || item.kind === 'mail') && !away && { label: 'Mark as unread', onClick: () => move('unread') },
+      contact && { label: 'Open contact', onClick: () => { setErr(''); setFlash(''); setAbout(true); } },
+      contact && visit,
+      contact && !blocked && { label: 'Stop emails', onClick: () => { setErr(''); setDialog('stop'); } },
+      answered && !blocked && item.kind !== 'text' && { label: 'Write again', onClick: () => { setSent(({ [key]: _, ...rest }) => rest); setErr(''); setFlash(''); setWrite(key); } },
+      item.kind === 'text' && { label: 'All text tools', href: `/inbox?view=older&tab=messages&thread=${encodeURIComponent(id)}` },
+    ]} />;
 
     if (about && partner && contact) return { body: <><Crumb agent="Ava" back="Message" always onBack={() => { setErr(''); setFlash(''); setAbout(false); }} /><Head title={contact.name} sub={contact.practiceName || undefined} />
-      <dl className={`${s.facts} ${s.card}`}><div><dt>Email</dt><dd>{contact.email || partner.reply.fromEmail}</dd></div><div><dt>Emails</dt><dd>{blocked ? `Off. No emails go to ${who} from your account.` : 'Allowed'}</dd></div><div><dt>Stage</dt><dd>{STAGE_CHIP[contact.stage]?.label || contact.stage}</dd></div>{contact.nextFollowUpAt && <div><dt>Next step</dt><dd>{dayWhen(contact.nextFollowUpAt)}</dd></div>}</dl>
-      {!!partner.activities.length && <section className={s.grp}><h2>What happened</h2><ul className={`${s.plain} ${s.card}`}>{partner.activities.map(one => <li key={one.id}><b>{activityLabel(one.type)}, {dayWhen(one.createdAt)}</b>{one.description}</li>)}</ul></section>}</>,
+      <dl data-sensitive="true" data-agent-private="true" className={`${s.facts} ${s.card}`}><div><dt>Email</dt><dd>{contact.email || partner.reply.fromEmail}</dd></div><div><dt>Emails</dt><dd>{blocked ? `Off. No emails go to ${who} from your account.` : 'Allowed'}</dd></div><div><dt>Stage</dt><dd>{STAGE_CHIP[contact.stage]?.label || contact.stage}</dd></div>{contact.nextFollowUpAt && <div><dt>Next step</dt><dd>{dayWhen(contact.nextFollowUpAt)}</dd></div>}</dl>
+      {!!partner.activities.length && <section className={s.grp}><h2>What happened</h2><ul data-sensitive="true" data-agent-private="true" className={`${s.plain} ${s.card}`}>{partner.activities.map(one => <li key={one.id}><b>{activityLabel(one.type)}, {dayWhen(one.createdAt)}</b>{one.description}</li>)}</ul></section>}</>,
       bar: <>{note}{problem}<Acts><Btn go onClick={visit.onClick}>Plan a visit</Btn>{blocked && <Btn private onClick={() => setDialog('allow')}>Allow emails again</Btn>}</Acts></> };
 
     let card: ReactNode, after: ReactNode = null;
-    if (item.kind === 'text') card = <div className={s.card}>{item.data.messages.filter(one => one.kind !== 'system').map(one => <div key={one.id} className={`${s.bub} ${one.direction === 'inbound' ? '' : s.bubMe}`}>{one.body}<small>{longWhen(one.createdAt)}{one.direction !== 'inbound' && !['sent', 'delivered', 'queued'].includes(one.deliveryStatus) ? ', not sent' : ''}</small></div>)}{!item.data.messages.length && <p className={s.sub}>No messages yet.</p>}</div>;
-    else {
+    if (item.kind === 'text') {
+      const th = item.data;
+      card = <div data-sensitive="true" data-agent-private="true" className={s.card}>
+        {th.messages.filter(one => one.kind !== 'system' || LEFT_CONTACT.test(one.body)).map(one => {
+          if (one.kind === 'system') return <p key={one.id} className={s.hint}>{one.body}</p>;
+          const isCrisisNotice = one.kind === 'auto_crisis' || one.kind === 'crisis_notice';
+          const out = one.direction !== 'inbound';
+          const bad = out && !isCrisisNotice && !['sent', 'delivered', 'queued'].includes(one.deliveryStatus);
+          const viaEmail = out && one.channel === 'email';
+          return <div key={one.id} className={`${s.bub} ${out && !isCrisisNotice ? s.bubMe : ''} ${isCrisisNotice ? 'border border-[#e5b5af] bg-[#fbefec] text-[#2b2824]' : ''}`}>{one.body}<small>{longWhen(one.createdAt)}{viaEmail ? ', sent by email' : ''}{bad ? ', not sent' : ''}</small></div>;
+        })}
+        {mine && !th.messages.some(one => one.direction !== 'inbound' && one.body === mine.text) && (
+          <div className={`${s.bub} ${s.bubMe}`}>{mine.text}<small>{mine.via === 'email' ? 'Sent by email' : 'Sent just now'}</small></div>
+        )}
+        {!th.messages.length && <p className={s.sub}>No messages yet.</p>}
+      </div>;
+      if (th.notes?.length > 0) {
+        after = <section className={s.grp}><h2>Private notes</h2><ul data-sensitive="true" data-agent-private="true" className={`${s.plain} ${s.card}`}>{th.notes.map(n => <li key={n.id}><b>{n.authorName}, {dayWhen(n.createdAt)}</b>{n.body}</li>)}</ul></section>;
+      }
+    } else {
       const text = item.kind === 'reply' ? item.data.reply.main : item.kind === 'mail' ? item.data.body : item.data.message || 'No message was left.', when = item.kind === 'site' ? item.data.createdAt : item.kind === 'reply' ? item.data.reply.receivedAt : item.data.receivedAt;
       const links = item.kind === 'reply' ? item.data.reply.links : [], hidden = item.kind === 'reply' ? item.data.reply.hiddenLinks : 0, files = item.kind === 'mail' ? item.data.attachmentCount : 0, answer = mine?.text || (item.kind === 'reply' ? item.data.repliedBack?.main : '');
       const at2 = item.kind === 'reply' ? item.data.repliedBack?.sentAt || item.data.reply.repliedBackAt : item.kind === 'mail' ? item.data.repliedAt : null;
-      card = <div className={s.card}><p className={s.hint}>{longWhen(when)}{item.kind === 'reply' || item.kind === 'mail' ? `, ${(item.kind === 'reply' ? item.data.reply.subject : item.data.subject) || '(no subject)'}` : ''}</p><div className={`${s.read} ${s.first}`}>{text}</div>
+      card = <div data-sensitive="true" data-agent-private="true" className={s.card}><p className={s.hint}>{longWhen(when)}{item.kind === 'reply' || item.kind === 'mail' ? `, ${(item.kind === 'reply' ? item.data.reply.subject : item.data.subject) || '(no subject)'}` : ''}</p><div className={`${s.read} ${s.first}`}>{text}</div>
         {links.map(link => <p key={link.url}><a className={s.l} href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a></p>)}
         {hidden > 0 && <p className={`${s.sub} ${s.gap}`}>{hidden === 1 ? '1 link is' : `${hidden} links are`} hidden until you say who this is.</p>}
         {files > 0 && <p className={`${s.sub} ${s.gap}`}>{files === 1 ? '1 file' : `${files} files`} came with this email. NP Sprout cannot open files here yet.</p>}
         {item.kind === 'reply' && item.data.reply.quoted && <details className={s.fold}><summary>Earlier emails<ChevronDown aria-hidden size={20} /></summary><div className={`${s.read} ${s.sub}`}>{item.data.reply.quoted}</div></details>}
         {(answer || at2) && <div className={s.sent}><h2>You replied{mine ? ' just now' : at2 ? ` ${longWhen(at2)}` : ''}</h2>{answer && <div className={`${s.read} ${s.first}`}>{answer}</div>}</div>}</div>;
-      if (item.kind === 'site') after = <dl className={`${s.facts} ${s.card}`}><div><dt>Email</dt><dd>{item.data.email || 'Not given'}</dd></div><div><dt>Phone</dt><dd>{item.data.phone ? <a className={s.inline} href={`tel:${item.data.phone.replace(/[^\d+]/g, '')}`}>{item.data.phone}</a> : 'Not given'}</dd></div>
+      if (item.kind === 'site') after = <dl data-sensitive="true" data-agent-private="true" className={`${s.facts} ${s.card}`}><div><dt>Email</dt><dd>{item.data.email || 'Not given'}</dd></div><div><dt>Phone</dt><dd>{item.data.phone ? <a className={s.inline} href={`tel:${item.data.phone.replace(/[^\d+]/g, '')}`}>{item.data.phone}</a> : 'Not given'}</dd></div>
         <div><dt><label htmlFor="ib-stage">Status</label></dt><dd><select id="ib-stage" className={s.in} value={item.data.stage} disabled={busy} onChange={async event => { const got = await act(() => inbox.onSite(item.data.id, { stage: event.target.value as InquiryStage })); if (!got.ok) setErr(got.error); }}>{STAGES.map(stage => <option key={stage} value={stage}>{STAGE_LABEL[stage]}</option>)}</select></dd></div>{item.data.notes && <div><dt>Private note</dt><dd>{item.data.notes}</dd></div>}</dl>;
     }
-    const noReply = item.kind === 'site' ? !item.data.email : item.kind === 'text' ? !inbox.phone?.number || item.data.contact.smsConsent === 'opted_out' || (item.data.window.applies && !item.data.window.open) : false;
+
+    const smsNeedsNumber = thread?.channel === 'sms' && !inbox.phone?.number;
+    const smsOptedOut = thread?.channel === 'sms' && thread.contact.smsConsent === 'opted_out';
+    const windowClosed = !!thread && thread.window.applies && !thread.window.open;
+    const noReply = item.kind === 'site' ? !item.data.email : thread ? smsNeedsNumber || smsOptedOut || (windowClosed && !webEmail) : false;
     const canWrite = !away && !blocked && !noReply && !(partner && !contact) && (item.kind === 'text' || !answered || writing);
-    const box = writing && canWrite && <div ref={replyBox} className={`${s.gap} ${s.reply}`}><Field id="ib-reply" label={agents && byAva[key] ? 'Your reply, written by Ava' : 'Your reply'} hint={visitor ? undefined : 'Leave out anything about a patient.'}><textarea id="ib-reply" autoFocus={!byAva[key]} className={s.in} rows={byAva[key] ? 6 : 4} maxLength={item.kind === 'text' ? 1600 : 4500} value={drafts[key] || ''} onChange={event => type(event.target.value)} /></Field></div>;
-    const verb = item.kind === 'text' ? 'Send text' : 'Send reply';
+    const boxLabel = webEmail ? 'Your reply, sent by email' : agents && byAva[key] ? 'Your reply, written by Ava' : 'Your reply';
+    const boxHint = visitor ? 'Do not send health details here.' : 'Leave out anything about a patient.';
+    const box = writing && canWrite && <div ref={replyBox} data-sensitive="true" data-agent-private="true" className={`${s.gap} ${s.reply}`}><Field id="ib-reply" label={boxLabel} hint={boxHint}><textarea id="ib-reply" data-sensitive="true" data-agent-private="true" autoFocus={!byAva[key]} className={s.in} rows={byAva[key] ? 6 : 4} maxLength={thread?.channel === 'sms' ? 1600 : 4500} value={drafts[key] || ''} onChange={event => type(event.target.value)} /></Field></div>;
+    const verb = webEmail ? 'Send email' : thread?.channel === 'sms' ? 'Send text' : 'Send reply';
     let bar: ReactNode;
     if (away) bar = <>{problem}<Acts><Btn go busy={busy} onClick={() => move('restore')}>Move back to inbox</Btn></Acts></>;
     else if (partner && !contact) bar = <>{problem}<Acts><Btn go onClick={() => { setErr(''); setDialog('who'); }}>Say who this is</Btn><Btn busy={busy} onClick={() => move('ignore')}>Ignore</Btn></Acts></>;
     else if (blocked) bar = <>{note}{problem}<Acts><Btn go onClick={home}>OK</Btn><Btn onClick={visit.onClick}>Plan a step without email</Btn></Acts></>;
-    else if (item.kind === 'text' && item.data.contact.smsConsent === 'opted_out') bar = <><p className={s.say}>{who} asked not to get texts, so you cannot text back here.</p><Acts>{onward}</Acts></>;
-    else if (item.kind === 'text' && !inbox.phone?.number) bar = <><p className={s.say}>You need a phone number before you can send texts. Our team sets it up with you.</p><Acts><Btn go onClick={() => window.dispatchEvent(new CustomEvent('np:open-support'))}>Ask for a phone number</Btn></Acts></>;
-    else if (item.kind === 'text' && noReply) bar = <><p className={s.say}>{item.data.window.explanation || 'The time to answer this message has passed.'}</p><Acts>{onward}</Acts></>;
+    else if (smsOptedOut) bar = <><p className={s.say}>{who} asked not to get texts, so you cannot text back here.</p><Acts>{onward}</Acts></>;
+    else if (smsNeedsNumber) bar = <><p className={s.say}>You need a phone number before you can send texts. Our team sets it up with you.</p><Acts><Btn go onClick={() => window.dispatchEvent(new CustomEvent('np:open-support'))}>Ask for a phone number</Btn></Acts></>;
+    else if (thread && windowClosed && !webEmail) bar = <><p className={s.say}>{thread.window.explanation || 'The time to answer this message has passed.'}</p><Acts>{onward}</Acts></>;
     else if (noReply && item.kind === 'site') bar = <>{problem}<p className={s.say}>{item.data.phone ? `${who} left a phone number and no email address.` : `${who} left no email address or phone number.`}</p><Acts>{item.data.phone ? <a className={`${s.b} ${s.go}`} href={`tel:${item.data.phone.replace(/[^\d+]/g, '')}`}>Call {who}</a> : onward}</Acts></>;
-    else if (writing) bar = <>{failed ? <p role="alert" className={s.say}><b className={s.err}>This was not sent.</b> {err} Your reply is still here.</p> : problem}<Acts><Btn go sends busy={busy || drafting === key} onClick={sendReply}>{failed ? 'Try again' : verb}</Btn>{agents && byAva[key] ? <Btn onClick={home}>Not now</Btn> : <Btn onClick={cancel}>Cancel</Btn>}{!agents && canDraft && <Text onClick={() => void draft(drafts[key] ? 'Improve this reply. Keep what it says.' : undefined)}>{drafting === key ? 'Ava is writing…' : drafts[key] ? 'Improve my reply' : 'Suggest a reply'}</Text>}{earlier[key] && drafting !== key && <Text onClick={() => { const back = earlier[key]; setEarlier(({ [key]: _, ...rest }) => rest); setDrafts(have => ({ ...have, [key]: back })); }}>Undo the change</Text>}</Acts></>;
-    else if (mine || answered) bar = <>{note}{mine?.note && <p role="status" className={s.say}>{mine.note}</p>}{problem}<Acts>{onward}{item.kind === 'text' && <Btn onClick={() => { setSent(({ [key]: _, ...rest }) => rest); setWrite(key); }}>Write another text</Btn>}</Acts></>;
+    else if (writing) bar = <>{failed ? <p role="alert" className={s.say}><b className={s.err}>This was not sent.</b> {err} Your reply is still here.</p> : problem}<Acts><Btn go sends busy={busy || drafting === key} onClick={() => void sendReply(webEmail ? 'email' : undefined)}>{failed ? 'Try again' : verb}</Btn>{agents && byAva[key] ? <Btn onClick={home}>Not now</Btn> : <Btn onClick={cancel}>Cancel</Btn>}{!agents && canDraft && <Text onClick={() => void draft(drafts[key] ? 'Improve this reply. Keep what it says.' : undefined)}>{drafting === key ? 'Ava is writing…' : drafts[key] ? 'Improve my reply' : 'Suggest a reply'}</Text>}{earlier[key] && drafting !== key && <Text onClick={() => { const back = earlier[key]; setEarlier(({ [key]: _, ...rest }) => rest); setDrafts(have => ({ ...have, [key]: back })); }}>Undo the change</Text>}</Acts></>;
+    else if (mine || answered) bar = <>{note}{mine?.note && <p role="status" className={s.say}>{mine.note}</p>}{mine?.via === 'email' && !mine.note && <p role="status" className={s.say}>Sent by email.</p>}{problem}<Acts>{onward}{item.kind === 'text' && <Btn onClick={() => { setSent(({ [key]: _, ...rest }) => rest); setWrite(key); }}>{webEmail ? 'Write another email' : thread?.channel === 'sms' ? 'Write another text' : 'Write again'}</Btn>}</Acts></>;
     else if (drafting === key) bar = <><p role="status" className={s.say}><span className={s.spin} /> Ava is writing a reply for you to check.</p><Acts><Btn onClick={() => setWrite(key)}>Write it myself</Btn></Acts></>;
-    else bar = <>{note}{problem}<Acts><Btn go onClick={() => { setErr(''); setFlash(''); setWrite(key); }}>Reply to {who}</Btn></Acts></>;
+    else bar = <>{note}{problem}<Acts><Btn go onClick={() => { setErr(''); setFlash(''); setWrite(key); }}>{webEmail ? 'Reply by email' : `Reply to ${who}`}</Btn></Acts></>;
     const title = blocked ? (partner?.reply.intent === 'opt_out' ? `${name} opted out` : `Emails to ${who} are off`) : name;
-    return { body: <>{crumb(menu)}<Head title={title} sub={org} />{blocked && <p className={s.gap}>{partner?.reply.intent === 'opt_out' ? `${who} asked not to get emails from you, so no more emails will go to ${who} from your account.` : `No more emails will go to ${who} from your account.`}</p>}{card}{after}{visitor && canWrite && <p className={`${s.sub} ${s.gap}`}>{HEALTH}</p>}{box}</>, bar };
+    const crisisBanner = isCrisis && (
+      <div role="alert" className="mt-4 flex gap-3 rounded-[14px] border border-[#e5b5af] bg-[#fbefec] px-4 py-3 text-[15px] text-[#2b2824]">
+        <AlertTriangle aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-[#b42318]" />
+        <p><strong className="font-semibold text-[#912018]">This message may be about a crisis.</strong> {thread?.channel === 'web' ? 'The visitor was shown 911 and 988. ' : ''}Read it now and follow your practice&apos;s crisis steps.</p>
+      </div>
+    );
+    const assignedNote = thread?.assignedTo && <p className={`${s.hint} mt-2`}>Assigned to {thread.assignedTo.name}.</p>;
+    return { body: <>{crumb(menu)}<Head title={title} sub={org} />{assignedNote}{crisisBanner}{blocked && <p className={s.gap}>{partner?.reply.intent === 'opt_out' ? `${who} asked not to get emails from you, so no more emails will go to ${who} from your account.` : `No more emails will go to ${who} from your account.`}</p>}{card}{after}{visitor && canWrite && !writing && <p className={`${s.sub} ${s.gap}`}>{HEALTH}</p>}{box}</>, bar };
   };
 
   if (!mode) return null;
   const view = panel(), lines: Said[] = [{ text: opening() }, ...(said.at === at ? said.lines : [])], close = () => { setDialog(null); setErr(''); };
+  const activeThread = data?.kind === 'text' ? data.data : null;
   return <>
     <Workspace name="Inbox" agentId="ava" mode={mode} status={drafting ? 'Writing' : waiting.length ? `${waiting.length} waiting` : 'Inbox'} talking={talking} onTalk={setTalking} open={open} homes={INBOX_HOMES}
       chat={<Chat agent="Ava" lines={lines} busy={!!drafting && drafting === at} placeholder={at && canDraft && !answered ? 'Tell Ava what to change' : 'Tell Ava what to do'} onSay={say} />}
       list={<ListPane label="Messages" body={listBody} bar={newEmail(empty)} phoneBar={empty} />}
-      panel={<Panel label="Work" at={`${at}|${about}`} body={view.body} bar={view.bar} />} />
+      panel={<Panel label="Work" at={`${subPage}|${at}|${about}`} body={view.body} bar={view.bar} />} />
     {dialog === 'who' && partner && <Who inbox={inbox} email={partner.reply.fromEmail} name={partner.reply.fromName} onClose={close} onSave={contactId => act(() => inbox.onReply(partner.reply.id, 'link_contact', { contactId }))} />}
     {dialog === 'new' && <NewEmail inbox={inbox} onClose={close} onSent={text => { close(); home(); setFlash(text); }} />}
     {dialog === 'visit' && partner && <OneField title="Plan a visit" label="Which day?" kind="date" button="Save the visit" hint="This adds a note to the contact. Nothing is sent." empty="Pick a day for the visit." onClose={close} onSave={date => (date < today() ? Promise.resolve({ ok: false, error: 'This day has passed. Pick another one.' } as Result) : act(() => inbox.onReply(partner.reply.id, 'book_visit', { date }), `Your visit is saved for ${dayWhen(`${date}T12:00:00`)}.`))} />}
-    {dialog === 'note' && data && (data.kind === 'reply' || data.kind === 'site') && <OneField title="Private note" label="Your note" button="Save note" hint="Only you see this. Leave out anything about a patient." empty="Write a note first." start={data.kind === 'site' ? data.data.notes || '' : ''} mayBeEmpty={data.kind === 'site'} onClose={close} onSave={text => act(() => (data.kind === 'site' ? inbox.onSite(data.data.id, { notes: text }) : inbox.onReply(data.data.reply.id, 'add_note', { text })), 'Your note is saved.')} />}
+    {dialog === 'note' && data && (data.kind === 'reply' || data.kind === 'site' || data.kind === 'text') && <OneField title="Private note" label="Your note" button="Save note" hint="Only you see this. Leave out anything about a patient." empty="Write a note first." start={data.kind === 'site' ? data.data.notes || '' : ''} mayBeEmpty={data.kind === 'site'} onClose={close} onSave={text => act(() => (data.kind === 'site' ? inbox.onSite(data.data.id, { notes: text }) : data.kind === 'text' ? inbox.addNote(data.data.id, text) : inbox.onReply(data.data.reply.id, 'add_note', { text })), 'Your note is saved.')} />}
     {dialog === 'stop' && partner && <Popup title={`Stop emails to ${first}?`} onClose={close}><p>No more emails will go to {first} from your account, and any follow-ups stop. To allow them again later, you need a written request from {first}.</p>{err && <p role="alert" className={s.err}>{err}</p>}<Acts><Btn bad busy={busy} onClick={async () => { const got = await act(() => inbox.onReply(partner.reply.id, 'stop_emails'), `Emails to ${first} are off.`); if (!got.ok) setErr(got.error); }}>Stop emails</Btn><Btn onClick={close}>Keep emails on</Btn></Acts></Popup>}
     {contact && dialog === 'allow' && <AllowAgainDialog contactId={contact.id} open onClose={() => setDialog(null)} onAllowed={() => { if (at) void read(at); void inbox.load(); }} />}
+    {dialog === 'saved' && activeThread && <SavedRepliesPopup replies={inbox.savedReplies} practice={inbox.practice} firstName={activeThread.contact.name ? first : ''} onClose={close} onPick={text => { if (!at) return; setDrafts(have => ({ ...have, [at]: text })); setWrite(at); close(); }} />}
+    {dialog === 'assign' && activeThread && <AssignPopup thread={activeThread} staff={inbox.staff} onClose={close} onSave={assignedToId => act(() => inbox.patchThread(activeThread.id, { assignedToId }), assignedToId ? 'Assigned.' : 'Unassigned.')} />}
+    {dialog === 'book' && activeThread && <BookingsPopup thread={activeThread} onClose={close} onAdd={(startsAt, noteText) => act(() => inbox.addBooking(activeThread.id, startsAt, noteText), 'Your booking is saved.')} />}
+    {dialog === 'join' && activeThread && <JoinPopup inbox={inbox} thread={activeThread} onClose={close} onJoin={otherId => act(() => inbox.mergeThread(activeThread.id, otherId), 'Conversations joined.')} />}
   </>;
 }
 
@@ -306,4 +422,94 @@ function OneField({ title, label: name, kind = 'text', button, hint, empty, star
   const save = async () => { if (!value.trim() && !mayBeEmpty) return setErr(empty); setBusy(true); const got = await onSave(value.trim()); setBusy(false); if (!got.ok) setErr(got.error); };
   const box = { id: 'ib-one', className: s.in, value, onChange: (event: { target: { value: string } }) => { setErr(''); setValue(event.target.value); } };
   return <Popup title={title} onClose={onClose}><Field id="ib-one" label={name} hint={hint} error={err}>{kind === 'date' ? <input type="date" min={today()} {...box} /> : <textarea maxLength={2000} {...box} />}</Field><Acts><Btn go busy={busy} onClick={save}>{button}</Btn><Btn onClick={onClose}>Cancel</Btn></Acts></Popup>;
+}
+
+function SavedRepliesPopup({ replies, practice, firstName, onClose, onPick }: { replies: Api['savedReplies']; practice: Api['practice']; firstName: string; onClose: () => void; onPick: (text: string) => void }) {
+  return <Popup title="Saved replies" onClose={onClose}>
+    <p className={s.sub}>Choosing one puts it in the box. Nothing is sent.</p>
+    {!replies.length ? <p className={s.sub}>No saved replies yet.</p> : (
+      <div className="grid gap-2">
+        {replies.map(r => (
+          <Btn key={r.id} onClick={() => onPick(fillPlaceholders(r.body, { firstName, practiceName: practice.practiceName, bookingLink: practice.bookingLink }))}>
+            {r.title || r.body}
+          </Btn>
+        ))}
+      </div>
+    )}
+    <Acts><Btn onClick={onClose}>Close</Btn></Acts>
+  </Popup>;
+}
+
+function AssignPopup({ thread, staff, onClose, onSave }: { thread: ThreadDetail; staff: Api['staff']; onClose: () => void; onSave: (assignedToId: string | null) => Promise<Result> }) {
+  const [pick, setPick] = useState(thread.assignedTo?.id || ''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const save = async () => { setBusy(true); setErr(''); const got = await onSave(pick || null); setBusy(false); if (!got.ok) setErr(got.error); };
+  return <Popup title="Assign to a staff member" onClose={onClose}>
+    <Field id="ib-staff" label="Staff member" error={err}>
+      <select id="ib-staff" className={s.in} value={pick} onChange={event => { setErr(''); setPick(event.target.value); }}>
+        <option value="">Unassigned</option>
+        {staff.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+      </select>
+    </Field>
+    <Acts><Btn go busy={busy} onClick={() => void save()}>Assign</Btn><Btn onClick={onClose}>Cancel</Btn></Acts>
+  </Popup>;
+}
+
+function BookingsPopup({ thread, onClose, onAdd }: { thread: ThreadDetail; onClose: () => void; onAdd: (startsAt: string, note?: string) => Promise<Result> }) {
+  const [when, setWhen] = useState(''), [note, setNote] = useState(''), [adding, setAdding] = useState(false), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (!when) return setErr('Pick a date and time for the booking.');
+    setBusy(true); setErr('');
+    const got = await onAdd(new Date(when).toISOString(), note.trim() || undefined);
+    setBusy(false);
+    if (!got.ok) setErr(got.error);
+  };
+  return <Popup title="Bookings" onClose={onClose}>
+    {!thread.bookings?.length && !adding && <p className={s.sub}>No bookings for this person yet.</p>}
+    {!!thread.bookings?.length && !adding && (
+      <ul data-sensitive="true" data-agent-private="true" className={s.plain}>
+        {thread.bookings.map(b => <li key={b.id}><b>{longWhen(b.startsAt)}</b>{b.status}{b.note ? ` · ${b.note}` : ''}</li>)}
+      </ul>
+    )}
+    {adding ? (
+      <>
+        <Field id="ib-book-when" label="Date and time" error={err}>
+          <input id="ib-book-when" type="datetime-local" className={s.in} value={when} onChange={event => { setErr(''); setWhen(event.target.value); }} />
+        </Field>
+        <Field id="ib-book-note" label="Note (optional)" hint="Leave out health details.">
+          <input id="ib-book-note" className={s.in} value={note} onChange={event => setNote(event.target.value)} />
+        </Field>
+        <Acts><Btn go busy={busy} onClick={() => void save()}>Save booking</Btn><Btn onClick={() => setAdding(false)}>Cancel</Btn></Acts>
+      </>
+    ) : (
+      <Acts><Btn go onClick={() => setAdding(true)}>Make a booking</Btn><Btn onClick={onClose}>Close</Btn></Acts>
+    )}
+  </Popup>;
+}
+
+function JoinPopup({ inbox, thread, onClose, onJoin }: { inbox: Api; thread: ThreadDetail; onClose: () => void; onJoin: (otherId: string) => Promise<Result> }) {
+  const [items, setItems] = useState<MergeCandidate[] | null>(null), [pick, setPick] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let on = true;
+    void inbox.mergeCandidates(thread.id).then(got => {
+      if (!on) return;
+      if (got.ok) setItems(got.data.candidates || []);
+      else { setErr(got.error); setItems([]); }
+    });
+    return () => { on = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [thread.id]);
+  const save = async () => { if (!pick) return setErr('Choose another conversation first.'); setBusy(true); setErr(''); const got = await onJoin(pick); setBusy(false); if (!got.ok) setErr(got.error); };
+  return <Popup title="Join with another conversation" onClose={onClose}>
+    <p>Join only if you know it is the same person.</p>
+    {items && !items.length ? <p className={s.sub}>No other conversations found.</p> : (
+      <Field id="ib-join" label="Other conversation" error={err}>
+        <select id="ib-join" className={s.in} disabled={!items} value={pick} onChange={event => { setErr(''); setPick(event.target.value); }}>
+          <option value="">{items ? 'Choose…' : 'Loading…'}</option>
+          {items?.map(one => <option key={one.id} value={one.id}>{`${one.contact.name || one.contact.phone || one.contact.email || 'Website visitor'}, ${channelNameOf(one.channel)}`}</option>)}
+        </select>
+      </Field>
+    )}
+    <p className={s.hint}>Messages from both will show in one place.</p>
+    <Acts>{items && !items.length ? null : <Btn go busy={busy} onClick={() => void save()}>Join them</Btn>}<Btn onClick={onClose}>Cancel</Btn></Acts>
+  </Popup>;
 }

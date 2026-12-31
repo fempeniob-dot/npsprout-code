@@ -2,6 +2,7 @@ import { load } from 'cheerio';
 import { prisma } from '@/lib/db';
 import { domainView, DOMAIN_SELECT } from '@/lib/custom-domain/server';
 import { appUrl } from '@/lib/jobs/auth';
+import { getInboxFlags } from '@/lib/messaging/flags';
 import { stable } from '@/lib/visual-builder/comparison';
 import { isBookingLink, nodeText, rootOf, tagOf } from '@/lib/visual-builder/edit';
 import { validateDocument } from '@/lib/visual-builder/render';
@@ -11,7 +12,7 @@ import { changeAddress, cleanAddress } from './address';
 import { SEARCH_DESCRIPTION_MAX, SEARCH_TITLE_MAX, type SettingsProblem, type SettingsView } from './contract';
 import { healthView } from './health';
 
-/** The website settings. The address changes at once. The booking link and the search details change the newest draft. */
+/** The website settings. The address changes at once. The booking link, the search details and the website chat switch change the newest draft. */
 const DAY = 86_400_000;
 
 export async function readSettings(userId: string): Promise<SettingsView | null> {
@@ -19,12 +20,15 @@ export async function readSettings(userId: string): Promise<SettingsView | null>
   const site = website && (await prisma.visualWebsite.findFirst({ where: { id: website.id, userId }, select: { draft: true, publishedAt: true, published: true } }));
   if (!website || !site) return null;
   const draft = validateDocument(site.draft), base = appUrl(), prefix = `${base.replace(/^https?:\/\//, '')}/practice/`;
+  const chat = draft.websiteChat === true, chatLive = !!site.publishedAt && (site.published as { websiteChat?: unknown } | null)?.websiteChat === true;
   const { _sum } = await prisma.websiteDailyMetric.aggregate({ where: { websiteSettingsId: website.id, day: { gte: new Date((Math.floor(Date.now() / DAY) - 29) * DAY) } }, _sum: { views: true, booking: true, phone: true, contact: true } });
   return {
     websiteId: website.id, live: site.published || site.publishedAt ? !!site.publishedAt : website.published, first: !site.published,
     address: { slug: website.slug, prefix, shown: prefix + website.slug, link: `${base}/practice/${website.slug}` },
     domain: await domainView(website),
     booking: { link: bookingLinks(draft).find(link => /^https:\/\//i.test(link)) ?? null },
+    // Left out while the feature is off, so the screen has nothing to show.
+    ...(getInboxFlags().webChat ? { websiteChat: { enabled: chat, live: chatLive, needsPublish: chat !== chatLive } } : {}),
     search: draft.project.pages.map(page => ({ pageId: page.id, name: page.name, title: page.seoTitle || '', description: page.description || '' })),
     visits: { views: _sum.views ?? 0, booking: _sum.booking ?? 0, phone: _sum.phone ?? 0, contact: _sum.contact ?? 0 },
     health: healthView(website.healthCheck),
@@ -91,7 +95,7 @@ async function changeDraft(websiteId: string, author: Author, field: Field, chan
 /** One change. Null when it was saved and read back. */
 export async function changeSettings(websiteId: string, author: Author, body: any): Promise<SettingsProblem | null> {
   const keys = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : [], field = keys[0] as Field;
-  if (keys.length !== 1 || !['address', 'booking', 'search'].includes(field)) return problem('address', 'invalid', 'That request was not complete, so nothing was changed. Reload the page and try again.');
+  if (keys.length !== 1 || !['address', 'booking', 'search', 'websiteChat'].includes(field)) return problem('address', 'invalid', 'That request was not complete, so nothing was changed. Reload the page and try again.');
   if (field === 'address') {
     const address = cleanAddress(body.address);
     if (!address) return problem(field, 'invalid', 'Use small letters, numbers and dashes. Start and end with a letter or a number, with 3 to 60 in total.');
@@ -102,6 +106,13 @@ export async function changeSettings(websiteId: string, author: Author, body: an
     const link = cleanBooking(body.booking);
     if (!link) return problem(field, 'invalid', typeof body.booking === 'string' && /^\s*https:\/\//i.test(body.booking) ? 'This link does not look right. Copy it again from your booking page.' : 'Start the link with https://');
     return changeDraft(websiteId, author, field, draft => withBooking(draft, link) ?? problem(field, 'invalid', 'There is no booking button on your website yet. Add one first, then come back.'));
+  }
+  if (field === 'websiteChat') {
+    const on = body.websiteChat;
+    if (typeof on !== 'boolean') return problem(field, 'invalid', 'Choose on or off for website chat.');
+    if (on && !getInboxFlags().webChat) return problem(field, 'invalid', 'Website chat is not available yet.');
+    // Off leaves no trace in the draft, so switching on and off again is not a change to put live.
+    return changeDraft(websiteId, author, field, draft => { const next = clone(draft); if (on) next.websiteChat = true; else delete next.websiteChat; return next; });
   }
   const title = line(body.search?.title, SEARCH_TITLE_MAX), description = line(body.search?.description, SEARCH_DESCRIPTION_MAX), pageId = body.search?.pageId;
   if (title === null || description === null || typeof pageId !== 'string') return problem(field, 'invalid', `Use plain text, with at most ${SEARCH_TITLE_MAX} characters in the title and ${SEARCH_DESCRIPTION_MAX} in the description.`);

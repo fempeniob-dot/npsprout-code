@@ -32,7 +32,7 @@ export async function PATCH(req: NextRequest) {
     const userId = (await auth())?.user?.id;
     if (!userId) return reply({ error: 'Please sign in' }, 401);
     const body = await readBody(req, 20_000);
-    if (body?.booking !== undefined) field = 'booking'; else if (body?.search !== undefined) field = 'search';
+    if (body?.booking !== undefined) field = 'booking'; else if (body?.search !== undefined) field = 'search'; else if (body?.websiteChat !== undefined) field = 'websiteChat';
     const website = await prisma.websiteSettings.findUnique({ where: { userId }, select: { id: true } });
     if (!website || !(await prisma.visualWebsite.findFirst({ where: { id: website.id, userId }, select: { id: true } }))) return failed(NONE, 404);
     // Checks the session, the owner, account previews and that the request came from this app.

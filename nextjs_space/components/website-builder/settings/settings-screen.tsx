@@ -11,10 +11,10 @@ import { SETTINGS } from '@/lib/ai-team/builder-words';
 import type { SettingsView } from '@/lib/website-workspace/contract';
 import BuilderFrame, { useSideBySide } from '../builder-frame';
 import { DeleteBox, OfflineBox, RemoveDomainBox } from './confirm-boxes';
-import { AddressPanel, BookingPanel, DomainPanel, HealthPanel, noVisits, SearchPanel, SharePanel, VisitsPanel } from './panels';
+import { AddressPanel, BookingPanel, chatLine, DomainPanel, HealthPanel, noVisits, SearchPanel, SharePanel, VisitsPanel, WebsiteChatPanel } from './panels';
 import { Row, send } from './parts';
 
-type Name = 'address' | 'share' | 'domain' | 'booking' | 'search' | 'visits' | 'health' | 'live' | 'delete';
+type Name = 'address' | 'share' | 'domain' | 'booking' | 'chat' | 'search' | 'visits' | 'health' | 'live' | 'delete';
 const GROUP = 'overflow-hidden rounded-[20px] border border-[#e7e1d6] bg-white', HEADING = 'mt-3 font-display text-[18px] font-medium text-[#14362a]';
 
 function domainValue(domain: SettingsView['domain']) {
@@ -75,6 +75,11 @@ export default function WebsiteSettingsScreen() {
       {settings.live && <Row {...row('share')} title={SETTINGS.share} value={SETTINGS.shareValue} action={SETTINGS.open}><SharePanel settings={settings} /></Row>}
       <Row {...row('domain')} title={SETTINGS.domain} value={domainValue(settings.domain)} action={settings.domain.state === 'none' ? SETTINGS.setUp : SETTINGS.see}><DomainPanel {...panel('domain')} askRemove={() => ask('domain', 'domain')} /></Row>
       <Row {...row('booking')} title={SETTINGS.booking} value={settings.booking.link?.replace(/^https:\/\//i, '') || SETTINGS.noBooking} action={SETTINGS.change}><BookingPanel {...panel('booking')} see={see} /></Row>
+      {settings.websiteChat && (
+        <Row {...row('chat')} title="Website chat" value={chatLine(settings.websiteChat)} action={SETTINGS.change}>
+          <WebsiteChatPanel {...panel('chat')} see={see} />
+        </Row>
+      )}
       <Row {...row('search')} title={SETTINGS.search} value={SETTINGS.searchValue} action={SETTINGS.change}><SearchPanel {...panel('search')} see={see} /></Row>
     </div>
     <h2 className={HEADING}>{SETTINGS.doing}</h2>

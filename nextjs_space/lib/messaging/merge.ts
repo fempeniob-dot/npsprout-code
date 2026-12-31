@@ -30,6 +30,11 @@ export async function mergeThreads(userId: string, keepId: string, otherId: stri
     include: { conversation: { select: { channel: true } } },
   });
   const replyChannel = lastInbound ? lastInbound.channel ?? lastInbound.conversation.channel : keep.channel;
+  const channelAccountId = (replyChannel === keep.channel ? keep.channelAccountId : other.channelAccountId) ?? keep.channelAccountId ?? other.channelAccountId;
+  const crisisAt = [keep.crisisAt, other.crisisAt].filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+  // A website visitor has no number. The number then moves over, so texts can still be answered; it is unique per practice, so it leaves the other contact first.
+  const movePhone = !sameContact && !keep.contact.phone && !!other.contact.phone;
+  const handle = other.contact.phone !== keep.contact.phone && other.contact.phone ? other.contact.phone : other.contact.email !== keep.contact.email ? other.contact.email : null;
 
   const ops: Prisma.PrismaPromise<unknown>[] = [
     // Stamp channels before moving so nothing loses its origin.
@@ -46,12 +51,14 @@ export async function mergeThreads(userId: string, keepId: string, otherId: stri
       prisma.msgConversation.updateMany({ where: { contactId: other.contactId, id: { not: other.id } }, data: { contactId: keep.contactId } }),
       prisma.msgConsentEvent.updateMany({ where: { contactId: other.contactId }, data: { contactId: keep.contactId } }),
       prisma.msgBooking.updateMany({ where: { contactId: other.contactId }, data: { contactId: keep.contactId } }),
-      prisma.msgContact.update({ where: { id: other.contactId }, data: { mergedIntoId: keep.contactId } }),
+      prisma.msgContact.update({ where: { id: other.contactId }, data: { mergedIntoId: keep.contactId, ...(movePhone ? { phone: null } : {}) } }),
       prisma.msgContact.update({
         where: { id: keep.contactId },
         data: {
           name: keep.contact.name ?? other.contact.name ?? undefined,
           leadSource: keep.contact.leadSource ?? other.contact.leadSource ?? undefined,
+          ...(movePhone ? { phone: other.contact.phone } : {}),
+          email: keep.contact.email ?? other.contact.email ?? undefined,
           // Consent: an opt-out on either handle wins; otherwise an opt-in carries over.
           ...(other.contact.smsConsent === 'opted_out' || keep.contact.smsConsent === 'opted_out'
             ? { smsConsent: 'opted_out', smsConsentAt: other.contact.smsConsent === 'opted_out' ? other.contact.smsConsentAt : keep.contact.smsConsentAt }
@@ -69,7 +76,9 @@ export async function mergeThreads(userId: string, keepId: string, otherId: stri
       data: {
         channel: replyChannel,
         channels,
+        channelAccountId,
         tags,
+        crisisAt,
         missedCallAt,
         textBackAt,
         status: keep.status === 'open' || other.status === 'open' ? 'open' : 'closed',
@@ -85,7 +94,7 @@ export async function mergeThreads(userId: string, keepId: string, otherId: stri
         conversationId: keep.id,
         direction: 'outbound',
         kind: 'system',
-        body: `Merged the ${channelLabel(other.channel)} thread${other.contact.phone !== keep.contact.phone ? ` (${other.contact.phone})` : ''} into this conversation.`,
+        body: `Merged the ${channelLabel(other.channel)} thread${handle ? ` (${handle})` : ''} into this conversation.`,
         authorType: 'system',
         deliveryStatus: 'received',
       },
@@ -104,12 +113,12 @@ export async function mergeCandidates(userId: string, id: string, q = '') {
       userId,
       id: { not: id },
       ...(query
-        ? { OR: [{ contact: { name: { contains: query, mode: 'insensitive' } } }, { contact: { phone: { contains: query.replace(/\D/g, '') || query } } }] }
+        ? { OR: [{ contact: { name: { contains: query, mode: 'insensitive' } } }, { contact: { phone: { contains: query.replace(/\D/g, '') || query } } }, { contact: { email: { contains: query, mode: 'insensitive' } } }] }
         : {}),
     },
     orderBy: { lastMessageAt: 'desc' },
     take: 30,
-    select: { id: true, channel: true, channels: true, status: true, lastMessageAt: true, lastPreview: true, contact: { select: { name: true, phone: true } } },
+    select: { id: true, channel: true, channels: true, status: true, lastMessageAt: true, lastPreview: true, contact: { select: { name: true, phone: true, email: true } } },
   });
   return rows.map((r) => ({
     id: r.id,

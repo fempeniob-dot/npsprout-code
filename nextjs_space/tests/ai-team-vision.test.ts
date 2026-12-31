@@ -67,8 +67,8 @@ async function main() {
     if (failure === 'empty') return Response.json({ choices: [] });
     return Response.json({ choices: [{ message: { content: 'The heading is visible.' } }] });
   };
-  for (const page of ['/patients', '/admin/reviews', '/desi', '/new-page', '//website', '/website-builder/../inbox', '/my-website', '/website-builder/id/stage', '/website?tab=inbox']) assert(!visionPageAllowed(page), page);
-  for (const page of ['/dashboard', '/workspace', '/analytics', '/inbox', '/reviews', '/referrals']) assert(visionPageAllowed(page), page);
+  for (const page of ['/patients', '/admin/reviews', '/desi', '/new-page', '//website', '/website-builder/../inbox', '/my-website', '/website-builder/id/stage', '/website?tab=inbox', '/inbox', '/inbox/123']) assert(!visionPageAllowed(page), page);
+  for (const page of ['/dashboard', '/workspace', '/analytics', '/reviews', '/referrals']) assert(visionPageAllowed(page), page);
   assert.equal(redactVisionText('a@example.com 123-45-6789'), '[email] [ssn]');
   const nodes = [{ textContent: 'a@example.com' }, { textContent: 'Visible heading' }];
   let index = 0;

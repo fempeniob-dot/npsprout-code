@@ -5,5 +5,9 @@ export const dynamic = 'force-dynamic';
 
 export default async function InboxPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   // The layout with tabs keeps the tools the new one leaves out: assigning texts, tags, saved replies and the inquiry board.
-  return (await searchParams).view === 'older' ? <NpInboxClient /> : <UnifiedInbox />;
+  return (
+    <div data-sensitive-page="true">
+      {(await searchParams).view === 'older' ? <NpInboxClient /> : <UnifiedInbox />}
+    </div>
+  );
 }

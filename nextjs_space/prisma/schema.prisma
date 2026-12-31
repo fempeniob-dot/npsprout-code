@@ -111,6 +111,8 @@ model User {
   learningRecs               LearningRecommendation[]
   growthChats                GrowthAdvisorChat[]
   msgPhoneNumber             MsgPhoneNumber?
+  brandVoiceAgent            BrandVoiceAgent?
+  brandVoiceChannels         BrandVoiceChannel[]
   msgStaff                   MsgStaff[]
   msgContacts                MsgContact[]
   msgConversations           MsgConversation[]
@@ -3194,7 +3196,9 @@ model BrandVoiceAgent {
   notifyEmail         String   @default("")
   model               String   @default("gpt-5.4-mini")
   createdById         String
-  createdAt           DateTime @default(now())
+  userId              String?                  @unique
+  user                User?                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt           DateTime                 @default(now())
   updatedAt           DateTime @updatedAt
   channels            BrandVoiceChannel[]
   sources             BrandVoiceSource[]
@@ -3203,26 +3207,31 @@ model BrandVoiceAgent {
 }
 
 model BrandVoiceChannel {
-  id             String    @id @default(cuid())
-  agentId        String
-  agent          BrandVoiceAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
-  kind           String // website | facebook | instagram
-  name           String
-  externalId     String? // Facebook Page id or Instagram account id
-  authMode       String    @default("page") // instagram only: page (Facebook Login) | instagram (Instagram Login)
-  tokenSealed    String?
-  widgetKey      String?   @unique
-  allowedOrigins String[]  @default([])
-  humanAgentTag  Boolean   @default(false)
-  status         String    @default("pending") // pending | active | error | disabled
-  lastError      String?
-  lastEventAt    DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  conversations  BrandVoiceConversation[]
+  id               String                   @id @default(cuid())
+  agentId          String
+  agent            BrandVoiceAgent          @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  userId           String?
+  user             User?                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind             String // website | facebook | instagram | whatsapp
+  name             String
+  externalId       String? // Facebook Page id, Instagram account id, or WhatsApp phone_number_id
+  authMode         String                   @default("page") // instagram only: page (Facebook Login) | instagram (Instagram Login)
+  tokenSealed      String?
+  widgetKey        String?                  @unique
+  allowedOrigins   String[]                 @default([])
+  humanAgentTag    Boolean                  @default(false)
+  meta             Json?
+  status           String                   @default("pending") // pending | active | error | disabled
+  lastError        String?
+  lastEventAt      DateTime?
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
+  conversations    BrandVoiceConversation[]
+  msgConversations MsgConversation[]
 
   @@unique([kind, externalId])
   @@index([agentId])
+  @@index([userId, kind])
 }
 
 model BrandVoiceSource {
@@ -3398,8 +3407,11 @@ model MsgContact {
   id            String            @id @default(cuid())
   userId        String
   user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  phone         String // E.164
-  name          String?
+  phone           String? // E.164; null for web chat, Messenger, or Instagram contacts without a phone
+  email           String?
+  externalChannel String? // web | fb | ig | wa
+  externalId      String? // visitor id, PSID, IGSID, or WA id
+  name            String?
   leadSource    String? // missed_call | sms | web | referral | unknown
   smsConsent    String            @default("unknown") // unknown | opted_in | opted_out
   smsConsentAt  DateTime?
@@ -3413,6 +3425,8 @@ model MsgContact {
   bookings      MsgBooking[]
 
   @@unique([userId, phone])
+  @@unique([userId, externalChannel, externalId])
+  @@index([userId, email])
   @@index([mergedIntoId])
   @@index([userId, updatedAt])
 }
@@ -3423,8 +3437,10 @@ model MsgConversation {
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   contactId      String
   contact        MsgContact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  channel        String       @default("sms") // sms | ig | wa | fb | web — the channel replies go out on (latest inbound)
-  channels       String[]     @default([]) // every channel merged into this thread (IN-03); empty = just `channel`
+  channel          String             @default("sms") // sms | ig | wa | fb | web — the channel replies go out on (latest inbound)
+  channels         String[]           @default([]) // every channel merged into this thread (IN-03); empty = just `channel`
+  channelAccountId String?
+  channelAccount   BrandVoiceChannel? @relation(fields: [channelAccountId], references: [id], onDelete: SetNull)
   status         String       @default("open") // open | closed
   handling       String       @default("staff") // staff | ai | handed_off
   tags           String[]     @default([]) // e.g. "missed_call", "crisis"
@@ -3491,11 +3507,13 @@ model MsgMessage {
   body           String
   authorType     String          @default("contact") // contact | staff | system | ai
   authorName     String?
-  providerSid    String?         @unique
-  deliveryStatus String          @default("received") // received | queued | sent | delivered | failed | not_connected
-  error          String?
-  createdAt      DateTime        @default(now())
+  providerSid     String?         @unique
+  clientRequestId String?
+  deliveryStatus  String          @default("received") // received | queued | sent | delivered | failed | not_connected
+  error           String?
+  createdAt       DateTime        @default(now())
 
+  @@unique([conversationId, clientRequestId])
   @@index([conversationId, createdAt])
 }
 

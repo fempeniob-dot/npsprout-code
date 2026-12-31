@@ -1,3 +1,4 @@
+import { syncWebsiteChatLiveStatus } from '@/lib/messaging/channels';
 import { checkWebsite } from '@/lib/visual-builder/checkup';
 import { renderDocument } from '@/lib/visual-builder/render';
 import { BuilderError } from '@/lib/visual-builder/server';
@@ -37,14 +38,19 @@ async function setPublicPhotos(tx: Db, site: Site, live: WebsiteDocument | null)
   }
 }
 
+const hasChat = (document: unknown) => (document as { websiteChat?: unknown } | null)?.websiteChat === true;
+
 /** Home, setup and Directory Listings look at the settings row. */
 export async function markLive(tx: Db, site: Site, live: WebsiteDocument, at: Date) {
-  await tx.websiteSettings.update({ where: { id: site.id }, data: { published: true, publishedAt: at } });
+  const website = await tx.websiteSettings.update({ where: { id: site.id }, data: { published: true, publishedAt: at } });
   await setPublicPhotos(tx, site, live);
+  // Only for a website that has the chat now or had it in the version before.
+  if (hasChat(live) || hasChat(site.published)) await syncWebsiteChatLiveStatus(tx, site.userId, { liveEnabled: hasChat(live), websiteSettings: website });
 }
 /** A draft that was never live has nothing to take offline. The older website may still be live beside it. */
 export async function markOffline(tx: Db, site: Site) {
   if (!site.published) return;
-  await tx.websiteSettings.update({ where: { id: site.id }, data: { published: false } });
+  const website = await tx.websiteSettings.update({ where: { id: site.id }, data: { published: false } });
   await setPublicPhotos(tx, site, null);
+  if (hasChat(site.published)) await syncWebsiteChatLiveStatus(tx, site.userId, { liveEnabled: false, websiteSettings: website });
 }

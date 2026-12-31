@@ -13,7 +13,7 @@ export const VISION_POLICY = {
   allowedPaths: [
     '/dashboard', '/agents', '/needs-ok', '/workspace', '/analytics', '/practice-websites',
     '/how-it-works', '/directory-listings', '/referral-network', '/tools', '/practice-info',
-    '/settings', '/onboarding', '/inbox', '/referrals', '/reviews', '/listings', '/academy',
+    '/settings', '/onboarding', '/referrals', '/reviews', '/listings', '/academy',
     '/academy-onboarding', '/bio-generator', '/community-groups', '/content-calendar',
     '/content-studio', '/content', '/follow-up-sequences', '/get-found-on-google', '/grow',
     '/growth-advisor', '/growth-guide', '/guides', '/launch', '/lead-attribution', '/learning',
@@ -34,6 +34,8 @@ export function allowedPage(raw: string): boolean {
   const path = normalizeAppPath(raw);
   // The website is changed on the server, where it is checked and can be undone, so agents never work on this screen.
   if (path === '/my-website' || path.startsWith('/my-website/')) return false;
+  // The inbox holds possible patient messages, so on-screen agents never read or capture it (D45).
+  if (path === '/inbox' || path.startsWith('/inbox/')) return false;
   if (VISION_POLICY.protectedRoots.some((p) => path === p || path.startsWith(p + '/'))) return false;
   return VISION_POLICY.allowedPaths.some((p) => path === p || path.startsWith(p + '/'));
 }
