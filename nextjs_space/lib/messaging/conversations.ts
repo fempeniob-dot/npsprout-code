@@ -3,9 +3,14 @@ import { prisma } from '@/lib/db';
 import { sendNpReply } from '@/lib/np-inbox/reply';
 import { getInboxFlags } from './flags';
 import { deliveryFrom, formatPhone, sendSms, smsProblem, twilioConfigured } from './twilio';
-import { messagingWindow, renderTemplate, type MessagingWindow } from './window';
+import { messagingWindow, renderTemplate, WINDOW_CHANNELS, type MessagingWindow } from './window';
 import { applyEarlyStatus, setConsent, stoppedByThePerson } from './inbound';
 import { pretendTextsEnabled } from './providers/simulated';
+import { isPretendId, sendPretendMeta } from './providers/simulated-meta';
+import { META_UNSURE, accountUsable, metaMessageKey, metaPersonOf, metaReplyTag } from './member-inbound';
+import { needsConnectingAgain, tokenEnded } from './channels';
+import { sendText, type SendResult } from '@/lib/brand-voice/meta';
+import { openSecret } from '@/lib/listings/vault';
 import { setHandling } from './handling';
 export { fillPlaceholders } from './placeholders';
 
@@ -64,7 +69,7 @@ export type WaTemplate = { id: string; name: string; language: string; category:
 
 export type ThreadDetail = ThreadSummary & {
   textBackAt: string | null;
-  /** 24-hour rule state for Messenger / WhatsApp threads (IN-02). */
+  /** 24-hour rule state for Messenger / Instagram / WhatsApp threads (IN-02). */
   window: MessagingWindow;
   /** Approved WhatsApp templates for this practice; only filled on WhatsApp threads. */
   templates: WaTemplate[];
@@ -201,6 +206,18 @@ export async function unreadThreadCount(userId: string) {
   return prisma.msgConversation.count({ where: { userId, status: 'open', unreadCount: { gt: 0 } } });
 }
 
+/**
+ * The person's newest message on the channel that replies go out on. In a joined conversation a text or a website message is left out,
+ * so it never opens the 24 hours of Messenger. `providerSid` names the account and the person of that message.
+ */
+async function lastInboundOn(c: { id: string; channel: string; channels: string[] }) {
+  return prisma.msgMessage.findFirst({
+    where: { conversationId: c.id, direction: 'inbound', kind: 'message', OR: [{ channel: c.channel }, ...(c.channels.length ? [] : [{ channel: null }])] },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true, providerSid: true },
+  });
+}
+
 export async function getThread(userId: string, id: string, opts: { markRead?: boolean } = {}): Promise<ThreadDetail | null> {
   const c = await prisma.msgConversation.findFirst({
     where: { id, userId },
@@ -226,7 +243,9 @@ export async function getThread(userId: string, id: string, opts: { markRead?: b
   if (opts.markRead && c.unreadCount > 0) {
     await prisma.msgConversation.update({ where: { id }, data: { unreadCount: 0 } });
   }
-  const lastInbound = [...c.messages].reverse().find((m) => m.direction === 'inbound')?.createdAt ?? null;
+  const lastInbound = WINDOW_CHANNELS.has(c.channel)
+    ? (await lastInboundOn(c))?.createdAt ?? null
+    : [...c.messages].reverse().find((m) => m.direction === 'inbound')?.createdAt ?? null;
   const templates =
     c.channel === 'wa'
       ? await prisma.msgWaTemplate.findMany({
@@ -239,7 +258,7 @@ export async function getThread(userId: string, id: string, opts: { markRead?: b
     ...toSummary(c, (await replyStates([c.id]))(c.id)),
     unreadCount: opts.markRead ? 0 : c.unreadCount,
     textBackAt: c.textBackAt?.toISOString() ?? null,
-    window: messagingWindow(c.channel, lastInbound),
+    window: messagingWindow(c.channel, lastInbound, new Date(), c.contact.name),
     templates,
     contact: {
       id: c.contact.id,
@@ -278,8 +297,19 @@ export async function getThread(userId: string, id: string, opts: { markRead?: b
   };
 }
 
-/** Longest reply per channel. Website chat and its email copy have no carrier limit. */
-const replyLimit = (channel: string) => (channel === 'web' ? 4500 : 1600);
+type SocialChannel = 'fb' | 'ig';
+const isSocial = (channel: string): channel is SocialChannel => channel === 'fb' || channel === 'ig';
+/** Longest reply per channel. Website chat and its email copy have no carrier limit. Messenger and Instagram: see `tooLong`. */
+const replyLimit = (channel: string) => (channel === 'web' ? 4500 : isSocial(channel) ? Infinity : 1600);
+/**
+ * A reply on Messenger or Instagram is always one message, never split, so "Try again" cannot repeat a first half.
+ * Meta's limits, read on 2026-12-31: Messenger fewer than 2,000 characters, Instagram 1,000 bytes (a letter is 1, é is 2, an emoji 4 or more).
+ */
+export function tooLong(channel: string, body: string): string | null {
+  if (channel === 'fb' && body.length >= 2000) return 'This reply is too long for Messenger. Keep it under 2,000 characters.';
+  if (channel === 'ig' && Buffer.byteLength(body, 'utf8') > 1000) return 'This reply is too long for Instagram. Keep it under 1,000 characters. Emoji and letters with accents count for more.';
+  return null;
+}
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,100}$/;
 type Delivery = { deliveryStatus: string; error: string | null; providerSid?: string | null };
 /** Reasons the email step gives in words the member can act on. Anything else is the provider's own text, which may hold an address. */
@@ -316,9 +346,84 @@ async function deliverSms(userId: string, conversationId: string, body: string):
   return { deliveryStatus: status, error: status === 'failed' ? smsProblem() : null, providerSid: r.sid };
 }
 
+type SocialDelivery = Delivery & { unsure?: true };
+
+/**
+ * Messenger and Instagram: through the account that received the person's newest message there, to the person as that account knows them.
+ * Everything is read again here. The account comes last, right before sending, so a disconnect a moment ago stops the reply.
+ */
+async function deliverSocial(userId: string, conversationId: string, channel: SocialChannel, messageId: string, body: string): Promise<SocialDelivery> {
+  const kind = channel === 'fb' ? 'facebook' : 'instagram';
+  const app = channel === 'fb' ? 'Messenger' : 'Instagram';
+  if (!getInboxFlags().meta) return { deliveryStatus: 'not_connected', error: `${app} is not available yet.` };
+  const gone: SocialDelivery = { deliveryStatus: 'not_connected', error: `The ${app} account that got this message is not connected. Connect that account to reply.` };
+  const thread = await prisma.msgConversation.findFirst({ where: { id: conversationId, userId }, select: { id: true, channel: true, channels: true, contact: { select: { name: true } } } });
+  if (!thread || thread.channel !== channel) return { deliveryStatus: 'failed', error: 'This conversation just changed. Read it again, then try again.' };
+  const last = await lastInboundOn(thread);
+  const person = metaPersonOf(last?.providerSid);
+  const account = person ? await prisma.brandVoiceChannel.findFirst({ where: { id: person.accountId, userId, kind }, select: { id: true, externalId: true, authMode: true, tokenSealed: true, status: true, meta: true } }) : null;
+  if (!last || !person || !account || !accountUsable(account)) return gone;
+  const attention: SocialDelivery = { deliveryStatus: 'not_connected', error: needsConnectingAgain(kind) };
+  if (account.status !== 'active' || tokenEnded(account.meta)) return attention;
+  const token = openSecret(account.tokenSealed);
+  const win = messagingWindow(channel, last.createdAt, new Date(), thread.contact.name);
+  if (!win.open) return { deliveryStatus: 'failed', error: win.explanation };
+
+  let r: SendResult | null = null;
+  if (token) {
+    r = isPretendId(account.externalId)
+      ? sendPretendMeta({ accountId: account.externalId!, to: person.personId, text: body, metadata: channel === 'fb' ? metaReplyTag(messageId) : null })
+      : await sendText({ kind, authMode: account.authMode, externalId: account.externalId, token, recipientId: person.personId, text: body, window: { ok: true, messagingType: 'RESPONSE' }, metadata: metaReplyTag(messageId) });
+  }
+  if (r?.ok) return { deliveryStatus: 'sent', error: null, providerSid: metaMessageKey(account.id, person.personId, r.messageId) };
+  if (!r || r.authError) {
+    // Only when this is still the token we used: a new connection from this very moment stays good.
+    await prisma.brandVoiceChannel.updateMany({ where: { id: account.id, status: 'active', tokenSealed: account.tokenSealed }, data: { status: 'error', lastError: needsConnectingAgain(kind) } });
+    return attention;
+  }
+  // Meta's own words stay out: they are never saved, shown or logged.
+  if (r.rateLimited) return { deliveryStatus: 'failed', error: `${app} is busy. Wait a few minutes, then try again.` };
+  if (r.windowClosed) return { deliveryStatus: 'failed', error: `${app} did not accept this reply. The 24 hours after their last message may be over.` };
+  if (r.uncertain) return { deliveryStatus: 'failed', error: META_UNSURE, unsure: true };
+  return { deliveryStatus: 'failed', error: `${app} did not accept this reply. Try again.` };
+}
+
+/**
+ * Saves how a Messenger or Instagram reply ended. An echo may have been faster and given this row an id (`recordMemberMetaEcho`):
+ *  - the same id: it was our echo, and all is well;
+ *  - another id: someone typed the same words in Meta's inbox, so that message gets a row of its own;
+ *  - no clear answer from Meta, but an echo: the reply did go out.
+ */
+async function saveSocialResult(messageId: string, sent: SocialDelivery): Promise<Delivery> {
+  const { unsure, ...result } = sent;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const saved = await prisma.$transaction(async (tx) => {
+        const row = await tx.msgMessage.findUnique({ where: { id: messageId } });
+        if (!row) return result;
+        if (unsure && row.providerSid) return { deliveryStatus: 'sent', error: null };
+        const mine = result.providerSid ?? null;
+        // Our echo was saved on a row of its own, because its words looked different.
+        if (mine && row.providerSid !== mine) await tx.msgMessage.deleteMany({ where: { providerSid: mine, id: { not: messageId } } });
+        const done = await tx.msgMessage.updateMany({ where: { id: messageId, providerSid: row.providerSid }, data: { deliveryStatus: result.deliveryStatus, error: result.error, providerSid: mine } });
+        if (!done.count) return null;
+        if (row.providerSid && row.providerSid !== mine) {
+          await tx.msgMessage.create({ data: { conversationId: row.conversationId, direction: 'outbound', kind: 'message', body: row.body, channel: row.channel, authorType: 'staff', providerSid: row.providerSid, deliveryStatus: 'sent', createdAt: new Date() } });
+        }
+        return result;
+      });
+      if (saved) return saved;
+      if (attempt >= 5) throw new Error('This reply kept changing.');
+    } catch (e) {
+      // The echo was saved between two of our steps. Look again.
+      if (attempt >= 5 || !(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')) throw e;
+    }
+  }
+}
+
 /**
  * Staff reply. SMS sends through Twilio when connected; otherwise the message is stored as "not connected".
- * Messenger / WhatsApp follow the 24-hour window (IN-02): free text is refused once the window has closed,
+ * Messenger / Instagram / WhatsApp follow the 24-hour window (IN-02): free text is refused once the window has closed,
  * and WhatsApp accepts an approved template (`templateId` + optional `params`) instead.
  *
  * The row is saved as "queued" before anything is sent. With a `clientRequestId`, a repeated or simultaneous
@@ -331,23 +436,26 @@ export async function replyToThread(
 ) {
   const c = await prisma.msgConversation.findFirst({
     where: { id, userId },
-    include: { contact: true, messages: { where: { direction: 'inbound' }, orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true } } },
+    include: { contact: true },
   });
   if (!c) return { ok: false as const, error: 'Thread not found.', notFound: true as const };
 
   const clientRequestId = input.clientRequestId || null;
   if (clientRequestId && !REQUEST_ID.test(clientRequestId)) return { ok: false as const, error: 'That request was not complete. Reload the page and try again.' };
   const unique = clientRequestId ? { conversationId_clientRequestId: { conversationId: c.id, clientRequestId } } : null;
-  const before = unique ? await prisma.msgMessage.findUnique({ where: unique, select: { id: true, deliveryStatus: true } }) : null;
+  const before = unique ? await prisma.msgMessage.findUnique({ where: unique, select: { id: true, deliveryStatus: true, error: true } }) : null;
   const again = (row: { id: string; deliveryStatus: string }) => ({ ok: true as const, messageId: row.id, deliveryStatus: row.deliveryStatus, error: null, deduplicated: true as const });
   const canRetry = (status: string) => status === 'failed' || status === 'not_connected';
   if (before && !canRetry(before.deliveryStatus)) return again(before);
+  // Meta may already have sent this one. The same request never sends twice, so the member looks first and then writes it anew.
+  if (before?.error === META_UNSURE) return { ...again(before), error: META_UNSURE };
 
   if (c.channel === 'sms' && c.contact.smsConsent === 'opted_out') return { ok: false as const, error: OPTED_OUT };
   if (input.via === 'email' && c.channel !== 'web') return { ok: false as const, error: 'Only a website chat can be answered by email here.' };
   if (input.via === 'email' && !c.contact.email) return { ok: false as const, error: 'This visitor has not left an email address.' };
 
-  const win = messagingWindow(c.channel, c.messages[0]?.createdAt ?? null);
+  const lastInbound = WINDOW_CHANNELS.has(c.channel) ? await lastInboundOn(c) : null;
+  const win = messagingWindow(c.channel, lastInbound?.createdAt ?? null, new Date(), c.contact.name);
   let kind = 'message';
   let body = input.body.trim().slice(0, replyLimit(c.channel));
   if (input.templateId) {
@@ -358,6 +466,8 @@ export async function replyToThread(
     body = renderTemplate(t.body, (input.params ?? []).map((p) => String(p).slice(0, 200)));
   } else {
     if (!body) return { ok: false as const, error: 'Write a message first.' };
+    const long = tooLong(c.channel, body);
+    if (long) return { ok: false as const, error: long };
     if (win.applies && !win.open) return { ok: false as const, error: win.explanation ?? 'The 24-hour window has closed.', windowClosed: true as const };
   }
 
@@ -390,18 +500,24 @@ export async function replyToThread(
     }
   }
 
-  let sent: Delivery;
+  let sent: SocialDelivery;
   try {
     if (c.channel === 'web') sent = await deliverWeb(userId, c.contact.email, byEmail, body);
     else if (c.channel === 'sms') sent = await deliverSms(userId, c.id, body);
-    // Messenger / Instagram / WhatsApp connectors arrive with later parts; until then the reply is kept on the thread.
-    else sent = { deliveryStatus: 'not_connected', error: `${c.channel === 'wa' ? 'WhatsApp' : c.channel === 'fb' ? 'Messenger' : c.channel === 'ig' ? 'Instagram' : 'This channel'} is not connected yet.` };
+    else if (isSocial(c.channel)) sent = await deliverSocial(userId, c.id, c.channel, messageId, body);
+    // The WhatsApp connector arrives with a later part; until then the reply is kept on the thread.
+    else sent = { deliveryStatus: 'not_connected', error: `${c.channel === 'wa' ? 'WhatsApp' : 'This channel'} is not connected yet.` };
   } catch (e) {
     console.error('[messaging] reply failed', e instanceof Error ? e.name : 'error');
     sent = { deliveryStatus: 'failed', error: 'This message was not sent. Try again.' };
   }
 
-  await prisma.$transaction([
+  if (isSocial(c.channel)) {
+    sent = await saveSocialResult(messageId, sent);
+    // The member may have joined this conversation with another one in the meantime.
+    const kept = await prisma.msgMessage.findUnique({ where: { id: messageId }, select: { conversationId: true } });
+    if (kept) await prisma.msgConversation.updateMany({ where: { id: kept.conversationId, userId }, data: { lastMessageAt: now, lastPreview: body.slice(0, 160), unreadCount: 0 } });
+  } else await prisma.$transaction([
     prisma.msgMessage.update({ where: { id: messageId }, data: { deliveryStatus: sent.deliveryStatus, error: sent.error, providerSid: sent.providerSid ?? null } }),
     prisma.msgConversation.update({
       where: { id: c.id },

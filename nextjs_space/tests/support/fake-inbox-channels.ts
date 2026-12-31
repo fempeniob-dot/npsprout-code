@@ -46,7 +46,9 @@ export function fakeInboxChannels(options: {
   const threadBookings = new Map<string, { id: string; startsAt: string; status: string; source: string; note: string | null; createdAt: string }[]>();
   const requestIds = new Set<string>();
   /** Switched off in a test, a reply comes back as not sent, the way the server answers it. */
-  const ways = { email: true, chat: true, text: true };
+  const ways = { email: true, chat: true, text: true, meta: true };
+  /** Where the sign-in would go. A test puts other things here. */
+  const signIn: { authorizeUrl: unknown } = { authorizeUrl: 'https://www.facebook.com/v23.0/dialog/oauth?state=made-up' };
   const channelCalls: { method: string; path: string; body?: any }[] = [];
   const mergedPairs: { into: string; other: string }[] = [];
 
@@ -110,8 +112,14 @@ export function fakeInboxChannels(options: {
   };
   /** The newest reply from a person failed. */
   const replyFailed = (t: any) => (t.messages || []).filter((one: any) => one.direction !== 'inbound' && one.authorType === 'staff').at(-1)?.deliveryStatus === 'failed';
+  /** Messenger and Instagram: the server closes the time to answer by itself. */
+  const windowOf = (t: any) => {
+    if (!['fb', 'ig'].includes(t.channel) || !t.window.open || !t.window.closesAt || +new Date(t.window.closesAt) > Date.now()) return t.window;
+    return { ...t.window, open: false, explanation: `You can't reply now. ${t.channel === 'ig' ? 'Instagram' : 'Messenger'} allows a reply for 24 hours after their last message. You can write again when ${t.contact.name ? `${t.contact.name.split(' ')[0]} does` : 'they do'}.` };
+  };
   const withExtras = (t: any) => ({
     ...t,
+    window: windowOf(t),
     ...(options.noWaiting ? {} : { waiting: isWaiting(t), replyFailed: replyFailed(t) }),
     notes: threadNotes.get(t.id) ?? t.notes ?? [],
     bookings: threadBookings.get(t.id) ?? t.bookings ?? [],
@@ -137,6 +145,14 @@ export function fakeInboxChannels(options: {
       delete base.state.fail[failKey];
       if (bad instanceof Error) throw bad;
       return new Response(JSON.stringify(bad.body), { status: bad.status });
+    }
+
+    if (p === '/api/messaging/channels/connect' && method === 'POST') {
+      if (!flags.meta) return fail(403, 'Messenger and Instagram are not available yet.');
+      const ch = channels.find(c => c.kind === body.kind);
+      if (!ch || !['facebook', 'instagram'].includes(body.kind)) return fail(400, 'Choose Messenger or Instagram.');
+      if (ch.status === 'connected') return fail(409, 'This channel is already connected.');
+      return ok({ ...signIn });
     }
 
     if (p === '/api/messaging/channels') {
@@ -184,8 +200,10 @@ export function fakeInboxChannels(options: {
           return ok({ ok: true, deliveryStatus: 'sent', deduplicated: true, warning: null, thread: withExtras(one) });
         }
         if (one.channel === 'sms' && one.contact.smsConsent === 'opted_out') return fail(400, 'This contact replied STOP; texting them again is blocked.');
+        const meta = ['fb', 'ig'].includes(one.channel), time: any = windowOf(one);
+        if (meta && !time.open) return new Response(JSON.stringify({ error: time.explanation, windowClosed: true }), { status: 400 });
         const via = body.via || 'channel';
-        const status = (via === 'email' && !ways.email) || (one.channel === 'sms' && !ways.text) ? 'failed' : (one.channel === 'web' && via === 'channel' && !ways.chat) || !base.state.connected ? 'not_connected' : 'sent';
+        const status = (via === 'email' && !ways.email) || (one.channel === 'sms' && !ways.text) || (meta && !ways.meta) ? 'failed' : (one.channel === 'web' && via === 'channel' && !ways.chat) || !base.state.connected ? 'not_connected' : 'sent';
         if (reqId && status === 'sent') requestIds.add(reqId);
         // The same reply sent again uses its own row again.
         const before = (one.messages as any[]).findIndex(row => row.clientRequestId && row.clientRequestId === body.clientRequestId);
@@ -197,7 +215,7 @@ export function fakeInboxChannels(options: {
           deliveryStatus: status, error: null, createdAt: new Date().toISOString(),
         });
         if (status === 'sent') base.state.sent.push({ to: via === 'email' ? (one.contact as any).email : one.contact.phone, body: body.body, via, clientRequestId: body.clientRequestId });
-        return ok({ ok: true, deliveryStatus: status, warning: status === 'sent' ? null : status === 'failed' ? (one.channel === 'sms' ? 'The phone company did not accept it.' : 'The email service did not accept it.') : one.channel === 'web' && !ways.chat ? 'Website chat is off, so this visitor cannot see your reply.' : 'Texting is not connected yet.', thread: withExtras(one) });
+        return ok({ ok: true, deliveryStatus: status, warning: status === 'sent' ? null : status === 'failed' ? (meta ? 'It did not accept this reply.' : one.channel === 'sms' ? 'The phone company did not accept it.' : 'The email service did not accept it.') : one.channel === 'web' && !ways.chat ? 'Website chat is off, so this visitor cannot see your reply.' : 'Texting is not connected yet.', thread: withExtras(one) });
       }
       if (sub === 'notes' && method === 'POST') {
         const list = threadNotes.get(id) ?? [];
@@ -240,5 +258,5 @@ export function fakeInboxChannels(options: {
     return base.fetch(path, init);
   };
 
-  return { ...base, channels, flags, staff, savedReplies, channelCalls, mergedPairs, threadNotes, threadBookings, ways, fetch };
+  return { ...base, channels, flags, staff, savedReplies, channelCalls, mergedPairs, threadNotes, threadBookings, ways, signIn, fetch };
 }

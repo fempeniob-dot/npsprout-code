@@ -7,6 +7,7 @@ import { getNpMailbox } from '@/lib/np-inbox/mailbox';
 import { fakeProvidersEnabled, getInboxFlags, type InboxFlags } from './flags';
 import { formatPhone, twilioConfigured } from './twilio';
 import { pretendNumberFor, pretendTextsEnabled } from './providers/simulated';
+import { isPretendId, pretendMetaEnabled } from './providers/simulated-meta';
 import type { ChannelKind, ChannelStatus, ChannelView, ChannelsResponse } from './channel-contracts';
 
 type DbLike = typeof prisma | Prisma.TransactionClient;
@@ -24,6 +25,7 @@ type SafeChannelRow = {
   status: string;
   lastError: string | null;
   meta: unknown;
+  externalId?: string | null;
 };
 
 export interface WebsiteChatState {
@@ -180,11 +182,28 @@ export async function readWebsiteChatState(userId: string, db: DbLike = prisma):
   };
 }
 
+type AccountMeta = { accountId?: string; tokenEndsAt?: string };
+export const accountMeta = (meta: unknown): AccountMeta => (meta && typeof meta === 'object' && !Array.isArray(meta) ? (meta as AccountMeta) : {});
+/** Meta told us when the permission ends, and that moment has passed. */
+export function tokenEnded(meta: unknown, now = Date.now()): boolean {
+  const ends = accountMeta(meta).tokenEndsAt;
+  return !!ends && !(new Date(ends).getTime() > now);
+}
+/** Which account this row is for. A disconnected row keeps the id in `meta`, so the account is free for others but we still know it. */
+export const accountOf = (row: { externalId?: string | null; meta: unknown }) => row.externalId ?? accountMeta(row.meta).accountId ?? null;
+
+/** The member's connected Messenger or Instagram account, or null. Earlier, disconnected accounts keep a row of their own for their conversations. */
+export const connectedAccount = <T extends { kind: string; status: string; externalId?: string | null }>(rows: T[], kind: string, pretend = pretendMetaEnabled()): T | null =>
+  rows.find((row) => row.kind === kind && (row.status === 'active' || row.status === 'error') && !!row.externalId && isPretendId(row.externalId) === pretend) ?? null;
+
+/** Plain words, always ours: Meta's own text is never shown. */
+export const needsConnectingAgain = (kind: 'facebook' | 'instagram') => `${kind === 'facebook' ? 'Messenger' : 'Instagram'} no longer lets us send your replies. Connect it again.`;
+
 function mapSocialStatus(row: SafeChannelRow | null | undefined): ChannelStatus {
   if (!row || row.status === 'disabled') return 'not_connected';
   if (row.status === 'pending') return 'waiting';
   if (row.status === 'error') return 'needs_attention';
-  if (row.status === 'active') return 'connected';
+  if (row.status === 'active') return tokenEnded(row.meta) ? 'needs_attention' : 'connected';
   return 'not_connected';
 }
 
@@ -259,7 +278,7 @@ export function serializeChannelView(
     kind,
     status,
     accountName: status === 'not_connected' ? null : accountName,
-    lastError: status === 'needs_attention' ? channel?.lastError ?? 'Reconnect this channel to keep replying.' : null,
+    lastError: status !== 'needs_attention' ? null : kind === 'whatsapp' ? channel?.lastError ?? 'Reconnect this channel to keep replying.' : needsConnectingAgain(kind),
     canSimulate,
   };
 }
@@ -280,12 +299,12 @@ export async function listMemberChannels(
   env: Record<string, string | undefined> = process.env,
 ): Promise<ChannelsResponse> {
   const flags = getInboxFlags(env);
-  const canSimulate = fakeProvidersEnabled(env), canSimulateTexts = pretendTextsEnabled(env);
+  const canSimulate = fakeProvidersEnabled(env), canSimulateHere = pretendTextsEnabled(env);
   const [rows, sms, mailbox, websiteState] = await Promise.all([
     prisma.brandVoiceChannel.findMany({
       where: { userId },
       orderBy: { createdAt: 'asc' },
-      select: { id: true, kind: true, name: true, widgetKey: true, status: true, lastError: true, meta: true },
+      select: { id: true, kind: true, name: true, widgetKey: true, status: true, lastError: true, meta: true, externalId: true },
     }),
     prisma.msgPhoneNumber.findUnique({ where: { userId }, select: { number: true, provider: true } }),
     getNpMailbox(userId),
@@ -294,13 +313,14 @@ export async function listMemberChannels(
 
   const byKind = new Map<string, SafeChannelRow>();
   for (const row of rows) if (!byKind.has(row.kind)) byKind.set(row.kind, row);
+  const social = (kind: ChannelKind) => (kind === 'facebook' || kind === 'instagram' ? connectedAccount(rows, kind, canSimulateHere) : byKind.get(kind) ?? null);
 
   const kinds: ChannelKind[] = ['website', 'facebook', 'instagram', 'whatsapp', 'sms', 'email'];
   const channels = kinds.map((kind) =>
     serializeChannelView(kind, {
       flags,
-      canSimulate: kind === 'sms' ? canSimulateTexts : canSimulate,
-      channel: byKind.get(kind) ?? null,
+      canSimulate: kind === 'sms' || kind === 'facebook' || kind === 'instagram' ? canSimulateHere : canSimulate,
+      channel: social(kind),
       websiteState,
       sms,
       mailbox,
@@ -309,7 +329,11 @@ export async function listMemberChannels(
   return { channels, flags };
 }
 
-/** Disconnects a member's Meta/WhatsApp channel by clearing `tokenSealed` and disabling it while preserving past threads. */
+/**
+ * Disconnects a member's Meta/WhatsApp channel by clearing `tokenSealed` and disabling it while preserving past threads.
+ * A Messenger or Instagram account is then free again: nothing comes in for this practice any more, and another practice that
+ * manages the account may connect it. The row keeps the account's id in `meta`, so connecting the same account again brings its conversations back.
+ */
 export async function disconnectMemberChannel(
   userId: string,
   kind: 'facebook' | 'instagram' | 'whatsapp',
@@ -319,8 +343,13 @@ export async function disconnectMemberChannel(
     where: { userId, kind },
     data: { tokenSealed: null, status: 'disabled', lastError: null },
   });
+  if (kind !== 'whatsapp') {
+    const rows = await prisma.brandVoiceChannel.findMany({ where: { userId, kind, status: 'disabled', externalId: { not: null } }, select: { id: true, externalId: true } });
+    // Only while it is still disconnected: a sign-in that finished at this very moment stays.
+    for (const row of rows) await prisma.brandVoiceChannel.updateMany({ where: { id: row.id, status: 'disabled' }, data: { externalId: null, meta: { accountId: row.externalId! } } });
+  }
   const flags = getInboxFlags(env);
-  return serializeChannelView(kind, { flags, canSimulate: fakeProvidersEnabled(env), channel: null });
+  return serializeChannelView(kind, { flags, canSimulate: kind === 'whatsapp' ? fakeProvidersEnabled(env) : pretendTextsEnabled(env), channel: null });
 }
 
 type SmsChange = { ok: true; channel: ChannelView } | { ok: false; error: string };

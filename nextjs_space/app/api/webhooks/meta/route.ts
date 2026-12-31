@@ -1,6 +1,6 @@
 import { after } from 'next/server';
-import { parseWebhook, verifyChallenge, verifySignature } from '@/lib/brand-voice/meta';
-import { handleMetaEvent } from '@/lib/brand-voice/inbound';
+import { parseWebhook, verifyChallenge, verifyWebhookSignature } from '@/lib/brand-voice/meta';
+import { handleMetaEvent, receiveMetaEvents } from '@/lib/brand-voice/inbound';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -15,28 +15,30 @@ export async function GET(req: Request) {
 
 /**
  * Facebook Page + Instagram messaging events. The X-Hub-Signature-256 HMAC of the raw body must match the
- * app secret. Meta needs a fast 200, so replies are generated after the response is sent.
+ * app secret. Messages for a member are saved before the answer, and an error answer makes Meta send them again.
+ * Admin channels are answered by the assistant, which is slow, so that happens after the response is sent. It runs for every call,
+ * also after an error answer: a repeated event is recognised by its message id and gets no second reply.
  */
 export async function POST(req: Request) {
   const raw = await req.text();
-  if (!verifySignature(raw, req.headers.get('x-hub-signature-256'))) return new Response('Invalid signature', { status: 401 });
+  if (!verifyWebhookSignature(raw, req.headers.get('x-hub-signature-256'))) return new Response('Invalid signature', { status: 401 });
   let body: unknown;
   try {
     body = JSON.parse(raw);
   } catch {
     return new Response('Bad request', { status: 400 });
   }
-  const events = parseWebhook(body);
-  if (events.length) {
+  const { saved, forAdmins } = await receiveMetaEvents(parseWebhook(body));
+  if (forAdmins.length) {
     after(async () => {
-      for (const event of events) {
+      for (const event of forAdmins) {
         try {
           await handleMetaEvent(event);
         } catch (error) {
-          console.error('[brand-voice] meta event failed', error);
+          console.error('[brand-voice] meta event failed', error instanceof Error ? error.name : 'error');
         }
       }
     });
   }
-  return new Response('EVENT_RECEIVED', { status: 200 });
+  return saved ? new Response('EVENT_RECEIVED', { status: 200 }) : new Response('Try again', { status: 500 });
 }
