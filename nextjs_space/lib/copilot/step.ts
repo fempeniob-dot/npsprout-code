@@ -10,6 +10,7 @@ import { isServerTool, runServerTool, APPROVAL_SERVER_TOOLS, type PendingServerA
 import { browserVisionSkill } from '@/lib/browser-vision/skill';
 import type { Focus } from '@/lib/visual-builder/focus';
 import { FILE_TOOL_DOCS } from '@/lib/ai-team/file-tools';
+import { HONEST, looksLikePage, saysWebsiteExists } from './website-request';
 import type { ChatFileView } from '@/lib/ai-team/file-types';
 import { dataWorkEvidence, type DataWorkEvidence } from '@/lib/ai-team/data-work';
 import { OUTSIDE_TEXT_TOOLS, withChanges, type DirectChange } from '@/lib/ai-team/direct-changes';
@@ -89,7 +90,7 @@ const TOOL_DOCS: Record<string, string> = {
   np_change_website: `np_change_website {revision, summary, changes:[...]} — change the website draft yourself. It is checked, saved in the draft only (visitors see it after the member puts it live), and can be undone. summary is one plain line such as "Changed the headline on your home page". Each change is one of:
     {op:"set_text", ref, text} · {op:"replace_everywhere", find, text} (words, phone and email links on every page) · {op:"set_link", ref, href, label?} (href: https://…, tel:…, mailto:…, or page:<page id>)
     {op:"set_image", ref, src:"/api/visual-media/…", alt} · {op:"set_style", ref, style:{color, background, font-size, …}} · {op:"set_code", ref, html?, css?} (rewrites the inside of one section or box, for layouts nothing above can do. html: div, h2-h6, p, ul, li, a, img, table, details… with class names, no scripts, forms, style attributes or ids. css: plain rules for what is inside; "&" is the part itself; @media with a width is fine)
-    {op:"set_look", tokens:{primary, secondary, accent, background, surface, text, heading-font, body-font, radius, …}}
+    {op:"set_look", tokens:{main, primary, secondary, accent, background, surface, tint, wash, text, muted, border, art-a … art-e, heading-font, body-font, radius, …}, everything?} (every colour in the website's look can be set, with a code such as #1F4E79 or a colour name; wash and wash-deep also take a gradient. "Make it light blue": give only main, and the large areas, artwork and text colours follow. everything:true when they want no old colour left, buttons too. One colour by itself: give only that one, and it stays when main changes later. primary is the buttons, secondary the dark areas, surface the soft areas, tint and wash the large tinted areas. A colour that would make words hard to read gets the nearest shade that works: the result says so, and you tell the member)
     {op:"add_section", page, kind:"text"|"cards"|"steps"|"faq"|"call_to_action"|"contact"|"reviews"|"image_and_text", heading, intro?, items?:[{title,text}], button?:{label,href}, image?:{src,alt}, after?|before?: section ref} (real content only)
     {op:"move_section", ref, after|before} · {op:"hide_section", ref} · {op:"show_section", ref} · {op:"delete_section", ref}
     {op:"set_page", page, name?, slug?, seoTitle?, description?, visible?} · {op:"add_page", name, slug, heading, intro, sections?:[{kind, heading, …}], seoTitle?, description?, menu?} · {op:"delete_page", page}`,
@@ -222,8 +223,13 @@ function ranOut(results: ServerToolResult[]) {
 const BEYOND_FOCUS = new Set<string>(['page_task', 'np_update_practice_info', 'np_manage_referral']);
 const WRITE_TOOLS = new Set<string>(['write_file', 'edit_file', 'generate_image', 'save_web_image', 'download_file', 'np_edit_website_draft', 'np_create_website', 'np_change_website', 'np_set_voice', 'np_update_practice_info', 'np_manage_referral', 'np_enrich_referrals', 'np_send_outreach', 'np_create_followup_sequence', 'np_start_followups', 'np_reply_inbox', 'np_publish_website']);
 const CLAIMS_DONE = /^\s*(all\s+)?(done|finished|updated|published|fixed|changed|sent)\b(?!\s*\?)/i;
+/** The same for a closing line or a question. "Done" may end work that only read something, so it is left out. */
+const CLAIMS_CHANGE = /^\s*(created|made|built|saved|updated|published|fixed|changed|added|removed|sent)\b(?!\s*\?)/i;
+const claimsDone = (decision: Decision) => decision.type === 'say' ? CLAIMS_DONE.test(decision.text || '') || CLAIMS_CHANGE.test(decision.text || '') : (decision.type === 'done' || decision.type === 'ask') && CLAIMS_CHANGE.test(decision.text || '');
+/** What the app knows about the member's website, so the reply can be held to it. */
+export type WebsiteCheck = { /** The member asked for a first website, in these words: the turn does not end before it was tried. */ make?: string; /** Reads whether one is saved now. */ saved: () => Promise<boolean> };
 
-export async function runStep(args: { userId: string; role: string | null; internal: boolean; req: StepRequest; userLabel?: string; referenceContext?: string; outsideText?: boolean; focus?: Focus; onStep?: (label: string) => void; /** Before anything that can save. */ onWrite?: () => void; /** Straight after something was saved, so it is on record even if this server goes away. */ onChange?: (change: DirectChange) => Promise<void>; stopped?: () => Promise<boolean> }): Promise<{ decision: Decision; model: string; agentId: string; serverToolResults: ServerToolResult[]; outsideText: boolean; /** The turn ended before the work did. */ incomplete?: boolean }> {
+export async function runStep(args: { userId: string; role: string | null; internal: boolean; req: StepRequest; userLabel?: string; referenceContext?: string; outsideText?: boolean; focus?: Focus; website?: WebsiteCheck; onStep?: (label: string) => void; /** Before anything that can save. */ onWrite?: () => void; /** Straight after something was saved, so it is on record even if this server goes away. */ onChange?: (change: DirectChange) => Promise<void>; stopped?: () => Promise<boolean> }): Promise<{ decision: Decision; model: string; agentId: string; serverToolResults: ServerToolResult[]; outsideText: boolean; /** The turn ended before the work did. */ incomplete?: boolean }> {
   const { req } = args;
   const found = getAgent(req.agentId, args.role, args.internal);
   // A copy, because each saved change moves it on to the new revision.
@@ -255,7 +261,7 @@ export async function runStep(args: { userId: string; role: string | null; inter
 
   const serverToolResults: ServerToolResult[] = [];
   const attemptedWrites = new Map<string, unknown>();
-  let corrected = false;
+  let corrected = false, toldToMake = false, toldTruth = false;
   let generatedImage = false;
   // Once this turn has read words written by someone else, changes wait for one tap instead of happening directly.
   let outsideText = !!args.outsideText;
@@ -295,7 +301,16 @@ export async function runStep(args: { userId: string; role: string | null; inter
       });
     }
     const raw = await chatCompletion({ model: model.id, messages, json: true, maxTokens: 2200, temperature: 0.2 });
-    const decision = parseDecision(raw);
+    let decision = parseDecision(raw);
+    // A first website that was asked for is made by the app when the AI only talks about it.
+    if (args.website?.make && !serverToolResults.some(item => item.tool === 'np_create_website') && (decision ? decision.type !== 'action' || !isServerTool(decision.tool) : round >= 3)) {
+      if (!toldToMake && decision) {
+        toldToMake = true;
+        messages.push({ role: 'assistant', content: JSON.stringify(decision).slice(0, 4000) }, { role: 'user', content: 'The member asked for a website and none is saved. Call np_create_website now, with what they asked for. Do not write the pages in the chat, and do not ask first: ask about what is missing after the draft is saved. Reply with one JSON object.' });
+        continue;
+      }
+      decision = { type: 'action', text: '', tool: 'np_create_website', params: { goal: args.website.make } };
+    }
     if (!decision) {
       if (round < 3) {
         messages.push({ role: 'assistant', content: raw.slice(0, 2000) }, { role: 'user', content: 'That was not valid JSON. Reply with exactly one JSON object.' });
@@ -355,8 +370,22 @@ export async function runStep(args: { userId: string; role: string | null; inter
     }
     // The server words anything that waits, so a reply can never claim it already happened.
     if (serverToolResults.some(item => item.pendingAction)) return waiting();
+    // A page belongs in the website, and a website exists only when it is saved. The AI gets one chance to put it right.
+    if (agent.audience === 'team' && (decision.type === 'say' || decision.type === 'done' || decision.type === 'ask')) {
+      const page = agent.id === 'team-webster' && looksLikePage(decision.text || '');
+      if (page || (args.website && saysWebsiteExists(decision.text || '') && !(await args.website.saved()))) {
+        if (!toldTruth && round < maxRounds - 1) {
+          toldTruth = true;
+          messages.push({ role: 'assistant', content: JSON.stringify(decision).slice(0, 4000) }, { role: 'user', content: page ? 'Never show a page, its text or its code in the chat. Put it in the website with np_change_website (or np_create_website when there is none), or answer in one or two plain sentences. Reply with one JSON object.' : 'No website is saved for this member, so do not say there is one. Say plainly what happened, or make it with np_create_website if they asked for it and you can. Reply with one JSON object.' });
+          continue;
+        }
+        const made = serverToolResults.flatMap(item => item.change ? [item.change] : []);
+        const text = !page ? HONEST.notMade : made.some(change => change.kind === 'website') ? HONEST.pageSaved : HONEST.pageNotSaved;
+        return { decision: { type: 'say', text: withChanges(text, made) }, model: model.id, agentId: agent.id, serverToolResults, outsideText };
+      }
+    }
     // Nor can it say "Done" for a turn in which nothing was changed.
-    if (agent.audience === 'team' && decision.type === 'say' && CLAIMS_DONE.test(decision.text || '') && !serverToolResults.some(item => item.ok && WRITE_TOOLS.has(item.tool))) {
+    if (agent.audience === 'team' && claimsDone(decision) && !serverToolResults.some(item => item.ok && WRITE_TOOLS.has(item.tool))) {
       if (!corrected && round < 3) {
         corrected = true;
         messages.push({ role: 'assistant', content: JSON.stringify(decision) }, { role: 'user', content: 'Nothing was changed in this turn, so it is not done. Do it now with a tool, or say plainly what stopped you. Reply with one JSON object.' });

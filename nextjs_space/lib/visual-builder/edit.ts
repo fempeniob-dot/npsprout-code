@@ -7,6 +7,8 @@ import { escape, safeUrl } from './render';
 import { stable } from './comparison';
 import { WebsiteCheckError, WebsiteEditError } from './edit-error';
 import { readSectionHtml, scopeSectionCss } from './section-code';
+import { COLOR_SETTINGS, colorValue, isColor, sentence, settingName } from './colors';
+import { recolor, type Recolored } from './design-styles';
 
 /**
  * Direct, checked edits to a website document. This is the same document the visual builder opens,
@@ -22,6 +24,13 @@ const ref = z.string().max(200).regex(REF, 'Use a ref exactly as the website out
 const line = (max: number) => z.string().trim().min(1).max(max);
 const STYLE_KEYS = ['color', 'background', 'background-color', 'font-size', 'font-weight', 'font-family', 'line-height', 'text-align', 'padding', 'margin-top', 'margin-bottom', 'max-width', 'border-radius', 'width', 'height', 'gap'] as const;
 const TOKEN_KEYS = ['primary', 'secondary', 'accent', 'background', 'surface', 'text', 'muted', 'border', 'heading-font', 'body-font', 'section-spacing', 'radius', 'button-radius', 'body-size', 'heading-size'] as const;
+const PART_WORDS: [RegExp, string][] = [[/^color$/, 'text color'], [/^background/, 'background color'], [/^font-size$/, 'text size'], [/^font-weight$/, 'text thickness'], [/^font-family$/, 'font'], [/^line-height$/, 'line spacing'], [/^text-align$/, 'text position'], [/^border-radius$/, 'corners'], [/^(padding|gap|margin-.*)$/, 'spacing'], [/width$/, 'width'], [/^height$/, 'height']];
+/** What a member calls these settings. Their names in the code never reach the screen. */
+const partNames = (keys: string[]) => sentence([...new Set(keys.map(key => PART_WORDS.find(([test]) => test.test(key))?.[1] || 'style'))]);
+function lookNames(keys: string[], whole: boolean) {
+  const colours = [...new Set(keys.filter(isColor).map(settingName))], other = keys.filter(key => !isColor(key)).map(settingName);
+  return sentence([...new Set([...(whole || colours.length > 2 ? ['colors'] : colours), ...other])]);
+}
 export const SECTION_KINDS = ['text', 'cards', 'steps', 'faq', 'call_to_action', 'contact', 'reviews', 'image_and_text'] as const;
 
 export const WebsiteChangeSchema = z.discriminatedUnion('op', [
@@ -31,7 +40,7 @@ export const WebsiteChangeSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('set_image'), ref, src: line(300), alt: line(250) }).strict(),
   z.object({ op: z.literal('set_style'), ref, style: z.record(z.enum(STYLE_KEYS), z.string().trim().min(1).max(160)) }).strict(),
   z.object({ op: z.literal('set_code'), ref, html: line(20_000).optional(), css: line(20_000).optional() }).strict(),
-  z.object({ op: z.literal('set_look'), tokens: z.record(z.enum(TOKEN_KEYS), z.string().trim().min(1).max(80)) }).strict(),
+  z.object({ op: z.literal('set_look'), tokens: z.record(z.enum(['main', ...TOKEN_KEYS, ...COLOR_SETTINGS]), z.string().trim().min(1).max(300)), everything: z.boolean().optional() }).strict(),
   z.object({
     op: z.literal('add_section'), page: line(100), kind: z.enum(SECTION_KINDS),
     after: ref.optional(), before: ref.optional(),
@@ -183,7 +192,7 @@ export function outline(document: WebsiteDocument, chosen?: string, limit = 24_0
   const full = new Set<string>();
   for (const id of order) { const size = JSON.stringify(pages.find(page => page.id === id)!.contents).length; if (id === main.id || used + size <= limit) { full.add(id); used += size; } }
   return {
-    look: Object.fromEntries(TOKEN_KEYS.map(key => [key, document.tokens[key]]).filter(([, value]) => value)),
+    look: Object.fromEntries([...new Set([...TOKEN_KEYS, ...COLOR_SETTINGS])].map(key => [key, document.tokens[key]]).filter(([, value]) => value)),
     pages: pages.map(({ contents, ...rest }) => (full.has(rest.id) ? { ...rest, contents } : rest)),
     ...(unfinished.length ? { unfinished: unfinished.slice(0, 40) } : {}),
   };
@@ -542,7 +551,7 @@ export function applyChanges(original: WebsiteDocument, changes: WebsiteChange[]
         if (Object.values(style).some(value => /url\s*\(|[<>{};\\]|expression|javascript|@import/i.test(value))) throw new WebsiteCheckError("That style value can't be used.");
         node.style = { ...node.style, ...style };
         if (style.color || style.background || style['background-color']) readable(document, target!.page, node);
-        lines.push(`Changed the ${Object.keys(style).map(key => key.replace(/-/g, ' ')).join(', ')} of "${short(headingOf(node), 50)}"${on}`);
+        lines.push(`Changed the ${partNames(Object.keys(style))} of "${short(headingOf(node), 50)}"${on}`);
         break;
       }
       case 'set_code': {
@@ -555,7 +564,7 @@ export function applyChanges(original: WebsiteDocument, changes: WebsiteChange[]
         break;
       }
       case 'set_look': {
-        const next = change.tokens as Record<string, string>, keys = Object.keys(next);
+        const next = { ...change.tokens } as Record<string, string>, keys = Object.keys(next);
         if (!keys.length) throw new WebsiteEditError('Say which colour, font or spacing to change.');
         for (const key of ['heading-font', 'body-font']) if (next[key] && !FONTS.includes(next[key])) throw new WebsiteEditError(`Pick one of these fonts: ${FONTS.join(' | ')}.`);
         if (Object.values(next).some(value => /url\s*\(|[<>{};\\]|expression|javascript|@import/i.test(value))) throw new WebsiteCheckError("That style value can't be used.");
@@ -564,11 +573,26 @@ export function applyChanges(original: WebsiteDocument, changes: WebsiteChange[]
           const unused = keys.filter(key => !used.includes(`var(--${key})`));
           if (unused.length) throw new WebsiteEditError(`This design doesn't take its ${unused.join(', ').replace(/-/g, ' ')} from one shared setting. Change it on each part with set_style instead.`);
         }
-        const was = clone(document);
-        document.tokens = { ...document.tokens, ...next };
-        checkLook(was, document, keys);
+        const was = clone(document), look = !document.sourceDesign && !!document.tokens['design-style'];
+        for (const key of keys.filter(isColor)) {
+          const value = colorValue(next[key], key === 'wash' || key === 'wash-deep');
+          // An older website may use a colour this cannot read, such as a see-through one. One with a look needs a readable value.
+          if (value) next[key] = value; else if (look || key === 'main') throw new WebsiteEditError(`"${short(next[key], 40)}" isn't a solid colour. Use a code such as #1F4E79 or a colour name.`);
+        }
+        let result: Recolored | undefined;
+        if (look) document.tokens = (result = recolor(document.tokens, next, change.everything)).tokens;
+        else {
+          const { main, ...rest } = next, unused = Object.keys(rest).filter(key => !(TOKEN_KEYS as readonly string[]).includes(key));
+          if (unused.length) throw new WebsiteEditError(`This website has no separate ${sentence([...new Set(unused.map(settingName))])}. Change it on each part with set_style instead.`);
+          document.tokens = { ...document.tokens, ...(main ? { primary: main } : {}), ...rest };
+        }
+        const changed = Object.keys(document.tokens).filter(key => document.tokens[key] !== was.tokens[key] && key !== 'own-colors');
+        if (!changed.length) { if (changes.length === 1) throw new WebsiteEditError('The website already looks like that, so nothing was changed.'); break; }
+        checkLook(was, document, changed);
         document.project.pages.forEach(item => touched.add(item.id));
-        lines.push(`Changed the site's ${keys.map(key => key.replace(/-/g, ' ')).join(', ')}`);
+        // Only what really changed is named.
+        lines.push(`Changed the ${lookNames(result?.whole ? ['main', ...keys.filter(key => !isColor(key) && changed.includes(key))] : keys.map(key => (key === 'main' ? 'primary' : key)).filter(key => changed.includes(key)), !!result?.whole)}`);
+        for (const { key, darker } of result?.moved || []) lines.push(`Used a slightly ${darker ? 'darker' : 'lighter'} shade than you asked for the ${settingName(key)}, so the words stay easy to read`);
         break;
       }
       case 'add_section': {
