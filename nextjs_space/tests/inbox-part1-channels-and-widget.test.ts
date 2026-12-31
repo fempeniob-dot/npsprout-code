@@ -87,6 +87,7 @@ function show(table: string, row: Row | undefined, args: Row = {}): any {
   }
   return out;
 }
+const calls: string[] = [];
 let serial = 0, breakOn: ((table: string, action: string) => boolean) | null = null;
 const known = (code: string, message: string) => new Prisma.PrismaClientKnownRequestError(message, { code, clientVersion: 'test' });
 function check(table: string, row: Row) {
@@ -97,12 +98,18 @@ const put = (row: Row, data: Row) => { for (const [k, v] of Object.entries<any>(
 const add = (table: string, data: Row) => { serial += 1; const row: Row = { id: `${table}-${serial}`, createdAt: new Date(), updatedAt: new Date(), ...DEFAULTS[table]?.() }; put(row, data); check(table, row); rowsOf(table).push(row); return row; };
 const edit = (table: string, row: Row, data: Row) => { const old = { ...row }; put(row, data); try { check(table, row); } catch (e) { Object.assign(row, old); throw e; } return row; };
 function run(table: string, action: string, args: Row = {}): any {
+  calls.push(`${table}.${action}`);
   if (breakOn?.(table, action)) throw new Error('The connection was lost.');
   const found = () => sorted(rowsOf(table).filter(r => matches(table, r, args.where)), args.orderBy).slice(0, args.take);
   switch (action) {
     case 'findMany': return found().map(r => show(table, r, args));
     case 'findFirst': case 'findUnique': return show(table, found()[0], args);
     case 'count': return found().length;
+    case 'groupBy': {
+      const groups = new Map<string, Row[]>();
+      for (const r of found()) { const key = JSON.stringify(args.by.map((k: string) => r[k])); groups.set(key, [...(groups.get(key) ?? []), r]); }
+      return [...groups.values()].map(list => ({ ...Object.fromEntries(args.by.map((k: string) => [k, list[0][k]])), _max: Object.fromEntries(Object.keys(args._max).map(k => [k, new Date(Math.max(...list.map(r => +r[k])))])) }));
+    }
     case 'aggregate': return { _sum: {} };
     case 'create': return show(table, add(table, args.data), args);
     case 'update': { const row = found()[0]; if (!row) throw known('P2025', `No ${table}`); return show(table, edit(table, row, args.data), args); }
@@ -159,6 +166,7 @@ for (const level of ['log', 'info', 'warn', 'error'] as const) console[level] = 
 const { NextRequest } = require('next/server');
 const channelsRoute = require('../app/api/messaging/channels/route'), settingsRoute = require('../app/api/website-workspace/settings/route'), widget = require('../app/api/brand-voice/widget/[key]/route');
 const replyRoute = require('../app/api/messaging/threads/[id]/reply/route'), suggestRoute = require('../app/api/messaging/threads/[id]/suggest/route'), mergeRoute = require('../app/api/messaging/threads/[id]/merge/route'), threadRoute = require('../app/api/messaging/threads/[id]/route');
+const bellRoute = require('../app/api/np-inbox/unread-count/route');
 const visual = require('../app/site/visual/[slug]/[[...path]]/route'), { mutateWebsite } = require('../lib/visual-builder/revisions');
 const { listThreads, getThread } = require('../lib/messaging/conversations'), { flagCrisis, handOffToStaff } = require('../lib/messaging/alerts'), { handleMetaEvent } = require('../lib/brand-voice/inbound');
 const { parseVisitorContact } = require('../lib/messaging/member-inbound');
@@ -182,6 +190,7 @@ const toggle = async (body: unknown) => said(await channelsRoute.PATCH(ask('/api
 const settings = async (body: unknown) => said(await settingsRoute.PATCH(ask('/api/website-workspace/settings', 'PATCH', body)));
 const at = (id: string) => ({ params: Promise.resolve({ id }) });
 const reply = async (id: string, body: unknown) => said(await replyRoute.POST(ask(`/api/messaging/threads/${id}/reply`, 'POST', body), at(id)));
+const patch = async (id: string, body: unknown) => said(await threadRoute.PATCH(ask(`/api/messaging/threads/${id}`, 'PATCH', body), at(id)));
 const suggest = async (id: string) => said(await suggestRoute.POST(ask(`/x`, 'POST', {}), at(id)));
 const say = async (key: string, body: unknown, origin?: string) => said(await widget.POST(ask(`/api/brand-voice/widget/${key}`, 'POST', body, origin ? { origin } : {}), { params: Promise.resolve({ key }) }));
 const look = async (key: string, visitor?: string, origin?: string) => said(await widget.GET(ask(`/api/brand-voice/widget/${key}${visitor ? `?visitor=${visitor}` : ''}`, 'GET', undefined, origin ? { origin } : {}), { params: Promise.resolve({ key }) }));
@@ -386,6 +395,67 @@ const part = async (name: string, work: () => Promise<void>) => { try { await wo
     flag('PATIENT_SUGGEST', true); assert.equal((await suggest(threadOf('b', 20).id)).status, 404); assert.equal((await suggest(threadOf('a', 2).id)).status, 422);
     const thread = threadOf('a', 8); for (const text of ['I have chest pain', 'I want to end it all']) { const row = add('msgMessage', { conversationId: thread.id, direction: 'inbound', body: text }); add('msgMessage', { conversationId: thread.id, direction: 'inbound', body: 'Never mind' }); assert.equal((await suggest(thread.id)).status, 422, text); tables.msgMessage = tables.msgMessage.filter(m => m.id !== row.id); }
     assert.equal(aiCalls, 0, 'no refused request reached the AI'); assert.equal((await suggest(thread.id)).status, 200); assert.equal(aiCalls, 1); flag('PATIENT_SUGGEST', false);
+  });
+
+  await part('waiting: the contact wrote last and no staff reply arrived', async () => {
+    as('a'); const contact = add('msgContact', { userId: 'a', phone: '+15550104444' }), { id } = add('msgConversation', { userId: 'a', contactId: contact.id });
+    let minute = Date.now() - 1000 * 60_000;
+    const line = (data: Row) => add('msgMessage', { conversationId: id, body: 'x', createdAt: new Date(minute += 60_000), ...data });
+    const inbound = () => line({ direction: 'inbound' }), staff = (deliveryStatus: string, more: Row = {}) => line({ direction: 'outbound', authorType: 'staff', deliveryStatus, ...more });
+    const now = async (want: boolean, why: string) => {
+      const listed = (await listThreads('a')).threads.find((t: Row) => t.id === id), opened = await getThread('a', id);
+      assert.deepEqual([listed.waiting, opened.waiting], [want, want], why);
+    };
+    await now(false, 'no messages'); staff('sent'); await now(false, 'only staff wrote');
+    line({ direction: 'outbound', kind: 'system', authorType: 'system' }); line({ direction: 'inbound', kind: 'system', authorType: 'system' }); await now(false, 'a system line is not a contact message');
+    inbound(); await now(true, 'nobody answered');
+    for (const status of ['failed', 'queued', 'not_connected']) { staff(status); await now(true, status); }
+    staff('sent', { kind: 'system' }); line({ direction: 'outbound', kind: 'system', authorType: 'system', deliveryStatus: 'sent' }); await now(true, 'a system line');
+    line({ direction: 'outbound', kind: 'crisis_notice', authorType: 'system', deliveryStatus: 'delivered' }); await now(true, 'the 911/988 notice');
+    line({ direction: 'outbound', authorType: 'ai', deliveryStatus: 'delivered' }); await now(true, 'an AI reply'); staff('sent', { kind: 'text_back' }); await now(true, 'an automatic text-back');
+    staff('sent'); await now(false, 'sent'); inbound(); await now(true, 'a later message'); staff('delivered'); await now(false, 'delivered');
+    inbound(); staff('sent', { kind: 'template' }); await now(false, 'a WhatsApp template');
+    const late = inbound(); staff('sent', { createdAt: late.createdAt }); await now(false, 'answered at the same moment');
+    // Longer than any page of messages, in both directions.
+    inbound(); staff('sent'); for (let i = 0; i < 520; i++) staff('failed'); await now(false, 'the answer is far back'); inbound(); await now(true, 'the question comes after message 500');
+    // A failed reply that is tried again, through the real route.
+    const web = threadOf('a', 8).id; await say(chatOf('a').widgetKey, { visitorId: visitor(8), text: 'Are you open on Monday?' });
+    assert.equal((await getThread('a', web)).waiting, true); chatOf('a').status = 'disabled'; const once = { body: 'Yes.', clientRequestId: 'request-0100' };
+    assert.equal((await reply(web, once)).body.thread.waiting, true, 'it did not arrive'); chatOf('a').status = 'active'; assert.equal((await reply(web, once)).body.thread.waiting, false);
+    assert.equal((await getThread('a', threadOf('a', 2).id)).waiting, true, 'a real crisis message with only the automatic notice');
+    // One query for the whole list, and a possible crisis is still first.
+    calls.length = 0; const list = (await listThreads('a')).threads; assert(list.length > 3); assert.deepEqual(calls.filter(c => c.startsWith('msgMessage.')), ['msgMessage.groupBy']);
+    assert(list.every((t: Row) => typeof t.waiting === 'boolean')); const crisis = list.map((t: Row) => t.tags.includes('crisis')); assert.equal(crisis[0], true); assert.deepEqual(crisis, [...crisis].sort((x, y) => Number(y) - Number(x)));
+  });
+
+  await part('mark as unread', async () => {
+    const mine = tables.msgConversation.find(c => c.id === threadOf('a', 8).id)!, theirs = threadOf('b', 20), count = async () => (await listThreads('a')).threads.find((t: Row) => t.id === mine.id).unreadCount;
+    as('a'); await said(await threadRoute.GET(ask('/x'), at(mine.id))); assert.equal(mine.unreadCount, 0);
+    for (const not of [false, 'true', 1, null, {}]) { assert.equal((await patch(mine.id, { unread: not })).status, 200); assert.equal(mine.unreadCount, 0, `only true counts: ${JSON.stringify(not)}`); }
+    const all = () => JSON.stringify(tables), before = all();
+    as(null); assert.equal((await patch(mine.id, { unread: true })).status, 401);
+    as('a', { previewActor: 'free_new_user' }); for (const body of [{ unread: true }, { status: 'closed' }, { handling: 'ai' }, { tags: ['x'] }, { contactName: 'x' }]) assert.equal((await patch(mine.id, body)).status, 403, JSON.stringify(body));
+    as('a'); theirs.unreadCount = 0; const untouched = all(); for (const body of [{ unread: true }, { unread: true, handling: 'ai' }]) for (const id of [theirs.id, 'nothing']) assert.equal((await patch(id, body)).status, 404, JSON.stringify(body));
+    assert.equal(all(), untouched, 'another practice is not changed'); assert.equal(JSON.stringify(tables.msgConversation.find(c => c.id === mine.id)), JSON.stringify(JSON.parse(before).msgConversation.find((c: Row) => c.id === mine.id)), 'a refused request changes nothing');
+    assert.equal((await patch(mine.id, { unread: true, assignedToId: 'nobody' })).status, 400); assert.equal(all(), untouched);
+    const got = await patch(mine.id, { unread: true }); assert.equal(got.status, 200); assert.deepEqual([got.body.thread.id, got.body.thread.unreadCount, mine.unreadCount, await count()], [mine.id, 1, 1, 1]);
+    assert.equal((await bellRoute.GET().then(said)).body.recent.some((r: Row) => r.id === mine.id), true, 'the bell counts it');
+    mine.unreadCount = 4; assert.equal((await patch(mine.id, { unread: true })).body.thread.unreadCount, 4, 'not lowered'); assert.equal(mine.unreadCount, 4);
+    await said(await threadRoute.GET(ask('/x'), at(mine.id))); assert.equal(mine.unreadCount, 0, 'opening it marks it read as before');
+  });
+
+  await part('opening a conversation: read for the member, untouched in preview', async () => {
+    const mine = tables.msgConversation.find(c => c.id === threadOf('a', 8).id)!, open = async () => said(await threadRoute.GET(ask('/x'), at(mine.id)));
+    mine.unreadCount = 3; const before = JSON.stringify(tables);
+    as('a', { previewActor: 'free_new_user' }); const preview = await open(); assert.deepEqual([preview.status, preview.body.thread.id, preview.body.thread.unreadCount], [200, mine.id, 3], 'the real count is shown'); assert.equal(JSON.stringify(tables), before, 'a preview writes nothing');
+    as('a'); const member = await open(); assert.deepEqual([member.status, member.body.thread.unreadCount, mine.unreadCount], [200, 0, 0]);
+  });
+
+  await part('the bell holds no form text', async () => {
+    let read = 0; const lead = (name: string | null) => Object.defineProperty(add('lead', { userId: 'new', source: 'website', stage: 'new', name, email: null }), 'message', { enumerable: true, get: () => { read += 1; return 'My private question about panic attacks'; } });
+    lead('Taylor Sample'); lead(null); as('new'); const { status, body } = await said(await bellRoute.GET()); tables.lead = [];
+    assert.equal(status, 200); assert.equal(body.inquiries, 2); assert.deepEqual(body.recent.map((r: Row) => [r.kind, r.subtitle]), [['inquiry', 'New website message'], ['inquiry', 'New website message']]);
+    assert(!/private|panic/.test(JSON.stringify(body))); assert.equal(read, 0, 'the form text is not even read');
   });
 
   await part('nothing private in the logs', async () => {

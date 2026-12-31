@@ -29,6 +29,7 @@ const today = () => { const now = new Date(); return `${now.getFullYear()}-${Str
 const timeShort = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 /** The one system line members need: an email or phone a website visitor left, which may not be on the contact. Written by the server. */
 const LEFT_CONTACT = /^The visitor left /;
+const CHAT_ONLY = 'The visitor sees it only if they come back to the chat.';
 type Dialog = null | 'who' | 'new' | 'visit' | 'note' | 'stop' | 'allow' | 'saved' | 'assign' | 'book' | 'join';
 type SubPage = '' | 'channels' | 'website' | `channel:${Exclude<ChannelKind, 'website' | 'email' | 'sms'>}`;
 
@@ -40,11 +41,13 @@ export function UnifiedInbox() {
   const [open, setOpen] = useState(!!at), [talking, setTalking] = useState(false), [about, setAbout] = useState(false), [subPage, setSubPage] = useState<SubPage>('');
   const [drafts, setDrafts] = useState<Record<string, string>>({}), [earlier, setEarlier] = useState<Record<string, string>>({}), [write, setWrite] = useState<string | null>(null), [byAva, setByAva] = useState<Record<string, boolean>>({});
   const [err, setErr] = useState(''), [flash, setFlash] = useState(''), [sent, setSent] = useState<Record<string, { text: string; note?: string; via?: 'channel' | 'email' }>>({}), [failed, setFailed] = useState(false);
+  /** The conversation whose email did not go, so its reply may go in the website chat. `tried`: the chat was the last way pressed. */
+  const [chatInstead, setChatInstead] = useState<{ key: string; tried: boolean } | null>(null);
   const [busy, setBusy] = useState(false), [drafting, setDrafting] = useState<string | null>(null), [dialog, setDialog] = useState<Dialog>(null);
   const [channelBusy, setChannelBusy] = useState(false), [channelErr, setChannelErr] = useState(''), [previewOpen, setPreviewOpen] = useState(false), [confirmDrop, setConfirmDrop] = useState(false);
   const [jobs, setJobs] = useState<Record<string, { approval: Approval; status: string; runId?: string; summary?: string }>>({});
   const [said, setSaid] = useState<{ at: string | null; lines: Said[] }>({ at: null, lines: [] });
-  const tried = useRef(new Set<string>()), typed = useRef(drafts), asked = useRef(0), sending = useRef(false); typed.current = drafts;
+  const tried = useRef(new Set<string>()), typed = useRef(drafts), asked = useRef(0), sending = useRef(false), lastRead = useRef<Promise<unknown>>(Promise.resolve()), leaving = useRef<'' | 'on' | 'missed'>(''); typed.current = drafts;
 
   // Agents mode fills the window and brings its own header.
   useEffect(() => { setBare(agents); return () => setBare(false); }, [agents, setBare]);
@@ -55,7 +58,8 @@ export function UnifiedInbox() {
   useEffect(() => { const main = at?.startsWith('mail:') && list.find(one => one.twin === id); if (main) setAt(main.key); }, [at, id, list]);
 
   const read = useCallback(async (key: string) => {
-    const mine = ++asked.current, got = await inbox.open(key);
+    const mine = ++asked.current, going = inbox.open(key); lastRead.current = going;
+    const got = await going;
     if (mine === asked.current) setDetail({ key, got });
     return got;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -64,6 +68,8 @@ export function UnifiedInbox() {
   const fresh = at?.startsWith('text:') ? current?.at : '';
   useEffect(() => {
     if (!at || /^(plan|run):/.test(at)) return;
+    // While it is being marked as unread, loading it again would mark it as read.
+    if (leaving.current) { leaving.current = 'missed'; return; }
     void read(at).then(async got => { if (!got.ok) return; const twin = list.find(one => one.key === at)?.twin; if (twin) await inbox.twinRead(twin); void inbox.load(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at, fresh, read]);
@@ -123,13 +129,14 @@ export function UnifiedInbox() {
     if (got.ok) {
       const note = got.data.testTo ? `Test mode is on. This went only to ${got.data.testTo}, not to ${first}.` : got.data.saved ? `This was saved here but not sent. ${got.data.saved}` : undefined;
       setSent(have => ({ ...have, [key]: { text, note, via: got.data.via } })); setDrafts(({ [key]: _, ...rest }) => rest); setByAva(({ [key]: _, ...rest }) => rest); setWrite(null); setFailed(false);
-    } else { setErr(got.error); setFailed(true); }
+    } else { setErr(got.error); setFailed(true); setChatInstead(got.chatInstead ? { key, tried: false } : via === 'channel' ? { key, tried: true } : null); }
     void read(key); void inbox.load();
   };
   const move = async (to: 'archive' | 'restore' | 'unread' | 'ignore') => {
     if (!at || busy) return; setBusy(true); setErr('');
-    const got = await inbox.move(current || { key: at, id }, to); setBusy(false);
-    if (got.ok) { home(); setFlash({ archive: 'Archived.', restore: 'Moved back to your inbox.', unread: 'Marked as unread.', ignore: 'Moved to Archived.' }[to]); } else setErr(got.error);
+    if (to === 'unread') { leaving.current = 'on'; await lastRead.current; }
+    const got = await inbox.move(current || { key: at, id }, to), missed = leaving.current === 'missed'; leaving.current = ''; setBusy(false);
+    if (got.ok) { home(); setFlash({ archive: 'Archived.', restore: 'Moved back to your inbox.', unread: 'Marked as unread.', ignore: 'Moved to Archived.' }[to]); } else { setErr(got.error); if (missed) void read(at); }
   };
   /** An action on the open message, then the message again so the screen shows what is saved. */
   const act = async (work: () => Promise<Result>, done?: string) => { setBusy(true); const got = await work(); if (got.ok) { setDialog(null); setErr(''); if (at) await read(at); void inbox.load(); if (done) setFlash(done); } setBusy(false); return got; };
@@ -279,7 +286,7 @@ export function UnifiedInbox() {
       thread && { label: 'Join with another conversation', onClick: () => { setErr(''); setDialog('join'); } },
       (contact || item.kind === 'site' || thread) && addNote,
       away ? { label: 'Move back to inbox', onClick: () => move('restore') } : { label: 'Archive', onClick: () => move('archive') },
-      (item.kind === 'reply' || item.kind === 'mail') && !away && { label: 'Mark as unread', onClick: () => move('unread') },
+      item.kind !== 'site' && !away && { label: 'Mark as unread', onClick: () => move('unread') },
       contact && { label: 'Open contact', onClick: () => { setErr(''); setFlash(''); setAbout(true); } },
       contact && visit,
       contact && !blocked && { label: 'Stop emails', onClick: () => { setErr(''); setDialog('stop'); } },
@@ -302,10 +309,10 @@ export function UnifiedInbox() {
           const out = one.direction !== 'inbound';
           const bad = out && !isCrisisNotice && !['sent', 'delivered', 'queued'].includes(one.deliveryStatus);
           const viaEmail = out && one.channel === 'email';
-          return <div key={one.id} className={`${s.bub} ${out && !isCrisisNotice ? s.bubMe : ''} ${isCrisisNotice ? 'border border-[#e5b5af] bg-[#fbefec] text-[#2b2824]' : ''}`}>{one.body}<small>{longWhen(one.createdAt)}{viaEmail ? ', sent by email' : ''}{bad ? ', not sent' : ''}</small></div>;
+          return <div key={one.id} className={`${s.bub} ${out && !isCrisisNotice ? s.bubMe : ''} ${isCrisisNotice ? 'border border-[#e5b5af] bg-[#fbefec] text-[#2b2824]' : ''}`}>{one.body}<small>{longWhen(one.createdAt)}{bad ? ', not sent' : viaEmail ? ', sent by email' : ''}</small></div>;
         })}
         {mine && !th.messages.some(one => one.direction !== 'inbound' && one.body === mine.text) && (
-          <div className={`${s.bub} ${s.bubMe}`}>{mine.text}<small>{mine.via === 'email' ? 'Sent by email' : 'Sent just now'}</small></div>
+          <div className={`${s.bub} ${s.bubMe}`}>{mine.text}<small>{mine.via === 'email' ? 'Sent by email' : mine.via === 'channel' ? 'Sent in the website chat' : 'Sent just now'}</small></div>
         )}
         {!th.messages.length && <p className={s.sub}>No messages yet.</p>}
       </div>;
@@ -335,16 +342,17 @@ export function UnifiedInbox() {
     const boxHint = visitor ? 'Do not send health details here.' : 'Leave out anything about a patient.';
     const box = writing && canWrite && <div ref={replyBox} data-sensitive="true" data-agent-private="true" className={`${s.gap} ${s.reply}`}><Field id="ib-reply" label={boxLabel} hint={boxHint}><textarea id="ib-reply" data-sensitive="true" data-agent-private="true" autoFocus={!byAva[key]} className={s.in} rows={byAva[key] ? 6 : 4} maxLength={thread?.channel === 'sms' ? 1600 : 4500} value={drafts[key] || ''} onChange={event => type(event.target.value)} /></Field></div>;
     const verb = webEmail ? 'Send email' : thread?.channel === 'sms' ? 'Send text' : 'Send reply';
+    const inChat = failed && webEmail && chatInstead?.key === key ? chatInstead : null;
     let bar: ReactNode;
     if (away) bar = <>{problem}<Acts><Btn go busy={busy} onClick={() => move('restore')}>Move back to inbox</Btn></Acts></>;
     else if (partner && !contact) bar = <>{problem}<Acts><Btn go onClick={() => { setErr(''); setDialog('who'); }}>Say who this is</Btn><Btn busy={busy} onClick={() => move('ignore')}>Ignore</Btn></Acts></>;
     else if (blocked) bar = <>{note}{problem}<Acts><Btn go onClick={home}>OK</Btn><Btn onClick={visit.onClick}>Plan a step without email</Btn></Acts></>;
-    else if (smsOptedOut) bar = <><p className={s.say}>{who} asked not to get texts, so you cannot text back here.</p><Acts>{onward}</Acts></>;
-    else if (smsNeedsNumber) bar = <><p className={s.say}>You need a phone number before you can send texts. Our team sets it up with you.</p><Acts><Btn go onClick={() => window.dispatchEvent(new CustomEvent('np:open-support'))}>Ask for a phone number</Btn></Acts></>;
-    else if (thread && windowClosed && !webEmail) bar = <><p className={s.say}>{thread.window.explanation || 'The time to answer this message has passed.'}</p><Acts>{onward}</Acts></>;
+    else if (smsOptedOut) bar = <>{problem}<p className={s.say}>{who} asked not to get texts, so you cannot text back here.</p><Acts>{onward}</Acts></>;
+    else if (smsNeedsNumber) bar = <>{problem}<p className={s.say}>You need a phone number before you can send texts. Our team sets it up with you.</p><Acts><Btn go onClick={() => window.dispatchEvent(new CustomEvent('np:open-support'))}>Ask for a phone number</Btn></Acts></>;
+    else if (thread && windowClosed && !webEmail) bar = <>{problem}<p className={s.say}>{thread.window.explanation || 'The time to answer this message has passed.'}</p><Acts>{onward}</Acts></>;
     else if (noReply && item.kind === 'site') bar = <>{problem}<p className={s.say}>{item.data.phone ? `${who} left a phone number and no email address.` : `${who} left no email address or phone number.`}</p><Acts>{item.data.phone ? <a className={`${s.b} ${s.go}`} href={`tel:${item.data.phone.replace(/[^\d+]/g, '')}`}>Call {who}</a> : onward}</Acts></>;
-    else if (writing) bar = <>{failed ? <p role="alert" className={s.say}><b className={s.err}>This was not sent.</b> {err} Your reply is still here.</p> : problem}<Acts><Btn go sends busy={busy || drafting === key} onClick={() => void sendReply(webEmail ? 'email' : undefined)}>{failed ? 'Try again' : verb}</Btn>{agents && byAva[key] ? <Btn onClick={home}>Not now</Btn> : <Btn onClick={cancel}>Cancel</Btn>}{!agents && canDraft && <Text onClick={() => void draft(drafts[key] ? 'Improve this reply. Keep what it says.' : undefined)}>{drafting === key ? 'Ava is writing…' : drafts[key] ? 'Improve my reply' : 'Suggest a reply'}</Text>}{earlier[key] && drafting !== key && <Text onClick={() => { const back = earlier[key]; setEarlier(({ [key]: _, ...rest }) => rest); setDrafts(have => ({ ...have, [key]: back })); }}>Undo the change</Text>}</Acts></>;
-    else if (mine || answered) bar = <>{note}{mine?.note && <p role="status" className={s.say}>{mine.note}</p>}{mine?.via === 'email' && !mine.note && <p role="status" className={s.say}>Sent by email.</p>}{problem}<Acts>{onward}{item.kind === 'text' && <Btn onClick={() => { setSent(({ [key]: _, ...rest }) => rest); setWrite(key); }}>{webEmail ? 'Write another email' : thread?.channel === 'sms' ? 'Write another text' : 'Write again'}</Btn>}</Acts></>;
+    else if (writing) bar = <>{failed ? <p role="alert" className={s.say}><b className={s.err}>This was not sent.</b> {err} Your reply is still here.</p> : problem}{inChat && <p className={s.say}>You can also send it in the website chat only. {CHAT_ONLY}</p>}<Acts><Btn go sends busy={busy || drafting === key} onClick={() => void sendReply(webEmail ? 'email' : undefined)}>{failed && !inChat?.tried ? 'Try again' : verb}</Btn>{inChat && <Btn sends busy={busy || drafting === key} onClick={() => void sendReply('channel')}>Send in the chat only</Btn>}{agents && byAva[key] ? <Btn onClick={home}>Not now</Btn> : <Btn onClick={cancel}>Cancel</Btn>}{!agents && canDraft && <Text onClick={() => void draft(drafts[key] ? 'Improve this reply. Keep what it says.' : undefined)}>{drafting === key ? 'Ava is writing…' : drafts[key] ? 'Improve my reply' : 'Suggest a reply'}</Text>}{earlier[key] && drafting !== key && <Text onClick={() => { const back = earlier[key]; setEarlier(({ [key]: _, ...rest }) => rest); setDrafts(have => ({ ...have, [key]: back })); }}>Undo the change</Text>}</Acts></>;
+    else if (mine || answered) bar = <>{note}{mine?.note && <p role="status" className={s.say}>{mine.note}</p>}{mine?.via === 'email' && !mine.note && <p role="status" className={s.say}>Sent by email.</p>}{mine?.via === 'channel' && !mine.note && <p role="status" className={s.say}>Sent in the website chat. {CHAT_ONLY}</p>}{problem}<Acts>{onward}{item.kind === 'text' && <Btn onClick={() => { setSent(({ [key]: _, ...rest }) => rest); setWrite(key); }}>{webEmail ? 'Write another email' : thread?.channel === 'sms' ? 'Write another text' : 'Write again'}</Btn>}</Acts></>;
     else if (drafting === key) bar = <><p role="status" className={s.say}><span className={s.spin} /> Ava is writing a reply for you to check.</p><Acts><Btn onClick={() => setWrite(key)}>Write it myself</Btn></Acts></>;
     else bar = <>{note}{problem}<Acts><Btn go onClick={() => { setErr(''); setFlash(''); setWrite(key); }}>{webEmail ? 'Reply by email' : `Reply to ${who}`}</Btn></Acts></>;
     const title = blocked ? (partner?.reply.intent === 'opt_out' ? `${name} opted out` : `Emails to ${who} are off`) : name;

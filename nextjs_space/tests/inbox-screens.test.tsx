@@ -281,6 +281,98 @@ async function main() {
   await ui.press('Reply to the visitor'); await ui.type('ib-reply', 'Yes.'); await ui.press('Send reply'); assert(!ui.canPress('Write another text'), 'a website chat is not called a text'); assert(ui.canPress('Write again'));
   await start('manual', chServer);
 
+  // ── Item 74: a conversation can be marked as unread ──
+  const later = fakeInboxChannels({ includeChannelsThreads: true });
+  const calls = (method: string, id: string) => later.channelCalls.filter(c => c.method === method && c.path.includes(`/threads/${id}`));
+  await start('manual', later); await ui.open('Casey'); await ui.more('Mark as unread');
+  ui.has('Marked as unread.'); assert.deepEqual(calls('PATCH', 'ig1').map(c => c.body), [{ unread: true }]);
+  const casey: any = later.db.texts.find((one: any) => one.id === 'ig1');
+  assert.equal(casey.status, 'open', 'it is not archived'); assert.equal(casey.unreadCount, 1, 'it is not read again right away'); assert(ui.inner(ui.row('Casey')).includes('Waiting for your reply'));
+  // Marked unread after an answer: the list does not say that the person still waits
+  await ui.open('Sam Rivera'); await ui.press('Reply to Sam'); await ui.type('ib-reply', 'Yes, we do.'); await ui.press('Send reply'); await ui.more('Mark as unread');
+  assert(ui.row('Sam Rivera')); assert(!ui.inner(ui.row('Sam Rivera')).includes('Waiting for your reply'), 'an answered person is not called waiting');
+  // It did not work: the message stays open and says so
+  await ui.open('Casey'); later.state.fail['PATCH /api/messaging/threads/ig1'] = { status: 500, body: { error: 'That did not save.' } }; await ui.more('Mark as unread'); ui.has('That did not save.'); ui.lacks('Marked as unread.');
+  await ui.more('Archive'); await start('manual', later); assert(!ui.row('Casey'));
+  await start('manual', later, '&tab=messages&thread=ig1'); await ui.press('More'); assert(!ui.canPress('Mark as unread'), 'an archived conversation has no Mark as unread');
+
+  // Loading it again would mark it as read, so nothing loads it after "Mark as unread": not a load that was still busy, not a new message, not the 8-second check
+  const still = fakeInboxChannels({ includeChannelsThreads: true }), sam: any = still.db.texts.find((one: any) => one.id === 'fb1'), order: string[] = [];
+  let hold = '', free = () => {}, check: (() => void) | null = null;
+  const slow = { ...still, fetch: async (path: string, init?: any) => {
+    const what = `${init?.method || 'GET'} ${path}`, one = path.endsWith('/threads/fb1');
+    if (one && hold && what.startsWith(hold)) { hold = ''; await new Promise<void>(done => { free = done; }); }
+    const got = await still.fetch(path, init); if (one) order.push(init?.method || 'GET'); return got;
+  } };
+  const wrote = (id: string) => { sam.lastMessageAt = new Date().toISOString(); sam.unreadCount += 1; sam.messages.push({ id, direction: 'inbound', kind: 'message', body: `New words ${id}`, channel: 'fb', authorType: 'contact', authorName: null, deliveryStatus: 'received', error: null, createdAt: sam.lastMessageAt }); };
+  g.setInterval = (fn: () => void, ms: number) => { if (ms === INBOX_POLL_MS) check = fn; return realInterval(() => {}, 1e8); };
+  await start('manual', slow); g.setInterval = realInterval;
+  await ui.open('Sam Rivera'); assert.deepEqual(order, ['GET']);
+  hold = 'GET'; wrote('late1'); check!(); await ui.settle(); await ui.more('Mark as unread'); assert.deepEqual(order, ['GET'], 'it waits for the load that is still busy');
+  hold = 'PATCH'; free(); await ui.settle(); wrote('late2'); check!(); await ui.settle(); free(); await ui.settle(); check!(); await ui.settle();
+  assert.deepEqual(order, ['GET', 'GET', 'PATCH'], 'it is never loaded again'); ui.has('Marked as unread.'); assert(sam.unreadCount > 0);
+  // It was refused while a new message came in: the message is shown after all
+  await ui.open('Sam Rivera'); still.state.fail['PATCH /api/messaging/threads/fb1'] = { status: 500, body: { error: 'That did not save.' } }; hold = 'PATCH'; await ui.more('Mark as unread'); wrote('late3'); check!(); await ui.settle(); free(); await ui.settle(); ui.has('That did not save.'); ui.has('New words late3');
+
+  // ── Item 74: only an email or phone number was left: new, but nobody waits for an answer ──
+  const left = fakeInboxChannels({ includeChannelsThreads: true }); (left.db.texts.find((one: any) => one.id === 'w1') as any).messages = [{ id: 'sys2', direction: 'outbound', kind: 'system', body: 'The visitor left an email for a reply.', channel: null, authorType: 'system', authorName: 'System', deliveryStatus: 'received', error: null, createdAt: new Date().toISOString() }];
+  const groupOf = (name: string) => ui.every('section').map((one: any) => ui.inner(one)).filter((text: string) => text.includes(name)).pop() || '';
+  await start('manual', left); assert(groupOf('Website visitor').startsWith('New')); assert(!ui.inner(ui.row('Website visitor')).includes('Waiting for your reply')); assert(groupOf('Morgan Sample').startsWith('Waiting for you'));
+
+  // ── Item 74: a change that the server refuses (preview mode, or not this member's conversation) says why ──
+  for (const [status, error] of [[403, 'You are looking at a preview, so nothing is saved.'], [404, 'This conversation was not found.']] as const) {
+    const no = fakeInboxChannels({ includeChannelsThreads: true }), refuse = (what: string) => { no.state.fail[what] = { status, body: { error } }; };
+    const fresh = async () => { await start('manual', no); await ui.open('Sam Rivera'); ui.lacks(error); };
+    for (const name of ['Mark as unread', 'Archive']) { await fresh(); refuse('PATCH /api/messaging/threads/fb1'); await ui.more(name); ui.has(error); }
+    await fresh(); refuse('PATCH /api/messaging/threads/fb1'); await ui.more('Assign to a staff member'); await ui.type('ib-staff', 'st1'); await ui.press('Assign'); ui.has(error);
+    await fresh(); refuse('POST /api/messaging/threads/fb1/notes'); await ui.more('Add a private note'); await ui.type('ib-one', 'Callback'); await ui.press('Save note'); ui.has(error);
+    await fresh(); refuse('POST /api/messaging/threads/fb1/bookings'); await ui.more('Bookings'); await ui.press('Make a booking'); await ui.type('ib-book-when', '2099-01-10T10:00'); await ui.press('Save booking'); ui.has(error);
+    await fresh(); refuse('POST /api/messaging/threads/fb1/merge'); await ui.more('Join with another conversation'); await ui.type('ib-join', 't1'); await ui.press('Join them'); ui.has(error);
+    await fresh(); refuse('POST /api/messaging/threads/fb1/reply'); await ui.press('Reply to Sam'); await ui.type('ib-reply', 'Yes.'); await ui.press('Send reply'); ui.has(error); assert.equal(ui.every('textarea')[0].props.value, 'Yes.');
+  }
+
+  // ── Item 74: a possible crisis leaves the top only after a reply that was sent ──
+  const PIN = 'May be a crisis. Read now', topRow = () => ui.inner(ui.every('button').filter((one: any) => one.props.className === 'row')[0]);
+  const crisisRow = () => ui.every('button').filter((one: any) => one.props.className === 'row').map((one: any) => ui.inner(one)).find((text: string) => text.includes('Website visitor') && !text.includes('Waiting for your reply'))!;
+  for (const noWaiting of [false, true]) {
+    const urgent = fakeInboxChannels({ includeChannelsThreads: true, crisis: true, noWaiting });
+    await start('manual', urgent); assert(topRow().includes(PIN));
+    await ui.press('Read now'); await ui.press('Inbox'); assert(topRow().includes(PIN), 'reading it is not an answer');
+    urgent.ways.chat = false;
+    await ui.press('Read now'); await ui.press('Reply to the visitor'); await ui.type('ib-reply', 'Please call me now.'); await ui.press('Send reply');
+    await start('manual', urgent); assert(topRow().includes(PIN), 'a reply that was not sent is not an answer');
+    urgent.ways.chat = true;
+    await ui.press('Read now'); await ui.press('Reply to the visitor'); await ui.type('ib-reply', 'Please call me now, I am here.'); await ui.press('Send reply'); ui.has('This message may be about a crisis.');
+    await start('manual', urgent);
+    if (noWaiting) { assert(topRow().includes(PIN), 'it stays when the server does not say'); continue; }
+    ui.lacks(PIN); ui.lacks('A website chat may be a crisis'); assert(!topRow().includes('You replied')); assert(crisisRow().includes('You replied'));
+    // The visitor writes again: back to the top
+    (urgent.db.texts.find((one: any) => one.id === 'cr1') as any).messages.push({ id: 'mcr9', direction: 'inbound', kind: 'message', body: 'Are you there?', channel: 'web', authorType: 'contact', authorName: null, deliveryStatus: 'received', error: null, createdAt: new Date(Date.now() + 1000).toISOString() });
+    await start('manual', urgent); assert(topRow().includes(PIN), 'a new message puts it back on top');
+  }
+
+  // ── Item 74: an email that was not sent can go in the website chat only ──
+  const ONLY = 'Send in the chat only', HOW = 'The visitor sees it only if they come back to the chat.', words = 'Yes, Tuesday evenings are open.';
+  const writeMail = async (server: ReturnType<typeof fakeInboxChannels>) => { await start('manual', server); await ui.open('Morgan Sample'); await ui.press('Reply by email'); ui.lacks(HOW); assert(!ui.canPress(ONLY)); await ui.type('ib-reply', words); await ui.press('Send email'); };
+  const replies = (server: ReturnType<typeof fakeInboxChannels>) => server.channelCalls.filter(c => c.method === 'POST' && c.path.includes('/threads/w2/reply')).map(c => c.body);
+  let webServer = fakeInboxChannels({ includeChannelsThreads: true }); webServer.ways.email = false;
+  await writeMail(webServer); ui.has('This was not sent.'); ui.has('The email service did not accept it.'); ui.has(HOW); assert(ui.canPress('Try again')); ui.lacks('sent by email, not sent');
+  const only = ui.every('button').find((one: any) => ui.inner(one) === ONLY); assert(only.props['data-agent-send'], 'an AI helper knows that this button sends');
+  only.props.onClick(); only.props.onClick(); await ui.settle();
+  assert.deepEqual(replies(webServer).map(one => one.via), ['email', 'channel'], 'two quick presses send once'); assert.equal(replies(webServer)[1].body, words); assert.notEqual(replies(webServer)[0].clientRequestId, replies(webServer)[1].clientRequestId);
+  assert.equal(webServer.state.sent.length, 1); ui.has(`Sent in the website chat. ${HOW}`); ui.lacks('Sent by email.'); assert(!ui.canPress(ONLY));
+  // "Try again" still sends the email
+  webServer = fakeInboxChannels({ includeChannelsThreads: true }); webServer.ways.email = false; await writeMail(webServer); webServer.ways.email = true; await ui.press('Try again'); ui.has('Sent by email.'); assert.deepEqual(replies(webServer).map(one => one.via), ['email', 'email']); assert.equal(replies(webServer)[0].clientRequestId, replies(webServer)[1].clientRequestId);
+  // No answer came back: the email may have gone, so the chat is not offered
+  webServer = fakeInboxChannels({ includeChannelsThreads: true }); webServer.state.fail['POST /api/messaging/threads/w2/reply'] = new Error('timeout'); await writeMail(webServer); ui.has('This was not sent.'); assert(!ui.canPress(ONLY)); ui.lacks(HOW);
+  // The chat is off: nothing is lost, and both ways are still there
+  webServer = fakeInboxChannels({ includeChannelsThreads: true }); webServer.ways.email = false; webServer.ways.chat = false; await writeMail(webServer); await ui.press(ONLY);
+  ui.has('Website chat is off, so this visitor cannot see your reply.'); assert.equal(ui.every('textarea')[0].props.value, words); assert(ui.canPress(ONLY)); assert(ui.canPress('Send email')); assert(!ui.canPress('Try again'), 'it is clear which button sends the email');
+  // The answer about the chat was lost: pressing again keeps the same id, so it cannot show twice
+  webServer.ways.chat = true; webServer.state.fail['POST /api/messaging/threads/w2/reply'] = new Error('timeout'); await ui.press(ONLY); assert(ui.canPress(ONLY)); await ui.press(ONLY);
+  const inChat = replies(webServer).filter(one => one.via === 'channel'); assert.equal(inChat.length, 3); assert.equal(new Set(inChat.map(one => one.clientRequestId)).size, 1); assert.equal(webServer.state.sent.length, 1);
+  await start('manual', chServer);
+
   // ── Item 66 Part 1: restored More thread tools ──
   await ui.open('Sam Rivera');
   ui.has('You can reply until');

@@ -11,7 +11,7 @@ import type { ChannelPatchRequest, ChannelsResponse, ChannelView } from '@/lib/m
 import type { InboxFlags } from '@/lib/messaging/flags';
 import { EMPTY, type Approval, type Filter, type Message, type Sources } from './messages';
 
-export type Result<T = unknown> = { ok: true; data: T } | { ok: false; error: string; /** No answer came back, so it may have worked. */ unsure?: boolean };
+export type Result<T = unknown> = { ok: true; data: T } | { ok: false; error: string; /** No answer came back, so it may have worked. */ unsure?: boolean; /** The email did not go, so the same text may go in the website chat. */ chatInstead?: boolean };
 export type Detail = { kind: 'reply'; data: InboxDetail } | { kind: 'mail'; data: NpMessage } | { kind: 'site'; data: Inquiry } | { kind: 'text'; data: ThreadDetail };
 export interface Person { id: string; name: string; practiceName: string | null; email: string | null }
 export interface MergeCandidate { id: string; channel: string; channels: string[]; status: string; lastMessageAt: string; lastPreview: string; contact: { name: string | null; phone: string | null; email?: string | null } }
@@ -134,7 +134,7 @@ export function useInbox(filter: Filter, q: string) {
   const move = async (message: Pick<Message, 'key' | 'id' | 'twin'>, to: 'archive' | 'restore' | 'unread' | 'ignore'): Promise<Result> => {
     const kind = message.key.split(':')[0], mail = to === 'unread' ? { read: false } : { archived: to !== 'restore' };
     const done = kind === 'reply' ? await onReply(message.id, { archive: 'archive', restore: 'unarchive', unread: 'mark_unread', ignore: 'ignore' }[to]) : kind === 'mail' ? await onMail(message.id, mail)
-      : kind === 'site' ? await onSite(message.id, { stage: to === 'restore' ? 'new' : 'archived' }) : await onText(message.id, to === 'restore' ? 'open' : 'closed');
+      : kind === 'site' ? await onSite(message.id, { stage: to === 'restore' ? 'new' : 'archived' }) : to === 'unread' ? await patchThread(message.id, { unread: true }) : await onText(message.id, to === 'restore' ? 'open' : 'closed');
     if (done.ok && message.twin) await onMail(message.twin, mail);
     await load(); return done;
   };
@@ -162,7 +162,9 @@ export function useInbox(filter: Filter, q: string) {
       const clientRequestId = ids.current.get(same)!;
       const got = await call<{ deliveryStatus?: string; warning?: string | null }>(`/api/messaging/threads/${id}/reply`, { body: text, clientRequestId, ...(via ? { via } : {}) });
       if (!got.ok) return got.unsure ? { ...got, error: UNSURE } : got;
-      if (got.data.deliveryStatus === 'failed') return { ok: false, error: got.data.warning || 'This message was not sent.' };
+      if (got.data.deliveryStatus === 'failed') return { ok: false, error: got.data.warning || 'This message was not sent.', chatInstead: via === 'email' };
+      // Chosen as the only way to answer: when the chat is off, nobody sees it, so the text stays in the box.
+      if (via === 'channel' && got.data.deliveryStatus === 'not_connected') return { ok: false, error: got.data.warning || 'This message was not sent.' };
       ids.current.delete(same);
       if (!['sent', 'delivered'].includes(got.data.deliveryStatus || '')) return { ok: true, data: { saved: got.data.warning || 'Texting is not connected yet.', via } };
       return { ok: true, data: { via } };

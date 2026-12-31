@@ -33,7 +33,7 @@ export async function GET() {
       where: { userId, source: 'website', stage: 'new' },
       orderBy: { createdAt: 'desc' },
       take: 5,
-      select: { id: true, name: true, email: true, message: true, createdAt: true },
+      select: { id: true, name: true, email: true, createdAt: true },
     }),
     prisma.msgConversation.count({ where: { userId, status: 'open', unreadCount: { gt: 0 } } }),
     prisma.msgConversation.findMany({
@@ -64,7 +64,8 @@ export async function GET() {
       kind: 'inquiry' as const,
       id: l.id,
       title: l.name || l.email || 'Website inquiry',
-      subtitle: (l.message || 'New website inquiry').slice(0, 80),
+      // No form text here, and it is not read either: it may hold a patient's health details.
+      subtitle: 'New website message',
       at: l.createdAt.toISOString(),
     })),
   ].sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 7);

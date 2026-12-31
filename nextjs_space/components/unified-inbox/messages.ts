@@ -104,8 +104,12 @@ export function merge(from: Sources, opts: { filter: Filter; q: string; drafts: 
   for (const one of from.texts) {
     const channelLabel = channelNameOf(one.channel);
     const contact = one.contact as ThreadContactLike;
-    const crisis = one.tags.includes('crisis');
-    const waiting = crisis || one.unreadCount > 0 || one.handling === 'handed_off';
+    // False only when the server says that a sent reply is newer than their last message. Not knowing counts as waiting.
+    const answered = (one as { waiting?: boolean }).waiting === false;
+    const tagged = one.tags.includes('crisis'), crisis = tagged && !answered;
+    const waiting = tagged ? crisis || one.unreadCount > 0 : one.unreadCount > 0 || one.handling === 'handed_off';
+    // Unread, but nobody waits for an answer: marked as unread after a reply, or only an email or phone number was left.
+    const quiet = answered && (tagged || (one.handling !== 'handed_off' && !one.missedCallAt));
     all.push({
       key: `text:${one.id}`,
       id: one.id,
@@ -115,9 +119,9 @@ export function merge(from: Sources, opts: { filter: Filter; q: string; drafts: 
       name: threadContactName(one.channel, contact),
       org: threadContactOrg(one.channel, contact),
       at: one.lastMessageAt,
-      line: crisis ? 'May be a crisis. Read now' : waiting ? 'Waiting for your reply' : channelLabel,
-      group: waiting ? 'waiting' : 'earlier',
-      replied: false,
+      line: crisis ? 'May be a crisis. Read now' : tagged ? 'You replied' : waiting && !(answered && !one.missedCallAt) ? 'Waiting for your reply' : channelLabel,
+      group: !waiting ? 'earlier' : quiet ? 'new' : 'waiting',
+      replied: tagged && answered,
     });
   }
   if (!archived) {
