@@ -1,7 +1,7 @@
 'use client';
 // The emails Maildred wrote to one partner, read and approved once.
 import type { FollowupPreview } from '@/lib/outreach/followups';
-import { Action, Actions, Calm, EmailList, Heading, Notice, PANEL, Problem, type EmailRow } from './parts';
+import { Action, Actions, Calm, EmailList, Heading, Notice, PANEL, Problem, aboutEmails, type EmailRow } from './parts';
 import { APPROVED, OPEN, firstNameOf, plannedDay } from './words';
 
 export interface FollowupApprovalProps {
@@ -26,11 +26,18 @@ function rowOf(email: FollowupPreview['emails'][number], footer: string): EmailR
 
 const emailCount = (preview: FollowupPreview) => preview.emails.filter(email => email.channel === 'email').length;
 
+function aboutPreview(preview: FollowupPreview) {
+  const { contactId, contactName, to, test, footer, emails } = preview;
+  // The day, not the time: the time is worked out again on every load.
+  return aboutEmails({ count: emailCount(preview), contactName, to, test, now: emails.find(email => email.channel === 'email')?.rightAway && 'first' },
+    [contactId, contactName, to, test, footer, emails.map(email => [email.channel, email.subject, email.body, email.rightAway, plannedDay(email.plannedFor)])]);
+}
+
 /** The next step for these emails, and "Not now". */
 export function FollowupChoices({ preview, busy, onApprove, onNotNow, onAddAddress, onSetUpReplies }: Pick<FollowupApprovalProps, 'preview' | 'busy' | 'onApprove' | 'onNotNow' | 'onAddAddress' | 'onSetUpReplies'>) {
   const n = emailCount(preview), blocked = preview.blocked;
   return <Actions>
-    {!blocked && <Action go spin busy={busy} onClick={onApprove}>{n === 1 ? OPEN.approveOne : APPROVED.approveAll(n)}</Action>}
+    {!blocked && <Action go spin sends about={aboutPreview(preview)} busy={busy} onClick={onApprove}>{n === 1 ? OPEN.approveOne : APPROVED.approveAll(n)}</Action>}
     {blocked?.code === 'no_address' && <Action go busy={busy} onClick={onAddAddress}>{APPROVED.addAddress}</Action>}
     {blocked?.code === 'no_reply_address' && <Action go busy={busy} onClick={onSetUpReplies}>{OPEN.setUpReplies}</Action>}
     <Action busy={busy} onClick={onNotNow}>{APPROVED.notNow}</Action>

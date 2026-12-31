@@ -12,7 +12,7 @@ import { ExecutionControl } from './execution-control';
 import { readApiResponse } from '@/lib/api-response';
 import { checkDom, DOM_CHECK_SCHEMA, installCompletion, type Completion } from './completion';
 import { toolFailed, type TaskOutcomeStatus } from './task-outcome';
-import { sendsSomething } from './send-actions';
+import { askToPress, readControl, sameControl, sendsSomething, type ControlReading } from './send-actions';
 import type { ApprovalMode } from '@/lib/ai-team/execution-policy';
 import { isolatedTeamTask } from '@/lib/ai-team/execution-placement';
 
@@ -70,6 +70,40 @@ const RESUME_NOTES: Record<'continue' | 'reassess' | 'plain', string> = {
     "The paused action was not executed. The member stepped in and changed this page, then asked you to reassess. A fresh page inspection completed: compare the current page with the original task, state in one sentence what changed and what still remains, preserve the member's edits, then continue with the updated plan.",
   plain: 'The paused action was not executed. A fresh page inspection completed; select the action again using the new state.',
 };
+
+/** Said to the agent. It names nothing from the page, and it is neither a failure nor a "no" from the member. */
+const SCREEN_CHANGED =
+  'The screen changed while you waited for the member, so nothing was pressed or changed. The member did not say no. Look at the page again before you choose the next step. If you still need this, choose it again and the member will be asked again.';
+/** The same for a click that needed no question at first. Nobody waited for the member here. */
+const NEEDS_QUESTION =
+  'The screen changed before the click, so nothing was pressed. This button now needs an OK from the member. Look at the page again before you choose the next step. If you still need this, choose it again and the member will be asked first.';
+
+/** Everything page-agent sends to a button for one click, in one go and in this order. */
+const PRESS_EVENTS = ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'];
+/**
+ * page-agent scrolls and moves its pointer for about half a second before it really clicks. So the last look happens
+ * inside the click: at its first event, before anything on the page hears it. Nothing can change between that and the click.
+ */
+function lastLook(el: HTMLElement, mayPress: () => boolean) {
+  let fine: boolean | undefined, pressed = false;
+  const look = (event: Event) => {
+    // The member's own clicks are trusted, page-agent's are not.
+    if (event.isTrusted || pressed || !el.contains(event.target as Node | null)) return;
+    fine ??= mayPress();
+    if (!fine) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    } else if (event.type === 'click') pressed = true;
+  };
+  PRESS_EVENTS.forEach((type) => window.addEventListener(type, look, true));
+  return {
+    /** False as well when the button was taken off the page: its click then reaches nothing. */
+    pressed: () => pressed,
+    /** True only when this look stopped the click. */
+    blocked: () => fine === false,
+    end: () => PRESS_EVENTS.forEach((type) => window.removeEventListener(type, look, true)),
+  };
+}
 
 export type BrowserTaskArgs = {
   task: string;
@@ -377,13 +411,9 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
       });
 
       // Validate target element & return metadata instead of blindly throwing on consequential clicks.
-      const inspectTarget = (index: number) => {
-        const el = (controller as { selectorMap: Map<number, { ref: HTMLElement }> }).selectorMap?.get(index)?.ref;
-        if (!el || !el.isConnected || el.closest(privateSelector())) {
-          throw new Error('Missing or protected target.');
-        }
-        if (el.ownerDocument !== document) throw new Error('Frame interaction is disabled.');
-        const label = redact(
+      const elementAt = (index: number) => (controller as { selectorMap: Map<number, { ref: HTMLElement }> }).selectorMap?.get(index)?.ref;
+      const labelOf = (el: HTMLElement) =>
+        redact(
           [
             el.textContent,
             el.getAttribute('aria-label'),
@@ -397,26 +427,48 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
           .replace(/\s+/g, ' ')
           .trim()
           .slice(0, 100);
-
-        if (HARD_BLOCK_RE.test(label)) {
-          throw new Error('Sensitive credential, billing, or patient-record fields require the member.');
-        }
-
+      const needsQuestion = (el: HTMLElement, label = labelOf(el)) => {
         // The agent can be pointed at the icon or the words inside a button, and the click still reaches the button.
         const isSubmitBtn =
           Boolean(el.closest('form')) &&
           Boolean(el.closest('button:not([type="button"]),input[type="submit"],input[type="image"]')) &&
           !/\b(save|search|filter|apply|update|next|continue|preview|done)\b/i.test(label);
-
         const sends = sendsSomething(el, (id) => document.getElementById(id));
-        const consequential = CONSEQUENTIAL_RE.test(label) || isSubmitBtn || sends;
+        return CONSEQUENTIAL_RE.test(label) || isSubmitBtn || sends;
+      };
+      const inspectTarget = (index: number) => {
+        const el = elementAt(index);
+        if (!el || !el.isConnected || el.closest(privateSelector())) {
+          throw new Error('Missing or protected target.');
+        }
+        if (el.ownerDocument !== document) throw new Error('Frame interaction is disabled.');
+        const label = labelOf(el);
+        if (HARD_BLOCK_RE.test(label)) {
+          throw new Error('Sensitive credential, billing, or patient-record fields require the member.');
+        }
+
+        const consequential = needsQuestion(el, label);
         const a = el.closest('a');
         const target = el.getAttribute('formtarget') || a?.getAttribute('target') || el.closest('form')?.getAttribute('target');
         if (target && target.toLowerCase() !== '_self') throw new Error('Actions must remain inside this agent’s assigned work area.');
         if (a?.href && (new URL(a.href).origin !== location.origin || !allowedPage(new URL(a.href).pathname))) {
           throw new Error('This link is outside the permitted app screens.');
         }
-        return { el, label: label || el.tagName.toLowerCase(), consequential };
+        const shown = readControl(el, (id) => document.getElementById(id));
+        // The label is logged, shown and sent to the model. A button with a description can repeat it in its longer
+        // name for screen readers, so only the words on the button are used there.
+        const safe = shown.about ? redact(shown.words).slice(0, 100) : label;
+        return { el, label: safe || el.tagName.toLowerCase(), consequential, shown };
+      };
+      /** Reads the button again, through the same index page-agent clicks. Another element, or none, counts as changed. */
+      const unchanged = (index: number, before: { el: HTMLElement; shown: ControlReading }) => {
+        let now: ReturnType<typeof inspectTarget> | null = null;
+        try {
+          now = inspectTarget(index);
+        } catch {
+          /* gone, or not allowed any more */
+        }
+        return now?.el === before.el && now.el.getClientRects().length > 0 && sameControl(before.shown, now.shown);
       };
 
       for (const name of ['click_element_by_index', 'input_text', 'select_dropdown_option', 'scroll', 'scroll_horizontally']) {
@@ -431,7 +483,7 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
           execute: async function (input: any, ctx) {
             guard();
             const before = Date.now();
-            let targetInfo: { el: HTMLElement; label: string; consequential: boolean } | undefined;
+            let targetInfo: ReturnType<typeof inspectTarget> | undefined;
             if (typeof input.index === 'number') targetInfo = inspectTarget(input.index);
             const el = targetInfo?.el;
 
@@ -470,8 +522,25 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
             // Layered Approval Gate: Manual mode OR consequential action -> inline Pause card!
             const needsConsequentialGate = Boolean(targetInfo?.consequential && MUTATING_TOOLS.has(name));
             const needsManualGate = approvalMode === 'MANUAL' && MUTATING_TOOLS.has(name);
+            const waited = needsConsequentialGate || needsManualGate;
+            const clicks = name === 'click_element_by_index';
+            // After a question the button must be exactly the same. Without one it may change, but not into a button that needs one.
+            const moved = (target = elementAt(input.index)) =>
+              waited ? !(targetInfo && unchanged(input.index, targetInfo)) : clicks && !!target && needsQuestion(target);
+            const stopClick = () => {
+              if (clicks) abort.signal.throwIfAborted();
+            };
+            const lookAgain = async (actionId?: string) => {
+              abort.signal.throwIfAborted();
+              const notice = clicks ? 'The screen changed, so nothing was pressed. Looking again.' : 'The screen changed. Looking again.';
+              spotlight?.status(notice, 'warn');
+              spotlight?.fadeLater(1400);
+              publisher?.action({ id: actionId, kind: 'look', label: notice, status: 'completed' });
+              await log('reassessing', name);
+              return waited ? SCREEN_CHANGED : NEEDS_QUESTION;
+            };
 
-            if (needsConsequentialGate || needsManualGate) {
+            if (waited) {
               if (el) await spotlight?.moveTo(el, needsConsequentialGate ? 'Approval needed' : actionLabel, 'warn');
               if (!args.onApproveAction) {
                 throw new Error(`This consequential action ("${targetInfo?.label || name}") requires the member.`);
@@ -482,7 +551,10 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
                   tool: name,
                   label: targetInfo?.label || name,
                   consequential: needsConsequentialGate,
-                  reason: needsConsequentialGate
+                  // `shown` was read before the question opened, and is what the button is compared with after the yes.
+                  reason: needsConsequentialGate && kind === 'click'
+                    ? askToPress(redact(targetInfo?.shown.words || '').slice(0, 100) || targetInfo?.label || name, targetInfo?.shown.about || '')
+                    : needsConsequentialGate
                     ? `This looks like a consequential action ("${targetInfo?.label}"). Confirm before proceeding.`
                     : `Manual approve mode: confirm ${actionLabel.toLowerCase()}.`,
                 }),
@@ -499,6 +571,8 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
                 spotlight?.fadeLater(900);
                 return `The member skipped this step ("${targetInfo?.label || name}"). Do not retry it; continue with another step or finish.`;
               }
+              stopClick();
+              if (moved()) return lookAgain();
             }
 
             if (el) {
@@ -511,6 +585,9 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
               if (el) spotlight?.ripple(el);
             }
 
+            // The spotlight and the log above took time. From here to page-agent there is no more waiting.
+            stopClick();
+            if (moved()) return lookAgain();
             const visibleAction = publisher?.action({
               kind,
               el,
@@ -543,12 +620,21 @@ export function runBrowserTask(args: BrowserTaskArgs): PageTaskHandle {
             }
 
             let result: string;
+            const goal = clicks ? elementAt(input.index) || el : undefined;
+            // Every click gets the last look, because the member can press Stop until the moment it lands.
+            const press = goal && lastLook(goal, () => !abort.signal.aborted && !moved(goal));
             try {
               result = await original.execute.call(this, input, ctx);
+              // Before the look below, so that a stopped task ends as stopped.
+              stopClick();
+              // page-agent reports a click either way, unless it stumbled itself (❌).
+              if (press && (press.blocked() || (waited && !press.pressed() && !result.startsWith('❌')))) return await lookAgain(visibleAction?.id);
               guard();
             } catch (e) {
               settle('failed');
               throw e;
+            } finally {
+              press?.end();
             }
 
             if (name === 'input_text') {

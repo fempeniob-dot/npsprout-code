@@ -2,6 +2,7 @@
 // The pieces the follow-up screens share: the heading, the list of emails, the notice and the buttons.
 import { forwardRef, useId, useState } from 'react';
 import { ChevronDown, Clock, Loader2 } from 'lucide-react';
+import { LONGEST, agentAbout, shorten, type AgentAbout } from '@/lib/browser-vision/send-actions';
 import { CARD, PILL_GO, PILL_QUIET } from '../change-card';
 import { APPROVED } from './words';
 
@@ -57,8 +58,25 @@ export function Problem({ children }: { children: React.ReactNode }) {
 
 export const Actions = ({ children }: { children: React.ReactNode }) => <div className="flex flex-wrap gap-2">{children}</div>;
 
-export function Action({ go, busy, spin, onClick, children }: { go?: boolean; busy?: boolean; spin?: boolean; onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" disabled={busy} aria-busy={spin && busy ? true : undefined} onClick={onClick} className={go ? PILL_GO : PILL_QUIET}>
+/**
+ * For the question an on-screen agent asks before it presses Approve, Resume or Try again. `count` is the emails that
+ * have not gone out, `now` the one that can go out right away, and `behind` what must not change while the member reads it.
+ */
+export function aboutEmails({ count, contactName, to, test, now }: { count: number; contactName: string; to: string; test: boolean; now?: 'first' | 'next' | false }, behind: unknown): AgentAbout {
+  if (!count) return agentAbout('', behind);
+  const one = count === 1, emails = one ? 'email' : 'emails';
+  const end = !now ? '' : one ? '. It can go out right away' : `. The ${now} one can go out right away. The rest go out later on their own`;
+  const say = (name: string, address: string) => (test ? `${count} test ${emails} to your own inbox, not to ${name}` : `${count} ${emails} to ${name} (${address})`) + end;
+  const text = say(shorten(contactName, 50), shorten(to, 80));
+  if (text.length <= LONGEST) return agentAbout(text, behind);
+  // Only the name and the address give way, never the sentences after them.
+  const name = shorten(contactName, 40);
+  return agentAbout(say(name, shorten(to, LONGEST - say(name, '').length)), behind);
+}
+
+/** `sends` marks a button that gives the member's own OK, so an on-screen agent has to ask before it presses it. `about` says what the OK is for. */
+export function Action({ go, busy, spin, sends, about, onClick, children }: { go?: boolean; busy?: boolean; spin?: boolean; sends?: boolean; about?: AgentAbout; onClick: () => void; children: React.ReactNode }) {
+  return <button type="button" disabled={busy} aria-busy={spin && busy ? true : undefined} data-agent-send={sends || undefined} {...about} onClick={onClick} className={go ? PILL_GO : PILL_QUIET}>
     {spin && busy && <Loader2 aria-hidden className="h-4 w-4 animate-spin motion-reduce:animate-none" />}{children}
   </button>;
 }

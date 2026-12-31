@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Mail, Play, Pause, XCircle, Users, Clock, CheckCircle2, AlertCircle,
-  Loader2, ChevronDown, ChevronUp, Zap, ArrowRight
+  Loader2, ChevronDown, ChevronUp, Zap, ArrowRight, Square
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -45,8 +45,15 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: any }>
   active: { label: 'Active', color: 'text-green-600 bg-green-50 dark:bg-green-950/30', icon: Play },
   paused: { label: 'Paused', color: 'text-yellow-600 bg-yellow-50 dark:bg-yellow-950/30', icon: Pause },
   completed: { label: 'Completed', color: 'text-blue-600 bg-blue-50 dark:bg-blue-950/30', icon: CheckCircle2 },
-  cancelled: { label: 'Cancelled', color: 'text-red-600 bg-red-50 dark:bg-red-950/30', icon: XCircle },
+  stopped: { label: 'Stopped', color: 'text-slate-600 bg-slate-100 dark:text-slate-300 dark:bg-slate-800', icon: Square },
+  // Saved as "cancelled", shown in US spelling.
+  cancelled: { label: 'Canceled', color: 'text-red-600 bg-red-50 dark:bg-red-950/30', icon: XCircle },
 };
+const UNKNOWN_STATUS = { label: 'Unknown', color: 'text-muted-foreground bg-muted', icon: AlertCircle };
+
+const DONE = { pause: 'Sequence paused', resume: 'Sequence resumed', cancel: 'Sequence canceled' };
+/** No answer, or one we can't read: the change may or may not be saved. */
+const UNSURE = 'We could not tell if this worked. Emails may still go out. Reload the page to check.';
 
 /** showGuide: standalone page only — inside Referrals the hub header already has this Guide me. */
 export function FollowUpSequencesClient({ showGuide = false }: { showGuide?: boolean } = {}) {
@@ -114,18 +121,19 @@ export function FollowUpSequencesClient({ showGuide = false }: { showGuide?: boo
     }
   };
 
-  const updateRun = async (runId: string, action: string) => {
+  const updateRun = async (runId: string, action: keyof typeof DONE) => {
     try {
       const res = await fetch('/api/follow-up-sequences', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ runId, action }),
       });
-      if (!res.ok) throw new Error('Failed');
-      toast.success(`Sequence ${action}d`);
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) toast.success(DONE[action]);
+      else toast.error(typeof data?.error === 'string' && data.error ? data.error : UNSURE);
       fetchData();
     } catch {
-      toast.error(`Failed to ${action} sequence`);
+      toast.error(UNSURE);
     }
   };
 
@@ -218,7 +226,7 @@ export function FollowUpSequencesClient({ showGuide = false }: { showGuide?: boo
 
       {/* Filter */}
       <div className="flex gap-2 overflow-x-auto pb-1" data-coach="fu-filter">
-        {['all', 'active', 'paused', 'completed', 'cancelled'].map(f => (
+        {['all', 'active', 'paused', 'completed', 'stopped', 'cancelled'].map(f => (
           <button
             key={f}
             onClick={() => setFilter(f)}
@@ -246,7 +254,7 @@ export function FollowUpSequencesClient({ showGuide = false }: { showGuide?: boo
       ) : (
         <div className="space-y-2">
           {filteredRuns.map(run => {
-            const statusCfg = STATUS_CONFIG[run.status] || STATUS_CONFIG.active;
+            const statusCfg = STATUS_CONFIG[run.status] || UNKNOWN_STATUS;
             const StatusIcon = statusCfg.icon;
             const isExpanded = expandedRun === run.id;
             const progress = ((run.currentStep) / run.totalSteps) * 100;
