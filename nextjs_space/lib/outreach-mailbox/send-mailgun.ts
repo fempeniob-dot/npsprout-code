@@ -26,7 +26,12 @@ export type MailgunSendArgs = {
 
 export type MailgunSendResult =
   | { ok: true; id: string }
-  | { ok: false; error: string; status?: number };
+  /** `uncertain`: Mailgun may have taken the message, so nobody may send it again. Otherwise it was clearly not accepted. */
+  | { ok: false; error: string; status?: number; uncertain: boolean };
+
+const TIMEOUT_MS = 30_000;
+/** Only a clear "no" proves that nothing was accepted. A 408 can follow a message that arrived. */
+export const clearlyRefused = (status: number) => status >= 400 && status < 500 && status !== 408;
 
 /** Strip CR/LF and stray quotes from a display name to prevent header injection. */
 function sanitizeName(name: string): string {
@@ -45,8 +50,8 @@ export function formatFrom(name: string | null | undefined, address: string): st
  */
 export async function sendMailgunMessage(a: MailgunSendArgs): Promise<MailgunSendResult> {
   const key = (process.env.MAILGUN_API_KEY || '').trim();
-  if (!key) return { ok: false, error: 'Mailgun API key is not configured.' };
-  if (!a.mailgunDomain) return { ok: false, error: 'Mailgun sending domain is missing.' };
+  if (!key) return { ok: false, error: 'Mailgun API key is not configured.', uncertain: false };
+  if (!a.mailgunDomain) return { ok: false, error: 'Mailgun sending domain is missing.', uncertain: false };
 
   const base = a.apiBaseUrl.replace(/\/$/, '');
   const url = `${base}/v3/${encodeURIComponent(a.mailgunDomain)}/messages`;
@@ -77,14 +82,15 @@ export async function sendMailgunMessage(a: MailgunSendArgs): Promise<MailgunSen
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: form.toString(),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     const data = await res.json().catch(() => ({} as Record<string, unknown>));
-    if (res.ok && typeof (data as any)?.id === 'string') {
+    if (res.ok && typeof (data as any)?.id === 'string' && (data as any).id) {
       return { ok: true, id: (data as any).id as string };
     }
     const msg = (data as any)?.message || (data as any)?.error || `Mailgun returned HTTP ${res.status}`;
-    return { ok: false, error: String(msg).slice(0, 500), status: res.status };
+    return { ok: false, error: String(msg).slice(0, 500), status: res.status, uncertain: !clearlyRefused(res.status) };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : 'Mailgun unreachable' };
+    return { ok: false, error: e instanceof Error ? e.message : 'Mailgun unreachable', uncertain: true };
   }
 }

@@ -232,6 +232,12 @@ function complianceText(input: RenderInput): string {
   return lines.join('\n');
 }
 
+/** The signature and footer under every email, without the personal opt-out address. Shown for approval and compared before each send. */
+export function emailClosing(identity: OutreachIdentity): { signature: string; footer: string } {
+  const footer = complianceText({ identity, subject: '', body: '', format: 'plain', baseUrl: '', trackingToken: 'preview' });
+  return { signature: `\n\n${signatureText(identity)}`, footer: footer.replace(/ Opt out: \S+$/, ' Opt out') };
+}
+
 function complianceHtml(input: RenderInput, color = '#94a3b8'): string {
   const id = input.identity;
   const parts: string[] = [];

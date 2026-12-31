@@ -1,6 +1,6 @@
 'use client';
 // One set of follow-up emails wherever it shows up: waiting for the member, kept after "Not now", or on its way.
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { FollowupPreview } from '@/lib/outreach/followups';
 import { TEAM_CHANGED } from '../team-api';
@@ -8,7 +8,7 @@ import { FollowupApproval, FollowupChoices } from './followup-approval';
 import { FollowupRun } from './followup-run';
 import { FollowupStrip } from './followup-strip';
 import { Action, Actions, Calm, Heading, PANEL, Problem } from './parts';
-import { useFollowups } from './use-followups';
+import { useFollowupReading, useFollowups, type ReviewPreview } from './use-followups';
 import { APPROVED, OPEN } from './words';
 
 const PLACES = {
@@ -24,27 +24,12 @@ export interface FollowupJobProps {
   status: string;
   onSettle: (decision: Decision) => void;
   /** From a page that shows the buttons in its own bar: the emails it read with useFollowupPreview. */
-  reading?: FollowupPreview;
+  reading?: ReviewPreview;
 }
 
-/** The saved text never changes. The dates, and whether an address is missing, do. */
-export function useFollowupPreview<Saved extends FollowupPreview | undefined>(messageId: string | undefined, saved: Saved, on: boolean): FollowupPreview | Saved {
-  const [fresh, setFresh] = useState<{ messageId: string; preview: FollowupPreview } | null>(null);
-  const load = useCallback(async () => {
-    if (!messageId || !on) return;
-    try {
-      const response = await fetch(`/api/outreach/followups?messageId=${encodeURIComponent(messageId)}`, { cache: 'no-store' });
-      if (response.ok) { const { preview } = await response.json(); if (preview) setFresh({ messageId, preview }); }
-    } catch { /* The saved preview stays. The server checks everything again on approval. */ }
-  }, [messageId, on]);
-  useEffect(() => {
-    void load();
-    // Back from adding the address in another tab.
-    const back = () => { if (document.visibilityState !== 'hidden') void load(); };
-    window.addEventListener('focus', back);
-    return () => window.removeEventListener('focus', back);
-  }, [load]);
-  return fresh && fresh.messageId === messageId ? fresh.preview : saved;
+/** The emails with today's dates and problems. While they are being checked, or could not be, approving them waits. */
+export function useFollowupPreview<Saved extends FollowupPreview | undefined>(messageId: string | undefined, saved: Saved, on: boolean): ReviewPreview | Saved {
+  return useFollowupReading(messageId, saved, on);
 }
 
 const useChoices = (onSettle: (decision: Decision) => void) => {
@@ -53,7 +38,7 @@ const useChoices = (onSettle: (decision: Decision) => void) => {
 };
 
 /** The buttons of a waiting set of emails, for a page with its own bar. */
-export function FollowupBar({ preview, busy, onSettle }: { preview: FollowupPreview; busy: boolean; onSettle: (decision: Decision) => void }) {
+export function FollowupBar({ preview, busy, onSettle }: { preview: ReviewPreview; busy: boolean; onSettle: (decision: Decision) => void }) {
   return <FollowupChoices preview={preview} busy={busy} {...useChoices(onSettle)} />;
 }
 

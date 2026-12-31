@@ -128,6 +128,7 @@ export async function sendPreparedEmail(actor: AvaActor, params: z.infer<typeof 
   if (preview.text !== params.previewText) return { status: 'failed', summary: 'The email content changed. Ask me for a fresh preview; nothing was sent.' };
   const out = await deliverToContact({ user: ctx.user, identity: ctx.identity, contact, subject: params.subject, body: params.body, requestedFormat: 'plain', baseUrl: ctx.baseUrl, sandbox: ctx.sandbox, remaining: await remainingFor(ctx.user), requestId: `ava:${pendingId}`, overrideRecent: false });
   if (out.kind === 'skipped') return { status: 'skipped', summary: `Not sent: ${SKIP_LABELS[out.reason]}${out.detail ? ` ${out.detail}` : ''}` };
+  if (out.kind === 'uncertain') return { status: 'failed', summary: `${out.error} Check your outreach history before you write to ${contact.name} again.`, navigate: { path: '/referrals/outreach?mail=email&section=emails', label: 'View outreach history' }, target: { type: 'OutreachEmail', id: out.emailId } };
   if (out.kind === 'failed') return { status: 'failed', summary: `Email was not accepted by the sending service: ${out.error}` };
   return { status: 'done', summary: ctx.sandbox ? `Sandbox email accepted for sending to your inbox. No email was sent to ${contact.name}.` : `Email to ${contact.name} was accepted by the sending service and recorded in outreach history. Delivery is not yet confirmed.`, navigate: { path: '/referrals/outreach?mail=email&section=emails', label: 'View outreach history' }, target: { type: 'OutreachEmail', id: out.emailId } };
 }

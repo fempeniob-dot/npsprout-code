@@ -71,21 +71,26 @@ export type SkipReason =
   | 'duplicate'
   | 'stopped'
   | 'no_address'
+  | 'no_sender_name'
   | 'no_reply_address';
+
+/** Every reason except `duplicate`, which only sending itself can find and which always names the earlier email. */
+export type RefusalReason = Exclude<SkipReason, 'duplicate'>;
 
 export const SKIP_LABELS: Record<SkipReason, string> = {
   missing_email: 'No email address on file',
-  invalid_email: 'Email address looks invalid',
+  invalid_email: 'This email address does not look right. Check it and try again.',
   suppressed: 'This address opted out of your emails',
-  bounced: 'A previous email to this address bounced',
-  recently_emailed: 'Emailed within the last two weeks',
+  bounced: 'An earlier email to this address could not be delivered.',
+  recently_emailed: 'You emailed this contact recently.',
   daily_cap: 'Daily sending limit reached — queued for tomorrow',
   monthly_cap: 'Monthly branded email credits used — choose plain email or wait for renewal',
   merge_fields: 'Some merge fields could not be filled',
   compliance: 'Message failed the compliance check',
   duplicate: 'Already sent moments ago (duplicate request)',
-  stopped: 'Stopped, paused or cancelled before it was sent',
+  stopped: 'Stopped, paused or canceled before it was sent',
   no_address: 'Add your practice address before you send emails.',
+  no_sender_name: 'Add your name before you send emails.',
   no_reply_address: 'Set up your reply address before you send follow-ups.',
 };
 
@@ -100,7 +105,7 @@ export interface EligibilityInput {
 }
 
 /** §7.2 — identical for single sends and sequence steps (cap is checked by the caller in order). */
-export function checkEligibility(i: EligibilityInput): SkipReason | null {
+export function checkEligibility(i: EligibilityInput): RefusalReason | null {
   if (!i.email || !i.email.trim()) return 'missing_email';
   if (!isValidEmail(i.email)) return 'invalid_email';
   if (i.suppressed) return 'suppressed';

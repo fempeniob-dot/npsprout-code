@@ -5,6 +5,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { freeUserPreviewActive } from '@/lib/preview-actor';
+import { activeDefaultSequence, fail, listRuns, logFailure, requireOwnSession, respond, resumeRefusal } from '@/lib/outreach/followup-review';
 
 const DEFAULT_SEQUENCE_STEPS = [
   {
@@ -33,157 +34,35 @@ const DEFAULT_SEQUENCE_STEPS = [
   },
 ];
 
-// GET - list active sequence runs
+// GET - the member's sequence runs, the reviews that never started, and the default sequence that can be reviewed
 export async function GET(req: NextRequest) {
-  try {
+  return respond('listing sequences', 'Failed to load sequences', async () => {
     const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    if (!session?.user?.email) return fail(401, 'signed_out', 'Unauthorized');
 
-    const user = await prisma.user.findUnique({ where: { email: session.user.email } });
-    if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
-
-    const url = new URL(req.url);
-    const status = url.searchParams.get('status');
+    const user = await prisma.user.findUnique({ where: { email: session.user.email }, select: { id: true } });
+    if (!user) return fail(404, 'no_account', 'User not found');
 
     // New-free-user preview: no saved pipelines (system sequences still listed below).
     if (freeUserPreviewActive(session)) {
       const sys = await prisma.outreachSequence.findMany({ where: { isSystem: true }, orderBy: { createdAt: 'desc' } });
-      return NextResponse.json({ runs: [], sequences: sys, defaultSteps: DEFAULT_SEQUENCE_STEPS });
+      return NextResponse.json({ runs: [], reviews: [], defaultSequence: null, sequences: sys, defaultSteps: DEFAULT_SEQUENCE_STEPS });
     }
 
-    const runs = await prisma.followUpSequenceRun.findMany({
-      where: {
-        userId: user.id,
-        ...(status ? { status } : {}),
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    // Enrich with contact info
-    const contactIds = [...new Set(runs.map(r => r.contactId))];
-    const contacts = await prisma.referralContact.findMany({
-      where: { id: { in: contactIds } },
-      select: { id: true, name: true, email: true, practiceName: true, stage: true },
-    });
-    const contactMap = Object.fromEntries(contacts.map(c => [c.id, c]));
-
-    const enriched = runs.map(r => ({
-      ...r,
-      contact: contactMap[r.contactId] || null,
-    }));
-
-    // Also get sequences
+    const { runs, reviews } = await listRuns(user.id, new URL(req.url).searchParams.get('status'));
     const sequences = await prisma.outreachSequence.findMany({
       where: { OR: [{ userId: user.id }, { isSystem: true }] },
       orderBy: { createdAt: 'desc' },
     });
-
-    return NextResponse.json({ runs: enriched, sequences, defaultSteps: DEFAULT_SEQUENCE_STEPS });
-  } catch (error) {
-    console.error('Follow-up fetch error:', error);
-    return NextResponse.json({ error: 'Failed to load sequences' }, { status: 500 });
-  }
+    const main = await activeDefaultSequence();
+    return NextResponse.json({ runs, reviews, defaultSequence: main && { sequenceId: main.id, name: main.name }, sequences, defaultSteps: DEFAULT_SEQUENCE_STEPS });
+  });
 }
 
-// POST - enroll contacts in a sequence
-export async function POST(req: NextRequest) {
-  try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const user = await prisma.user.findUnique({
-      where: { email: session.user.email },
-      include: { practiceProfile: true },
-    });
-    if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
-
-    const { contactIds, sequenceId } = await req.json();
-    if (!contactIds?.length) {
-      return NextResponse.json({ error: 'Select at least one contact' }, { status: 400 });
-    }
-
-    // Get contacts
-    const contacts = await prisma.referralContact.findMany({
-      where: { id: { in: contactIds }, userId: user.id },
-    });
-
-    if (contacts.length === 0) {
-      return NextResponse.json({ error: 'No valid contacts found' }, { status: 400 });
-    }
-
-    // Get or create sequence
-    let sequence;
-    if (sequenceId) {
-      sequence = await prisma.outreachSequence.findFirst({
-        where: { id: sequenceId, OR: [{ userId: user.id }, { isSystem: true }] },
-      });
-    }
-
-    const steps = sequence ? (sequence.steps as any[]) : DEFAULT_SEQUENCE_STEPS;
-    const seqName = sequence?.name || 'Default Follow-Up Sequence';
-
-    // Create runs for each contact
-    const created = [];
-    for (const contact of contacts) {
-      // Check if already enrolled
-      const existing = await prisma.followUpSequenceRun.findFirst({
-        where: { contactId: contact.id, userId: user.id, status: 'active' },
-      });
-      if (existing) continue;
-
-      if (!contact.email) continue;
-
-      const firstStepDelay = (steps[0]?.day || 1) * 24 * 60 * 60 * 1000;
-      const nextSendAt = new Date(Date.now() + firstStepDelay);
-
-      const run = await prisma.followUpSequenceRun.create({
-        data: {
-          userId: user.id,
-          contactId: contact.id,
-          sequenceId: sequenceId || 'default',
-          sequenceName: seqName,
-          currentStep: 0,
-          totalSteps: steps.length,
-          status: 'active',
-          nextSendAt,
-          stepHistory: [],
-        },
-      });
-
-      // Update contact
-      await prisma.referralContact.update({
-        where: { id: contact.id },
-        data: {
-          enrolledSequenceId: run.id,
-          currentStepIndex: 0,
-          nextFollowUpAt: nextSendAt,
-        },
-      });
-
-      created.push(run);
-    }
-
-    await prisma.actionLog.create({
-      data: {
-        userId: user.id,
-        actionType: 'follow_up_sequence_enroll',
-        category: 'outreach',
-        title: `Enrolled ${created.length} contacts in ${seqName}`,
-        points: 15,
-        completed: true,
-        completedAt: new Date(),
-      },
-    });
-
-    return NextResponse.json({ created: created.length, skipped: contacts.length - created.length });
-  } catch (error) {
-    console.error('Follow-up enroll error:', error);
-    return NextResponse.json({ error: 'Failed to enroll contacts' }, { status: 500 });
-  }
+// POST - used to start sequences for many contacts without showing the emails. Closed for good: each partner's emails
+// are reviewed first (POST /api/outreach/followups/review). It answers before it reads or writes anything.
+export async function POST() {
+  return fail(410, 'review_required', 'Follow-ups now start after you review the emails for each partner. Reload the page to continue.');
 }
 
 type RunAction = 'pause' | 'resume' | 'cancel';
@@ -201,25 +80,21 @@ function refusal(action: RunAction, status: string): string {
 
 // PUT - pause/resume/cancel a run. Same rules as PATCH /api/outreach/sequences/runs/[id].
 export async function PUT(req: NextRequest) {
-  const refuse = (status: number, error: string) => NextResponse.json({ error }, { status });
-  try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) return refuse(401, 'Please sign in again to change this sequence.');
-
-    const user = await prisma.user.findUnique({ where: { email: session.user.email } });
-    if (!user) return refuse(404, 'Your account could not be loaded.');
+  return respond('changing a sequence', 'The sequence could not be changed, so please try again.', async () => {
+    const userId = await requireOwnSession(req);
 
     const body = await req.json().catch(() => null);
     const runId: unknown = body?.runId;
     const action: unknown = body?.action;
-    if (typeof runId !== 'string' || !runId || !isRunAction(action)) return refuse(400, 'This request could not be read, so nothing was changed.');
+    if (typeof runId !== 'string' || !runId || !isRunAction(action)) return fail(400, 'bad_input', 'This request could not be read, so nothing was changed.');
 
-    const mine = { id: runId, userId: user.id };
+    const mine = { id: runId, userId };
     const run = await prisma.followUpSequenceRun.findFirst({ where: mine });
-    if (!run) return refuse(404, 'This sequence was not found.');
-    // The hourly job would pause it again at once. The member has to approve emails for the new address.
-    if (action === 'resume' && run.status === 'paused' && run.pausedReason === 'email_changed') {
-      return refuse(409, 'The email address changed after you approved these emails. Stop this sequence under Templates & sequences, then approve new emails.');
+    if (!run) return fail(404, 'not_found', 'This sequence was not found.');
+    // Held: the approval is missing, the address changed, or the last send is not settled. Only Stop is left.
+    if (action === 'resume' && run.status === 'paused') {
+      const held = await resumeRefusal(run);
+      if (held) return held;
     }
 
     const now = new Date();
@@ -237,18 +112,15 @@ export async function PUT(req: NextRequest) {
     });
     if (!changed.count) {
       const latest = await prisma.followUpSequenceRun.findFirst({ where: mine, select: { status: true } });
-      return latest ? refuse(409, refusal(action, latest.status)) : refuse(404, 'This sequence was not found.');
+      return latest ? fail(409, ALLOWED_FROM[action].includes(latest.status) ? 'changed' : 'not_allowed', refusal(action, latest.status)) : fail(404, 'not_found', 'This sequence was not found.');
     }
 
     // The sequence has changed by now. A failure below is logged and must not tell the member that it did not work.
     // Only the code: the full error can repeat names and email addresses.
-    const logged = (part: string) => (e: unknown) => {
-      const { code, name } = (e ?? {}) as { code?: unknown; name?: unknown };
-      console.error('Follow-up sequence saved, but one part was not:', { part, runId: run.id, error: code ?? name });
-    };
+    const logged = (part: string) => (e: unknown) => logFailure(part, e, { runId: run.id });
     if (action !== 'pause') {
       await prisma.referralContact.updateMany({
-        where: { id: run.contactId, userId: user.id },
+        where: { id: run.contactId, userId },
         data: action === 'resume' ? { nextFollowUpAt: resumeAt } : { enrolledSequenceId: null, nextFollowUpAt: null },
       }).catch(logged('contact'));
     }
@@ -260,8 +132,5 @@ export async function PUT(req: NextRequest) {
     await prisma.contactActivity.create({ data: { contactId: run.contactId, ...activity } }).catch(logged('history'));
 
     return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error('Follow-up update error:', error);
-    return refuse(500, 'The sequence could not be changed, so please try again.');
-  }
+  });
 }
