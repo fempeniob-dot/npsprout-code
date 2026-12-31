@@ -209,9 +209,9 @@ export async function recordInboundSms(input: {
   if (asked) await recordChoice(people, asked, sid, receivedAt);
 
   const crisis = isCrisisOrEmergency(body);
-  let conversationId: string;
+  let conversationId: string, messageId: string;
   try {
-    conversationId = await withCurrentContact(input.userId, people.contact.id, async (tx, contact) => {
+    ({ conversationId, messageId } = await withCurrentContact(input.userId, people.contact.id, async (tx, contact) => {
       if (sid) await tx.msgWebhookEvent.create({ data: { eventKey: `sms:${sid}`, kind: 'sms', payload: {} } });
       // Texting the practice first is the caller's own opt-in to a reply. We hold the contact, so this never lifts an opt-out.
       if (!asked && contact.smsConsent === 'unknown') {
@@ -251,7 +251,7 @@ export async function recordInboundSms(input: {
         }
       }
 
-      await tx.msgMessage.create({
+      const message = await tx.msgMessage.create({
         data: {
           conversationId: conversation.id,
           direction: 'inbound',
@@ -277,8 +277,8 @@ export async function recordInboundSms(input: {
           ...(conversation.channels.length > 0 && conversation.channel !== 'sms' ? { channel: 'sms' } : {}),
         },
       });
-      return conversation.id;
-    });
+      return { conversationId: conversation.id, messageId: message.id };
+    }));
   } catch (e) {
     const saved = isDuplicate(e) ? await already() : null;
     if (saved) return saved;
@@ -288,7 +288,7 @@ export async function recordInboundSms(input: {
   // IN-07: crisis language stops the AI, tags the thread and alerts every registered phone.
   if (crisis) {
     try {
-      await flagCrisis(conversationId, '', new Date(receivedAt.getTime() + 1));
+      await flagCrisis(conversationId, '', new Date(receivedAt.getTime() + 1), { userId: input.userId, id: messageId });
     } catch (e) {
       console.error('[messaging] crisis alert failed', e instanceof Error ? e.name : 'error');
     }

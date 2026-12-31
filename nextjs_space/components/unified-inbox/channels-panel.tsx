@@ -73,7 +73,7 @@ export function ChannelsPanel({
       return ch.canSimulate === true ? <Btn busy={busy} onClick={onConnectTest}>Connect test number</Btn> : <Btn onClick={openSupport}>Ask for a number</Btn>;
     }
     const label = ch.status === 'connected' ? 'Manage' : ch.status === 'waiting' ? 'Check again' : ch.status === 'needs_attention' ? 'Fix' : 'Connect';
-    return <Btn onClick={() => onOpenChannel(ch.kind)}>{label}{ch.kind !== 'whatsapp' && <span className="sr-only"> {META[ch.kind].name}</span>}</Btn>;
+    return <Btn onClick={() => onOpenChannel(ch.kind)}>{label}<span className="sr-only"> {META[ch.kind].name}</span></Btn>;
   };
 
   return {
@@ -200,12 +200,13 @@ export function renderWebsiteChat({
 
 /** Why the sign-in did not connect the channel, with what to do next. */
 function whyNot(kind: MetaSignInKind, result: ChannelConnectResult): string {
-  const page = kind === 'facebook';
+  const page = kind === 'facebook', number = kind === 'whatsapp', what = page ? 'Page' : number ? 'number' : 'account';
   switch (result) {
     case 'missing_permission': return 'You did not allow every permission that NP Sprout needs. Connect again and allow each one.';
-    case 'no_account': return page ? 'You did not share a Facebook Page. Connect again and choose the Page for your practice.' : 'You did not share a professional Instagram account. Connect again and choose the one for your practice.';
-    case 'several_accounts': return page ? 'You shared more than one Page. Connect again and choose only one.' : 'You shared more than one account. Connect again and choose only one.';
-    case 'already_used': return `This ${page ? 'Page' : 'account'} is already connected to another practice. If it is yours, ask our team for help.`;
+    case 'no_account': return number ? 'You did not share a WhatsApp number. Connect again and choose the number for your practice.' : page ? 'You did not share a Facebook Page. Connect again and choose the Page for your practice.' : 'You did not share a professional Instagram account. Connect again and choose the one for your practice.';
+    case 'several_accounts': return `You shared more than one ${what}. Connect again and choose only one.`;
+    case 'already_used': return `This ${what} is already connected to another practice. If it is yours, ask our team for help.`;
+    case 'number_has_pin': return 'This number already has a WhatsApp PIN, so we could not connect it. Ask our team for help.';
     case 'expired': return 'This sign-in can no longer be used. Connect again to start a new one.';
     default: return 'Something went wrong during the sign-in. Connect again.';
   }
@@ -234,7 +235,6 @@ export function renderChannelManage({
 }): { body: ReactNode; bar: ReactNode } {
   const name = META[kind].name;
   const status = channel?.status || 'not_available';
-  const signIn: MetaSignInKind | null = kind === 'whatsapp' ? null : kind;
   const toChannels = <Btn onClick={onBack}>Back to channels</Btn>, problem = err && <p role="alert" className={`mt-3 ${s.err}`}>{err}</p>;
 
   if (loading) return { body: <>{crumb}<Head title={name} /><p role="status" className={s.card}><span className={s.spin} /> Checking the connection</p></>, bar: <Acts>{toChannels}</Acts> };
@@ -268,19 +268,24 @@ export function renderChannelManage({
   }
 
   // A stopped sign-in is not a mistake: a channel that already needs attention just shows that again.
-  if (signIn && result && status !== 'not_available' && !(result === 'cancelled' && status === 'needs_attention')) {
-    const used = result === 'already_used';
+  if (result && status !== 'not_available' && !(result === 'cancelled' && status === 'needs_attention')) {
+    const used = result === 'already_used', checking = kind === 'whatsapp' && result === 'number_not_ready', pin = result === 'number_has_pin';
     return {
       body: (
         <>
           {crumb}
           {result === 'cancelled'
             ? <Head title={`${name} is not connected yet`} sub="You stopped the sign-in. Nothing changed." />
-            : <><Head title={`${name} did not connect`} sub="Nothing changed." /><p className={s.card}>{whyNot(signIn, result)}</p></>}
+            : checking
+              ? <Head title={`${name} is not connected yet`} sub="Meta is still checking this number. Connect again later." />
+              : <><Head title={`${name} did not connect`} sub="Nothing changed." /><p className={s.card}>{whyNot(kind, result)}</p></>}
           {problem}
         </>
       ),
-      bar: <Acts>{used ? <Btn go onClick={openSupport}>Ask for help</Btn> : <Btn go busy={busy} onClick={() => onConnect(signIn)}>Connect again</Btn>}{toChannels}</Acts>,
+      // Trying again cannot help with a PIN that we do not know, and not at once while Meta is still checking the number.
+      bar: pin ? <Acts><Btn go onClick={onBack}>Back to channels</Btn><Btn onClick={openSupport}>Ask for help</Btn></Acts>
+        : checking ? <Acts><Btn go onClick={onBack}>Back to channels</Btn><Btn busy={busy} onClick={() => onConnect(kind)}>Connect again</Btn></Acts>
+        : <Acts>{used ? <Btn go onClick={openSupport}>Ask for help</Btn> : <Btn go busy={busy} onClick={() => onConnect(kind)}>Connect again</Btn>}{toChannels}</Acts>,
     };
   }
 
@@ -296,7 +301,7 @@ export function renderChannelManage({
           {problem}
         </>
       ),
-      bar: signIn ? <Acts><Btn go busy={busy} onClick={() => onConnect(signIn)}>Connect again</Btn>{toChannels}</Acts> : <Acts><Btn go onClick={onBack}>Back to channels</Btn></Acts>,
+      bar: <Acts><Btn go busy={busy} onClick={() => onConnect(kind)}>Connect again</Btn>{toChannels}</Acts>,
     };
   }
 
@@ -331,6 +336,6 @@ export function renderChannelManage({
         {problem}
       </>
     ),
-    bar: signIn ? <Acts><Btn go busy={busy} onClick={() => onConnect(signIn)}>{signIn === 'facebook' ? 'Continue to Facebook' : 'Continue to Instagram'}</Btn><Btn onClick={onBack}>Cancel</Btn></Acts> : <Acts><Btn go onClick={onBack}>Back to channels</Btn></Acts>,
+    bar: <Acts><Btn go busy={busy} onClick={() => onConnect(kind)}>Continue to {kind === 'facebook' ? 'Facebook' : provider}</Btn><Btn onClick={onBack}>Cancel</Btn></Acts>,
   };
 }

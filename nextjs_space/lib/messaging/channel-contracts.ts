@@ -38,8 +38,8 @@ export type ChannelPatchRequest =
   | { kind: 'sms'; action: 'connect_simulated' | 'disconnect' }
   | { kind: 'facebook' | 'instagram' | 'whatsapp'; action: 'disconnect' };
 
-/** Channels a member connects by signing in with Meta (Part 3). */
-export type MetaSignInKind = 'facebook' | 'instagram';
+/** Channels a member connects by signing in with Meta (Part 3, and WhatsApp in Part 4). */
+export type MetaSignInKind = 'facebook' | 'instagram' | 'whatsapp';
 
 /** POST /api/messaging/channels/connect. The member never sends a token, a code or a password. */
 export type ChannelConnectRequest = { kind: MetaSignInKind };
@@ -54,8 +54,10 @@ export const CHANNEL_CONNECT_RESULTS = [
   'connected',
   'cancelled', // closed or refused the sign-in
   'missing_permission', // signed in, but did not allow a permission we need
-  'no_account', // no Page or professional account was shared
-  'several_accounts', // more than one Page was shared, so we do not guess
+  'no_account', // no Page, professional account or WhatsApp number was shared
+  'several_accounts', // more than one Page or WhatsApp number was shared, so we do not guess
+  'number_not_ready', // WhatsApp only: Meta has not finished checking this number, so it cannot send yet
+  'number_has_pin', // WhatsApp only: the number has a PIN that we do not know, so trying again does not help
   'already_used', // the account belongs to another practice
   'expired', // the sign-in took too long or was already used
   'failed',
@@ -97,6 +99,7 @@ export type WidgetResponse = {
   contactSaved?: boolean;
 };
 
+/** With `templateId`, `body` is ignored. `params` fills {{1}}, {{2}} and so on, in that order, and none may be empty. */
 export type ThreadReplyRequest = {
   body?: string;
   clientRequestId?: string;
@@ -105,10 +108,35 @@ export type ThreadReplyRequest = {
   params?: string[];
 };
 
+/** One approved WhatsApp template that we can send. Only templates of this practice's own WhatsApp account. */
+export type WhatsAppTemplateView = {
+  id: string;
+  /** The name in plain words, e.g. "Appointment follow up". Never Meta's own name with underscores. */
+  title: string;
+  language: string;
+  /** The approved text, with {{1}}, {{2}} and so on where words must be filled in. */
+  body: string;
+  /** How many of those there are: the length `params` must have. */
+  paramCount: number;
+  /** A made-up template of pretend mode. The screen says so. */
+  sample?: boolean;
+};
+
+/**
+ * GET /api/messaging/templates: asked when the member opens the template screen, not on every check of the inbox.
+ * `stale`: Meta did not answer just now, so this is the list we saved before.
+ */
+export type WhatsAppTemplatesResponse = { templates: WhatsAppTemplateView[]; stale?: boolean };
+
 export type ThreadReplyResponse = {
   ok: true;
   deliveryStatus: 'sent' | 'delivered' | 'failed' | 'not_connected';
   deduplicated?: boolean;
+  /**
+   * The provider gave no clear answer, so this message may have been sent. The same field is on the message in the thread.
+   * The screen then shows only `warning` (in the thread: `error`): it does not say "This was not sent." and offers no "Try again".
+   */
+  uncertain?: boolean;
   warning?: string | null;
   thread: unknown;
 };

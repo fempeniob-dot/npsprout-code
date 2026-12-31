@@ -57,7 +57,7 @@ const isDuplicate = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequest
 
 /** Text the database can always save: without empty characters and broken halves of a character. */
 const cleanText = (text: string) =>
-  (text || '').trim().slice(0, 4000).replace(/\u0000/g, '').replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD');
+  (text || '').trim().slice(0, 4096).replace(/\u0000/g, '').replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD');
 
 /** Meta's own time of the message. One that lies in the future, or cannot be read, becomes now, so it never keeps the 24 hours open for longer. */
 function safeTime(at: Date | undefined): Date {
@@ -140,6 +140,27 @@ export async function withCurrentContact<T>(userId: string, contactId: string, w
     id = r.movedTo;
   }
   throw new Error('This contact kept moving.');
+}
+
+type ThreadRow = NonNullable<Awaited<ReturnType<typeof prisma.msgConversation.findFirst>>>;
+/**
+ * Saves something on the thread that holds this message now, also when a join moved it. It holds the contact, so a join cannot take the
+ * thread away before this is saved. Null: this practice has no such message.
+ */
+export async function withThreadOf<T>(userId: string, messageId: string, work: (tx: Prisma.TransactionClient, thread: ThreadRow) => Promise<T>): Promise<T | null> {
+  for (let tries = 0; tries < 10; tries++) {
+    const first = await prisma.msgMessage.findUnique({ where: { id: messageId }, select: { conversation: { select: { userId: true, contactId: true } } } });
+    if (first?.conversation?.userId !== userId) return null;
+    const r = await withCurrentContact(userId, first.conversation.contactId, async (tx, contact) => {
+      const now = await tx.msgMessage.findUnique({ where: { id: messageId }, select: { conversationId: true } });
+      const thread = now && (await tx.msgConversation.findFirst({ where: { id: now.conversationId, userId } }));
+      // Moved to a contact that we do not hold.
+      if (!thread || (await contactPath(tx, userId, thread.contactId)).main.id !== contact.id) return null;
+      return { saved: await work(tx, thread) };
+    });
+    if (r) return r.saved;
+  }
+  throw new Error('This thread kept moving.');
 }
 
 /** Finds or makes the contact of this handle. Only a first look: `withCurrentContact` decides where things are saved. */
@@ -261,15 +282,15 @@ export async function recordMemberInboundMessage(input: MemberInboundInput): Pro
   });
 
   const crisis = isCrisisOrEmergency(body);
-  let conversation: { id: string; contactId: string };
+  let conversation: { id: string; contactId: string }, messageId: string;
   try {
-    conversation = await withCurrentContact(input.channel.userId, found.id, async (tx, contact) => {
+    ({ conversation, messageId } = await withCurrentContact(input.channel.userId, found.id, async (tx, contact) => {
       await addName(tx, contact, input.displayName);
       const thread = await findOrCreateMemberConversation({ userId: input.channel.userId, contactId: contact.id, channelAccountId: input.channel.id, channel: threadChannel, at: receivedAt }, tx);
       // Meta can deliver late and out of order. An older message is added, but does not change what is newest in the thread.
       const newest = receivedAt >= thread.lastMessageAt;
       const latestTheyWrote = !(await tx.msgMessage.findFirst({ where: { conversationId: thread.id, direction: 'inbound', kind: 'message', createdAt: { gt: receivedAt } }, select: { id: true } }));
-      await tx.msgMessage.create({
+      const message = await tx.msgMessage.create({
         data: {
           conversationId: thread.id,
           direction: 'inbound',
@@ -309,8 +330,8 @@ export async function recordMemberInboundMessage(input: MemberInboundInput): Pro
           },
         });
       }
-      return thread;
-    });
+      return { conversation: thread, messageId: message.id };
+    }));
   } catch (e) {
     const saved = isDuplicate(e) ? await already() : null;
     if (saved) return saved;
@@ -319,7 +340,7 @@ export async function recordMemberInboundMessage(input: MemberInboundInput): Pro
 
   if (crisis) {
     try {
-      await flagCrisis(conversation.id, '', new Date(receivedAt.getTime() + 1));
+      await flagCrisis(conversation.id, '', new Date(receivedAt.getTime() + 1), { userId: input.channel.userId, id: messageId });
     } catch (e) {
       console.error('[messaging] crisis alert failed', e instanceof Error ? e.name : 'error');
     }

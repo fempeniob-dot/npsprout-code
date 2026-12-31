@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/db';
 import type { Prisma } from '@prisma/client';
 import { againIfStopped, contactPath } from './member-inbound';
+import { phoneDisplays } from './whatsapp';
 
 /**
  * IN-03 — merge two threads of the same person (e.g. their SMS thread and their WhatsApp thread)
@@ -168,8 +169,9 @@ export async function mergeCandidates(userId: string, id: string, q = '') {
     },
     orderBy: { lastMessageAt: 'desc' },
     take: 30,
-    select: { id: true, channel: true, channels: true, status: true, lastMessageAt: true, lastPreview: true, contact: { select: { name: true, phone: true, email: true } } },
+    select: { id: true, channel: true, channels: true, status: true, lastMessageAt: true, lastPreview: true, contact: { select: { id: true, name: true, phone: true, email: true } } },
   });
+  const phoneOf = await phoneDisplays(userId, rows);
   return rows.map((r) => ({
     id: r.id,
     channel: r.channel,
@@ -177,7 +179,7 @@ export async function mergeCandidates(userId: string, id: string, q = '') {
     status: r.status,
     lastMessageAt: r.lastMessageAt.toISOString(),
     lastPreview: r.lastPreview,
-    contact: r.contact,
+    contact: { name: r.contact.name, phone: r.contact.phone, phoneDisplay: phoneOf(r.contact.id), email: r.contact.email },
   }));
 }
 

@@ -518,7 +518,7 @@ async function main() {
   // It is shown once
   await comeBack('not_connected', 'connect=facebook&result=failed'); await ui.press('Back to channels'); metaRow('Messenger').props.onClick(); await ui.settle(); ui.has('Connect Messenger'); ui.lacks('did not connect');
   // Values that we do not know are ignored
-  for (const query of ['connect=whatsapp&result=connected', 'connect=facebook&result=hello', 'connect=facebook', 'result=failed', 'connect=toString&result=toString']) { await comeBack('connected', query); ui.lacks('is connected'); ui.lacks('did not connect'); ui.has('waiting for you'); assert.deepEqual(cleaned, ['/inbox?view=manual']); }
+  for (const query of ['connect=sms&result=connected', 'connect=facebook&result=hello', 'connect=facebook', 'result=failed', 'connect=toString&result=toString']) { await comeBack('connected', query); ui.lacks('is connected'); ui.lacks('did not connect'); ui.has('waiting for you'); assert.deepEqual(cleaned, ['/inbox?view=manual']); }
   await start('manual', metaServer('connected')); assert.equal(cleaned.length, 1, 'a normal address is left alone');
   // The list does not load: nothing is claimed
   const down = metaServer('connected'); down.state.fail['GET /api/messaging/channels'] = { status: 500, body: { error: 'The channels did not load.' } }; await comeBack('', 'connect=facebook&result=connected', down); ui.has('The channels did not load.'); ui.lacks('is connected'); await ui.press('Try again'); ui.has('Messenger is connected');
@@ -528,8 +528,6 @@ async function main() {
   // ── Item 66 Part 3: needs attention, and Disconnect ──
   meta = metaServer('needs_attention', { lastError: 'The permission for NP Sprout has ended.' }); await channelPage(meta, 'Instagram'); ui.has('Instagram needs attention'); ui.has('The permission for NP Sprout has ended.'); assert.deepEqual(greens(), ['Connect again']); assert(ui.canPress('Back to channels')); await twice('Connect again'); assert.deepEqual(asks(meta), [{ kind: 'instagram' }]);
   meta = metaServer('connected', { accountName: 'Willow Street (sample Page)' }); await channelPage(meta, 'Messenger'); await ui.press('Disconnect'); ui.has('Disconnect Messenger?'); assert(greens().includes('Keep connected')); assert(!greens().includes('Disconnect')); await twice('Disconnect'); assert.deepEqual(meta.channelCalls.filter(c => c.method === 'PATCH').map(c => c.body), [{ kind: 'facebook', action: 'disconnect' }]); ui.has('Choose where messages come from.');
-  // WhatsApp stays as it is
-  meta = metaServer('not_connected'); Object.assign(meta.channels.find(one => one.kind === 'whatsapp')!, { status: 'not_connected' }); await channelPage(meta, 'WhatsApp'); ui.has('Connect WhatsApp'); assert.deepEqual(greens(), ['Back to channels']);
 
   // ── Item 66 Part 3: conversations in Messenger and Instagram ──
   let checkMeta: (() => void) | null = null;
@@ -563,6 +561,127 @@ async function main() {
   dm.state.fail['POST /api/messaging/threads/fb1/reply'] = new Error('offline'); await ui.press('Send reply'); ui.has('I cannot tell if this was sent.'); ui.lacks('This was not sent.'); await ui.press('Try again'); const lastTwo = samReplies(dm).slice(-2); assert.equal(lastTwo[0].clientRequestId, lastTwo[1].clientRequestId); assert.equal(dm.state.sent.length, 2);
   // Nobody can tell, and then the time ends: the words stay, and the screen does not say that they were not sent
   dm = await metaThread(); await ui.press('Reply to Sam'); await ui.type('ib-reply', 'Yes, we do.'); dm.state.fail['POST /api/messaging/threads/fb1/reply'] = new Error('offline'); await ui.press('Send reply'); samOf(dm).window.closesAt = new Date(Date.now() - 1000).toISOString(); Date.now = () => realNow() + 25 * 3600000; await checkNow(); Date.now = realNow; ui.has(CLOSED); ui.has('I cannot tell if this was sent.'); ui.has('Yes, we do.'); ui.lacks('not sent');
+
+  // ── Item 66 Part 4: connect WhatsApp ──
+  const NUMBER = '(503) 555-0199', waChannel = (made: any) => made.channels.find((one: any) => one.kind === 'whatsapp');
+  const waServer = (status = 'connected', extra: any = {}) => { const made = fakeInboxChannels({ includeChannelsThreads: true, flags: { whatsapp: true } }); Object.assign(waChannel(made), { status, accountName: status === 'connected' ? NUMBER : null, lastError: null }, extra); return made; };
+  let wapp = waServer('not_connected'); await channelPage(wapp, 'WhatsApp'); ui.has('Connect WhatsApp'); ui.has('You need a phone number for your practice that Meta can check.'); ui.has('You sign in with Meta'); ui.has('Do not use WhatsApp to send or ask for health information.');
+  assert.deepEqual(greens(), ['Continue to Meta'], 'one main button'); assert.equal(ui.every('input').length, 0); await twice('Continue to Meta'); assert.deepEqual(asks(wapp), [{ kind: 'whatsapp' }], 'two quick presses ask once'); assert.deepEqual(went, [wapp.signIn.authorizeUrl]);
+  // Each switch works with the other one off
+  await ui.press('Cancel').catch(() => {}); await channelPage(wapp, 'WhatsApp'); await ui.press('Cancel'); assert.equal(metaRow('Messenger'), undefined, 'Messenger is off, WhatsApp is on'); assert.equal(ui.inner(metaRow('WhatsApp')), 'Connect WhatsApp');
+  await start('manual', metaServer('connected')); await ui.more('Channels', 'More: Inbox'); assert.equal(metaRow('WhatsApp'), undefined, 'WhatsApp is off, Messenger is on'); assert(metaRow('Messenger'));
+  for (const [result, title, says, main] of [
+    ['missing_permission', 'did not connect', 'You did not allow every permission that NP Sprout needs.', 'Connect again'],
+    ['no_account', 'did not connect', 'You did not share a WhatsApp number. Connect again and choose the number for your practice.', 'Connect again'],
+    ['several_accounts', 'did not connect', 'You shared more than one number. Connect again and choose only one.', 'Connect again'],
+    ['number_not_ready', 'is not connected yet', 'Meta is still checking this number. Connect again later.', 'Back to channels'],
+    ['number_has_pin', 'did not connect', 'This number already has a WhatsApp PIN, so we could not connect it. Ask our team for help.', 'Back to channels'],
+    ['already_used', 'did not connect', 'This number is already connected to another practice.', 'Ask for help'],
+    ['expired', 'did not connect', 'This sign-in can no longer be used.', 'Connect again'], ['failed', 'did not connect', 'Something went wrong during the sign-in.', 'Connect again'], ['connected', 'did not connect', 'Something went wrong during the sign-in.', 'Connect again'],
+    ['cancelled', 'is not connected yet', 'You stopped the sign-in. Nothing changed.', 'Connect again'],
+  ]) { await comeBack('', `connect=whatsapp&result=${result}`, waServer('not_connected')); ui.has(`WhatsApp ${title}`); ui.has(says); ui.lacks('Page.'); ui.lacks('WhatsApp is connected'); assert.deepEqual(greens(), [main], result); assert(ui.canPress('Back to channels')); assert.equal(ui.canPress('Connect again'), !['number_has_pin', 'already_used'].includes(result), result); assert.deepEqual(cleaned, ['/inbox?view=manual']); }
+  await comeBack('', 'connect=whatsapp&result=connected', waServer()); ui.has('WhatsApp is connected'); ui.has(NUMBER); ui.has('24 hours after their last message, then templates only'); assert.deepEqual(greens(), ['Back to inbox']);
+  await comeBack('', 'connect=whatsapp&result=failed', waServer('not_available')); ui.has('WhatsApp is not available yet'); assert(!ui.canPress('Connect again'));
+  await comeBack('', 'connect=whatsapp&result=cancelled', waServer('needs_attention')); ui.has('WhatsApp needs attention'); assert.deepEqual(greens(), ['Connect again']);
+  // Needs attention, and Disconnect with the question first
+  wapp = waServer('needs_attention', { lastError: 'Meta stopped this number.' }); await channelPage(wapp, 'WhatsApp'); ui.has('Meta stopped this number.'); assert.deepEqual(greens(), ['Connect again']); await twice('Connect again'); assert.deepEqual(asks(wapp), [{ kind: 'whatsapp' }]);
+  wapp = waServer(); await channelPage(wapp, 'WhatsApp'); await ui.press('Disconnect'); ui.has('Disconnect WhatsApp?'); ui.has('New WhatsApp messages will stop arriving. Earlier conversations stay in the inbox.'); assert(greens().includes('Keep connected')); await twice('Disconnect'); assert.deepEqual(wapp.channelCalls.filter(c => c.method === 'PATCH').map(c => c.body), [{ kind: 'whatsapp', action: 'disconnect' }]);
+
+  // ── Item 66 Part 4: WhatsApp conversations ──
+  let checkWa: (() => void) | null = null;
+  const taylor = (made: any) => made.db.texts.find((one: any) => one.id === 'wa1'), pauseChecks = async (work: () => Promise<unknown>) => { g.setInterval = (fn: () => void, ms: number) => { if (ms === INBOX_POLL_MS) checkWa = fn; return realInterval(() => {}, 1e8); }; await work(); g.setInterval = realInterval; };
+  const waThread = async (open = false, mode: 'agents' | 'manual' = 'manual', made = waServer()) => { if (open) { const at = new Date(Date.now() - 3600000).toISOString(); Object.assign(taylor(made), { lastMessageAt: at, window: { applies: true, open: true, closesAt: new Date(Date.now() + 23 * 3600000).toISOString(), templatesAllowed: true, explanation: null } }); taylor(made).messages[0].createdAt = at; } await pauseChecks(() => start(mode, made)); await ui.open('Taylor Brooks'); return made; };
+  const waCheck = async () => { checkWa!(); await ui.settle(); }, waSends = (made: any) => made.channelCalls.filter((c: any) => c.method === 'POST' && c.path.endsWith('/threads/wa1/reply')).map((c: any) => c.body), field = (id: string) => ui.every('input').find((one: any) => one.props.id === id), radios = () => ui.every('input').filter((one: any) => one.props.type === 'radio');
+  const choose = async (id: string) => { radios().find((one: any) => one.props.value === id).props.onChange(); await ui.settle(); }, sendButton = () => ui.every('button').find((one: any) => ['Send template', 'Try again'].includes(ui.inner(one)));
+  const ENDED = 'The 24-hour reply time has ended. On WhatsApp you can send an approved template now. You can write freely after Taylor replies.';
+  // The time is open: the member writes freely
+  wapp = await waThread(true); ui.has('You can reply until'); await ui.press('Reply to Taylor'); await ui.type('ib-reply', 'Yes, we can.'); await ui.press('Send reply'); assert.deepEqual(waSends(wapp).map((one: any) => one.body), ['Yes, we can.']); assert.equal(wapp.state.sent.length, 1);
+  // It ends while the member writes: the box closes, the words stay, and a template is the next step
+  await ui.press('Write again'); await ui.type('ib-reply', 'One more thing.'); taylor(wapp).window.closesAt = new Date(Date.now() - 1000).toISOString(); Date.now = () => realNow() + 25 * 3600000; await waCheck(); Date.now = realNow;
+  ui.has(ENDED); assert.equal(ui.every('textarea').length, 0); ui.has('Your reply, not sent'); ui.has('One more thing.'); assert.deepEqual(greens(), ['Choose a template']);
+  // Closed from the start, in both modes
+  for (const mode of ['manual', 'agents'] as const) {
+    wapp = await waThread(false, mode); ui.has(ENDED); assert.equal(ui.every('textarea').length, 0); assert.deepEqual(greens(), ['Choose a template']); await ui.press('More'); assert(!ui.canPress('Saved replies')); assert(ui.canPress('Choose a WhatsApp template')); await ui.press('More');
+    await ui.press('Choose a template'); assert.equal(radios().length, 3); assert.deepEqual(greens(), []); await choose('tpl1'); assert.deepEqual(greens(), ['Send template']); await ui.press('Send template'); assert.deepEqual(waSends(wapp).map((one: any) => [one.templateId, one.params]), [['tpl1', undefined]]); ui.has('Sent just now');
+  }
+  // "More" has it on WhatsApp only, also while the time is open
+  await waThread(true); await ui.press('More'); assert(ui.canPress('Choose a WhatsApp template')); assert(ui.canPress('Saved replies')); await ui.press('More');
+  for (const [who, mode] of [['Morgan Sample', 'manual'], ['Jordan Sample', 'manual'], ['Sam Rivera', 'manual'], ['Casey', 'manual'], ['David Morales', 'manual']] as const) { await start(mode, waServer()); await ui.open(who); await ui.press('More'); assert(!ui.canPress('Choose a WhatsApp template'), who); }
+
+  // ── Item 66 Part 4: the template screen ──
+  // It opens at once with a loading line
+  wapp = waServer(); let waGo = () => {}; const slowly = { ...wapp, fetch: async (to: string, init?: any) => { if (String(to).endsWith('/templates')) await new Promise<void>(done => { waGo = done; }); return wapp.fetch(to, init); } };
+  await waThread(false, 'manual', slowly as any); assert(!wapp.channelCalls.some(c => c.path.endsWith('/templates')), 'not asked before the screen opens'); await ui.press('Choose a template'); ui.has('Loading your templates…'); assert(ui.canPress('Cancel')); assert(!sendButton()); waGo(); await ui.settle(); ui.lacks('Loading your templates');
+  ui.has('To Taylor Brooks on WhatsApp. Sample templates.'); ui.has('Following up'); ui.has('Does [blank 2] work for you?'); ui.lacks('{{'); assert(radios().every((one: any) => !one.props.checked), 'nothing is chosen for the member');
+  // A late answer does not show on another conversation
+  await ui.press('Cancel'); await ui.press('Choose a template'); await ui.open('Sam Rivera'); waGo(); await ui.settle(); ui.lacks('Choose a template'); ui.has('Do you take new patients?');
+  // Send is off until a template is chosen and every blank is filled, and it says why
+  wapp = await waThread(); await ui.press('Choose a template'); const off = (why: string) => { const one = sendButton(); assert.equal(one.props['aria-disabled'], 'true'); assert(!one.props.onClick); assert.equal(one.props['aria-describedby'], 'wa-missing'); assert.equal(ui.inner(ui.every('p').find((p: any) => p.props.id === 'wa-missing')), why); };
+  off('Choose a template first.'); await choose('tpl3'); off('Fill in the blank first.'); await choose('tpl2'); off('Fill in every blank first.'); assert.equal(ui.every('label').filter((one: any) => /^wa-blank/.test(one.props.htmlFor || '')).map((one: any) => ui.inner(one)).join(), 'Blank 1,Blank 2'); ui.has('Do not send health details here.');
+  await ui.type('wa-blank-1', 'Taylor'); await ui.type('wa-blank-2', '   '); off('Fill in every blank first.'); await ui.type('wa-blank-2', ' Monday  at 2 '); const FULL = 'Hello Taylor, this is Willow Street Psychiatry. Does Monday at 2 work for you? Reply here, Taylor, when you have a moment.';
+  ui.has(`The message Taylor will get${FULL}`); assert.deepEqual(greens(), ['Send template']); assert(sendButton().props['data-agent-send'], 'no on-screen agent can press it'); assert.equal(field('wa-blank-1').props.maxLength, 200);
+  // Another template keeps nothing of the earlier one
+  await choose('tpl3'); assert.equal(field('wa-blank-1').props.value, ''); off('Fill in the blank first.'); await choose('tpl2'); assert.equal(field('wa-blank-1').props.value, ''); assert.equal(field('wa-blank-2').props.value, '');
+  // Leaving and coming back never sends
+  await ui.type('wa-blank-1', 'Taylor'); await ui.type('wa-blank-2', 'Monday at 2'); await ui.press('Message'); ui.has(ENDED); await ui.press('Choose a template'); off('Choose a template first.'); assert.equal(waSends(wapp).length, 0);
+  // It is not sent: the choice and the words stay, and Try again uses the same id. Two quick presses send once.
+  const fill = async (when = 'Monday at 2') => { await choose('tpl2'); await ui.type('wa-blank-1', 'Taylor'); await ui.type('wa-blank-2', when); }, ids4 = () => waSends(wapp).map((one: any) => one.clientRequestId);
+  wapp.ways.meta = false; await fill(); await twice('Send template'); assert.equal(waSends(wapp).length, 1); assert.deepEqual(waSends(wapp)[0], { templateId: 'tpl2', params: ['Taylor', 'Monday at 2'], clientRequestId: ids4()[0] }); ui.has('This was not sent.'); ui.has('Your choice is still here.'); assert.equal(field('wa-blank-2').props.value, 'Monday at 2'); assert.deepEqual(greens(), ['Try again']);
+  await ui.press('Try again'); assert.equal(ids4()[1], ids4()[0]); await ui.type('wa-blank-2', 'Tuesday at 3'); ui.lacks('This was not sent.'); await ui.press('Send template'); assert.notEqual(ids4()[2], ids4()[0], 'other words get a new id'); await ui.type('wa-blank-2', 'Monday at 2');
+  wapp.state.fail['POST /api/messaging/threads/wa1/reply'] = { status: 400, body: { error: 'That template is not approved for this practice.' } }; await ui.press('Send template'); ui.has('That template is not approved for this practice.');
+  wapp.state.fail['POST /api/messaging/threads/wa1/reply'] = new Error('offline'); await ui.press('Try again'); ui.has('I cannot tell if this was sent.'); ui.lacks('This was not sent.');
+  wapp.ways.meta = true; await twice('Try again'); assert.deepEqual([...new Set(ids4().filter((_: string, i: number) => i !== 2))], [ids4()[0]]); assert.equal(waSends(wapp).length, 6); assert.equal(wapp.state.sent.length, 1);
+  // After it is sent: the message, "Sent just now", and the next message as the main step
+  ui.has(FULL); ui.has('Sent just now'); ui.lacks(ENDED); assert(greens()[0].startsWith('Next: ')); assert(!radios().length);
+  // It fails later: the screen says so, and a template is the next step again
+  taylor(wapp).messages.at(-1).deliveryStatus = 'failed'; await waCheck(); ui.has('Your last reply was not sent.'); ui.lacks('Sent just now'); assert.deepEqual(greens(), ['Choose a template']);
+  // The member leaves while it is being sent: it is sent once, and the other conversation stays open
+  wapp = waServer(); const lateSend = { ...wapp, fetch: async (to: string, init?: any) => { if (String(to).endsWith('/reply')) await new Promise<void>(done => { waGo = done; }); return wapp.fetch(to, init); } }; await waThread(false, 'manual', lateSend as any); await ui.press('Choose a template'); await choose('tpl1'); await ui.press('Send template'); await ui.open('Sam Rivera'); waGo(); await ui.settle(); ui.has('Do you take new patients?'); await ui.open('Taylor Brooks'); ui.has('Sent just now'); assert.equal(wapp.state.sent.length, 1);
+  // A late "not sent" never shows on the template screen of somebody else, and a lost answer is told on the conversation itself
+  for (const lost of [false, true]) {
+    wapp = waServer(); wapp.db.texts.push({ ...taylor(wapp), id: 'wa2', contact: { ...taylor(wapp).contact, id: 'mcwa2', name: 'Robin Vale' }, messages: [{ ...taylor(wapp).messages[0], id: 'mwa2' }] }); wapp.ways.meta = false;
+    const lateNo = { ...wapp, fetch: async (to: string, init?: any) => { if (!String(to).endsWith('/reply')) return wapp.fetch(to, init); await new Promise<void>(done => { waGo = done; }); if (lost) throw new Error('offline'); return wapp.fetch(to, init); } };
+    await waThread(false, 'manual', lateNo as any); await ui.press('Choose a template'); await choose('tpl1'); await ui.press('Send template');
+    if (lost) { await ui.press('Message'); waGo(); await ui.settle(); ui.has('I cannot tell if this was sent.'); ui.lacks('This was not sent.'); continue; }
+    await ui.open('Robin Vale'); await ui.press('Choose a template'); await choose('tpl1'); waGo(); await ui.settle(); ui.has('To Robin Vale on WhatsApp.'); ui.lacks('This was not sent.'); assert.equal(ui.inner(sendButton()), 'Send template');
+    await ui.open('Taylor Brooks'); ui.has('Your last reply was not sent.');
+  }
+  // The same for a normal reply: the conversation that was opened in the meantime is not replaced
+  wapp = waServer(); const lateReply = { ...wapp, fetch: async (to: string, init?: any) => { if (String(to).endsWith('/reply')) await new Promise<void>(done => { waGo = done; }); return wapp.fetch(to, init); } }; await waThread(true, 'manual', lateReply as any); await ui.press('Reply to Taylor'); await ui.type('ib-reply', 'Yes.'); await ui.press('Send reply'); await ui.open('Sam Rivera'); waGo(); await ui.settle(); ui.has('Do you take new patients?'); assert.equal(wapp.state.sent.length, 1);
+  // Words in the reply box are not lost by a template
+  wapp = await waThread(true); await ui.press('Reply to Taylor'); await ui.type('ib-reply', 'Half a sentence'); await ui.more('Choose a WhatsApp template'); await choose('tpl1'); await ui.press('Send template'); assert.equal(ui.every('textarea')[0].props.value, 'Half a sentence'); ui.has('Sent just now');
+  // None approved, an old list, real templates among samples
+  wapp = waServer(); wapp.waTemplates.templates = []; await waThread(false, 'manual', wapp); await ui.press('Choose a template'); ui.has('No approved templates yet'); ui.has('Meta approves each WhatsApp template before you can send it.'); assert.deepEqual(greens(), ['Back to the message']); await ui.press('Back to the message'); ui.has(ENDED);
+  wapp = waServer(); wapp.waTemplates.stale = true; wapp.waTemplates.templates[0].sample = false; await waThread(false, 'manual', wapp); await ui.press('Choose a template'); ui.has('Meta did not answer just now, so this list may be out of date.'); ui.lacks('Sample templates.'); ui.has('About a time (sample)'); ui.lacks('Following up (sample)');
+  // It did not load: that is not the same as none
+  wapp = await waThread(); wapp.state.fail['GET /api/messaging/templates'] = { status: 502, body: { error: 'Meta did not answer.' } }; await ui.press('Choose a template'); ui.has('Your templates did not load'); ui.has('Meta did not answer.'); ui.lacks('No approved templates'); assert.deepEqual(greens(), ['Try again']); await ui.press('Try again'); assert.equal(radios().length, 3);
+  // WhatsApp is not connected any more, or needs attention
+  for (const [status, button, page4] of [['needs_attention', 'Connect WhatsApp again', 'WhatsApp needs attention'], ['not_connected', 'Connect WhatsApp', 'You need a phone number for your practice']]) { wapp = await waThread(); Object.assign(waChannel(wapp), { status }); await ui.press('Choose a template'); ui.has('Connect WhatsApp to send a template.'); assert.deepEqual(greens(), [button]); await ui.press(button); ui.has(page4); assert.equal(asks(wapp).length, 0); }
+  wapp = await waThread(); await ui.press('Choose a template'); await choose('tpl1'); wapp.ways.meta = false; Object.assign(waChannel(wapp), { status: 'needs_attention' }); await ui.press('Send template'); assert(ui.canPress('Connect WhatsApp again')); assert.deepEqual(greens(), ['Try again']);
+
+  // ── Item 66 Part 4: no clear answer, on Messenger, Instagram and WhatsApp ──
+  const SAYS = 'We could not confirm that this reply was sent. Look at the conversation before you write it again.';
+  const onlyThat = (what: string) => { assert.equal(ui.text().split(SAYS).length, 2, `${what}: the sentence is there once`); for (const no of ['not sent', 'Sent just now', 'was sent. Your', 'still here']) ui.lacks(no); assert(!ui.canPress('Try again'), what); };
+  for (const [who, id] of [['Sam Rivera', 'fb1'], ['Casey', 'ig1'], ['Taylor Brooks', 'wa1']]) {
+    const made: any = waServer(); made.flags.meta = true; const th = made.db.texts.find((one: any) => one.id === id); Object.assign(th, { window: { applies: true, open: true, closesAt: new Date(Date.now() + 3600000).toISOString(), templatesAllowed: id === 'wa1', explanation: null } });
+    made.unclear.says = SAYS; await pauseChecks(() => start('manual', made)); await ui.open(who); await ui.press(`Reply to ${who.split(' ')[0]}`); await ui.type('ib-reply', 'Yes, we do.'); await ui.press('Send reply');
+    onlyThat(who); ui.has('Yes, we do.'); assert.equal(ui.every('textarea').length, 0); await ui.press('Inbox'); ui.lacks('Your reply was not sent');
+    for (const one of made.channels) if (['facebook', 'instagram', 'whatsapp'].includes(one.kind)) one.status = 'needs_attention';
+    await pauseChecks(() => start('manual', made)); await ui.more('Channels', 'More: Inbox'); await ui.open(who); onlyThat(`${who} after a reload`); assert(!ui.text().includes(' again') || !/Connect \w+ again/.test(ui.text()), `${who}: it may have been sent, so nothing asks to connect again`); assert(greens()[0].startsWith('Next: ')); assert.equal(made.channelCalls.filter((c: any) => c.method === 'POST' && c.path.endsWith('/reply')).length, 1);
+    // The same words written again on purpose are a new message
+    made.unclear.says = ''; await ui.press('Write again'); await ui.type('ib-reply', 'Yes, we do.'); await ui.press('Send reply'); const both = made.channelCalls.filter((c: any) => c.method === 'POST' && c.path.endsWith('/reply')).map((c: any) => c.body.clientRequestId); assert.equal(new Set(both).size, 2); ui.lacks(SAYS);
+  }
+  // The conversation cannot be loaded after it: the screen still says only that
+  wapp = await waThread(true); wapp.unclear.says = SAYS; await ui.press('Reply to Taylor'); await ui.type('ib-reply', 'Yes.'); wapp.state.fail['GET /api/messaging/threads/wa1'] = { status: 500, body: { error: 'Down.' } }; await ui.press('Send reply'); onlyThat('not loaded'); ui.has('Yes.');
+  // A template, and a later report that it did arrive
+  wapp = await waThread(); wapp.unclear.says = SAYS; await ui.press('Choose a template'); await choose('tpl1'); await ui.press('Send template'); onlyThat('a template'); assert(!radios().length); assert(greens()[0].startsWith('Next: '));
+  Object.assign(taylor(wapp).messages.at(-1), { uncertain: undefined, deliveryStatus: 'delivered', error: null }); await waCheck(); ui.lacks(SAYS);
+
+  // ── Item 66 Part 4: names ──
+  for (const [contact, title] of [[{ name: null, phone: null, phoneDisplay: '(503) 555-0142' }, '(503) 555-0142'], [{ name: null, phone: '+447700900123', phoneDisplay: '' }, '+447700900123'], [{ name: null, phone: null, phoneDisplay: undefined }, 'WhatsApp']] as const) {
+    wapp = waServer(); Object.assign(taylor(wapp).contact, contact); taylor(wapp).window.explanation = 'The 24-hour reply time has ended. On WhatsApp you can send an approved template now. You can write freely after they reply.'; await start('manual', wapp); await ui.open(title); assert.equal(ui.inner(ui.every('h1').at(-1)), title); await ui.press('Choose a template'); ui.has(`To ${title} on WhatsApp.`); await choose('tpl2'); ui.lacks('undefined'); ui.lacks('null');
+    await ui.open('Sam Rivera'); await ui.more('Join with another conversation'); const option = ui.every('option').map((one: any) => ui.inner(one)).filter((one: string) => one.includes('WhatsApp') && one !== 'WhatsApp' || one === 'WhatsApp').at(-1); assert(option && !option.includes('Website visitor') && !option.includes('undefined'), option);
+  }
   await start('manual', chServer); await ui.open('Sam Rivera');
 
   // ── Item 66 Part 1: Channels screen, Website chat setup, Disconnect confirm ──

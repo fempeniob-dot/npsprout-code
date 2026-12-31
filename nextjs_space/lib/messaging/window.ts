@@ -61,7 +61,7 @@ export function messagingWindow(channel: string, lastInboundAt: Date | null, now
     explanation: open
       ? null
       : templatesAllowed
-        ? 'It has been more than 24 hours since this contact last messaged you, so WhatsApp only allows an approved template until they write back.'
+        ? `The 24-hour reply time has ended. On WhatsApp you can send an approved template now. You can write freely after ${name?.trim() ? `${name.trim()} replies` : 'they reply'}.`
         : closedUntilTheyWrite(channel, name),
   };
 }

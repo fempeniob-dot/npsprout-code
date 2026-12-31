@@ -54,8 +54,12 @@ export function threadKindOf(channel: string): Kind {
   return 'text';
 }
 
-export function threadContactName(channel: string, contact: ThreadContactLike): string {
-  return contact.name || contact.phoneDisplay || contact.email || (channel === 'web' ? VISITOR : channelNameOf(channel));
+/** The provider gave no clear answer, so this reply may have been sent. */
+export const isUnclear = (one: object): boolean => (one as { uncertain?: boolean }).uncertain === true;
+
+/** What is known about the person: their name, or else their number. */
+export function threadContactName(channel: string, contact: Omit<ThreadContactLike, 'id'>): string {
+  return contact.name || contact.phoneDisplay || contact.phone || contact.email || (channel === 'web' ? VISITOR : channelNameOf(channel));
 }
 
 /** How a person is named on a button. A website visitor may have no name. */
@@ -70,7 +74,8 @@ export function threadContactOrg(channel: string, contact: ThreadContactLike): s
     if (contact.phoneDisplay) return `${label}. Left a phone: ${contact.phoneDisplay}`;
     return label;
   }
-  if (channel === 'wa' && contact.phoneDisplay) return `${label}, ${contact.phoneDisplay}`;
+  // Without a name, the number is already the title.
+  if (channel === 'wa' && contact.name && contact.phoneDisplay) return `${label}, ${contact.phoneDisplay}`;
   return label;
 }
 
