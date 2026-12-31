@@ -93,7 +93,9 @@ export async function stopStart(userId: string): Promise<ActionAnswer> {
   return { ok: true };
 }
 
-export type Made = { state: 'done' | 'stopped' | 'failed'; text: string };
+/** `change` is there only when this work really saved the draft. It makes the card with "Open my website". */
+export type Made = { state: 'done' | 'stopped' | 'failed'; text: string; change?: DirectChange };
+const madeChange = (draft: WebsiteDocument): DirectChange => ({ id: crypto.randomUUID(), kind: 'website', title: 'Made the first draft of your website', lines: [`Pages: ${draft.project.pages.filter(page => page.visible !== false).map(page => page.name).join(', ')}`], status: 'done', live: false, href: BUILDER_PATH, at: Date.now() });
 type Doing = { facts: typeof readFacts; words: typeof writeWords; author: (userId: string) => Promise<Author | null>; save: typeof saveFirstDraft; exists: typeof hasWebsite; busy: (userId: string) => Promise<boolean> };
 const REAL: Doing = { facts: readFacts, words: writeWords, author: id => prisma.user.findUnique({ where: { id }, select: { id: true, name: true } }), save: saveFirstDraft, exists: hasWebsite, busy: async id => { const last = await newest(id); return !!last && going(last.job); } };
 const LOOK_MS = 1500;
@@ -128,7 +130,7 @@ export async function makeStart(userId: string, start: unknown, stopped: () => P
     if (!check(own, facts)) { draft = buildDraft(facts, choice); if (!check(draft, facts)) return { state: 'failed', text: WORDS.failed }; }
     if (await stopped()) return over;
     await use.save(author, draft, facts);
-    return { state: 'done', text: WORDS.made };
+    return { state: 'done', text: WORDS.made, change: madeChange(draft) };
   } catch (e) {
     if (e instanceof WebsiteExistsError) return { state: 'done', text: WORDS.exists };
     console.error('[website-start]', e instanceof Error ? e.message : e);
@@ -167,12 +169,11 @@ export async function createFromChat(userId: string, raw: Record<string, unknown
   const save: Doing['save'] = async (author, document, about) => { const id = await use.save(author, document, about); draft = document; return id; };
   const made = await makeStart(userId, choice, ctx.stopped ?? (async () => false), label => ctx.onStep?.(label), { ...use, save });
   if (made.state !== 'done' || !draft) return no(made.text);
-  const pages = draft.project.pages.filter(page => page.visible !== false).map(page => page.name);
   const report = checkWebsite(draft, { ownerName: facts.owner, credentials: facts.credentials, phone: facts.phone, contactEmail: facts.email, bookingLink: facts.booking });
   // What stops the website from going live comes first.
   const open = [...new Set([...report.fixBeforeLive.map(item => item.what), ...report.askMember])];
   return {
     text: made.text, questions: open.slice(0, MOST_QUESTIONS), canWait: open.slice(MOST_QUESTIONS, 12),
-    change: { id: crypto.randomUUID(), kind: 'website', title: 'Made the first draft of your website', lines: [`Pages: ${pages.join(', ')}`], status: 'done', live: false, href: BUILDER_PATH, at: Date.now() },
+    ...(made.change ? { change: made.change } : {}),
   };
 }

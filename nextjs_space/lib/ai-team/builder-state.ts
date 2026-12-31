@@ -55,7 +55,8 @@ export type Outcome = 'done' | 'failed' | 'interrupted' | 'reply';
 export function outcomeOf(job: JobView): Outcome {
   if (job.state === 'interrupted') return 'interrupted';
   if (job.state === 'failed') return 'failed';
-  return job.reply?.change ? 'done' : 'reply';
+  // A first draft is the whole website on this screen, not a change in it. Its card belongs in the chat.
+  return job.reply?.change && !job.start ? 'done' : 'reply';
 }
 
 /** The line at the top of another agent's chat on a phone, where the website is out of sight. */

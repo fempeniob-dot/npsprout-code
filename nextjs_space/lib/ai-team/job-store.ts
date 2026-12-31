@@ -119,7 +119,7 @@ export async function jobViews(userId: string): Promise<JobView[]> {
   return list.map(({ id, at, job, start, task, state, agent }) => {
     const reply = replies.find(item => item.id === job.replyId), meta = reply?.meta as { kind?: string; answers?: string[]; resolved?: boolean } | null | undefined, choose = reply && versions.get(reply.id), changes = publicChanges(reply?.meta);
     return {
-      id, agentId: agent.id, at, state: state === 'partly' ? 'interrupted' as const : state, words: job.words, steps: job.steps, ...(job.part ? { part: job.part } : {}), ...(job.check ? { check: true } : {}), ...(start ? { start } : {}), ...(task ? { task } : {}),
+      id, agentId: agent.id, at, state: state === 'partly' ? 'interrupted' as const : state, words: job.words, steps: job.steps, ...(job.part ? { part: job.part } : {}), ...(job.check ? { check: true } : {}), ...(job.noAnswer ? { noAnswer: true } : {}), ...(start ? { start } : {}), ...(task ? { task } : {}),
       ahead: Math.max(0, lane.findIndex(item => item.id === id)), seen: job.seen,
       ...(reply ? { reply: { id: reply.id, kind: meta?.kind || 'say', text: reply.content, ...(changes.length ? { change: changes.at(-1), changes } : {}), ...(meta?.answers?.length && !meta.resolved ? { answers: meta.answers } : {}), ...(choose ? { versions: choose } : {}) } } : {}),
     };

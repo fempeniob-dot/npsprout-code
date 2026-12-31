@@ -118,6 +118,7 @@ async function main() {
   await act(async () => { buttons().find(item => inner(item).startsWith('Webster'))!.props.onClick(); });
   await type(''); await tell([job({ id: 'j3', state: 'failed', check: true })]);
   assert.ok(has(BUILDER.failed) && has(BUILDER.failedCheck)); assert.equal(box().props.value, 'Add Saturday', 'the words are back in the box');
+  await tell([job({ id: 'j3', state: 'failed', noAnswer: true })]); assert.ok(has(BUILDER.failedAi) && !has(BUILDER.failedOther), 'an AI that does not answer is named');
   await press('Try again'); assert.deepEqual(posts.filter(post => post.url === '/api/ai-team/jobs').at(-1)!.body, { action: 'again', id: 'j3' }); assert.equal(box().props.value, '');
   await tell([job({ id: 'j3' })]); await tell([job({ id: 'j3', state: 'interrupted' })]);
   assert.ok(has('Webster may not have finished') && !has('Changing your Hours'), 'cut-off work never looks like work'); missing('Try again'); assert.ok(has(JOBS.website.unknown.link));

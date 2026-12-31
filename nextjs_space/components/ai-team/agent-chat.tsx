@@ -80,6 +80,8 @@ export type ChatMsg = {
   toolResults?: TeamToolResult[];
   /** What the agent already did in this turn, each with its own Undo. */
   changes?: PublicChange[];
+  /** The message that keeps these changes, when another agent made them after a handover. */
+  changesFrom?: string;
   /** Ready answers to a question Webster asked. */
   answers?: string[];
   pendingAction?: {
@@ -342,6 +344,7 @@ function ActiveAgentChat({
               toolResults: m.toolResults,
               pendingAction: m.pendingAction,
               changes: m.changes,
+              changesFrom: m.changesFrom,
               answers: m.answers,
               research: m.research,
               id: m.id,
@@ -541,6 +544,8 @@ function ActiveAgentChat({
         // The member stays here. The list of agents and the finished notice show how it goes there.
         push({ role: 'assistant', kind: 'say', content: JOBS.passed(target.name) });
         window.dispatchEvent(new CustomEvent('np:team-conversation-updated', { detail: { agentId: target.id } }));
+        // The saved chat has the result itself, with its button and Undo. If it cannot be read, the line above stays.
+        void reload.current();
         return;
       }
     }
@@ -1233,7 +1238,7 @@ function ActiveAgentChat({
             {m.pendingAction?.status === 'pending' && !agent.available && <SavedForLater name={agent.name} />}
             {m.pendingAction && (agent.available || m.pendingAction.status !== 'pending') && <OneTapCard agent={agent} messageId={m.messageId} action={m.pendingAction} status={m.pendingAction.status} onSettle={(decision) => void confirmServerAction(m, decision)} />}
             {m.changes?.filter((change) => change.id !== builder?.shownChangeId).map((change) => (
-              <ChangeCard key={change.id} here={!!builder} agent={agent} messageId={m.messageId} change={change} onChange={(next) => patchMsg(m.id, (x) => ({ changes: x.changes?.map((old) => (old.id === next.id ? next : old)) }))} />
+              <ChangeCard key={change.id} here={!!builder} agent={agent} messageId={m.changesFrom || m.messageId} change={change} onChange={(next) => patchMsg(m.id, (x) => ({ changes: x.changes?.map((old) => (old.id === next.id ? next : old)) }))} />
             ))}
             </Fragment>
           )

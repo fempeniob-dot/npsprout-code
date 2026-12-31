@@ -73,11 +73,11 @@ export function WorkingNote({ part, live, stopping, onStop }: { part?: string; l
 }
 
 /** `onRetry` answers null when the app could not be reached. Then nothing started, and the card stays. */
-export function FailedCard({ check, onRetry, onReword }: { check: boolean; onRetry: () => Promise<boolean | null>; onReword: () => void }) {
+export function FailedCard({ check, noAnswer, onRetry, onReword }: { check: boolean; noAnswer?: boolean; onRetry: () => Promise<boolean | null>; onReword: () => void }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const retry = async () => { setBusy(true); setError(''); if ((await onRetry()) === null) setError(BUILDER.notSent); setBusy(false); };
   return <Card title={BUILDER.failed} role="alert" error>
-    <p>{check ? BUILDER.failedCheck : BUILDER.failedOther}<span className={EXTRA}> {BUILDER.kept}</span></p>
+    <p>{check ? BUILDER.failedCheck : noAnswer ? BUILDER.failedAi : BUILDER.failedOther}<span className={EXTRA}> {BUILDER.kept}</span></p>
     {error && <p role="alert" className="text-[#8a4a2e]">{error}</p>}
     <div className={ROW}><button type="button" disabled={busy} onClick={() => void retry()} className={PILL_GO}>{BUILDER.retry}</button><button type="button" onClick={onReword} className={PILL_QUIET}>{BUILDER.reword}</button></div>
   </Card>;

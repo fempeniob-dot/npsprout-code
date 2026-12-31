@@ -9,6 +9,7 @@ import { prisma } from '@/lib/db';
 import { appendExecutionEvent, saveTeamMessage } from './execution-ledger';
 import { currentExecution, withTeamTurn, withExecution, executionRefs } from './execution-context';
 import { runStep } from '@/lib/copilot/step';
+import { aiGaveNoAnswer } from '@/lib/copilot/completion-response';
 import { attachmentManifest } from './files';
 import { automaticTeamExecution, TEAM_EXECUTION_POLICY, type ApprovalMode } from './execution-policy';
 import type { ChatFileView } from './file-types';
@@ -148,8 +149,8 @@ export function teamTurn(args: TeamTurnArgs): Promise<TeamReply> {
 /** All website work goes through Webster, one request at a time for each member. */
 const usesWebsite = (agent: AiAgent) => agent.id === 'webster';
 /** The answer when work broke off: what was saved, or whether it is certain that nothing was. */
-const brokeOff = (agent: AiAgent, changes: DirectChange[], words: string, nothing: boolean, rest?: string) => changes.length ? cutOffText(changes, words, rest)
-  : nothing && usesWebsite(agent) ? `${BUILDER.failed}. ${BUILDER.failedOther}` : `${agent.name} couldn't finish that just now. ${nothing ? 'Nothing was changed.' : usesWebsite(agent) ? JOBS.website.unknown.text : JOBS.check}`;
+const brokeOff = (agent: AiAgent, changes: DirectChange[], words: string, nothing: boolean, rest?: string, noAnswer = false) => changes.length ? cutOffText(changes, words, rest)
+  : nothing && usesWebsite(agent) ? `${BUILDER.failed}. ${noAnswer ? BUILDER.failedAi : BUILDER.failedOther}` : `${agent.name} couldn't finish that just now. ${nothing ? 'Nothing was changed.' : usesWebsite(agent) ? JOBS.website.unknown.text : JOBS.check}`;
 
 async function performTeamTurn(args: TeamTurnArgs): Promise<TeamReply> {
   const approvalMode: ApprovalMode = args.approvalMode || 'AUTO';
@@ -273,9 +274,9 @@ async function runJob(messageId: string, live: Live = {}): Promise<TeamReply> {
       if (meta.start) {
         // The first draft has no words of the member to answer: the look and the answers are the request.
         const made = await (await import('./website-start')).makeStart(userId, meta.start, stopped, label => void note((now) => ({ beat: Date.now(), steps: [...now.steps, label] })));
-        const saved = await saveTeamMessage({ data: { conversationId, role: 'assistant', content: made.text, meta: { kind: 'say' } }, select: { id: true } });
+        const saved = await saveTeamMessage({ data: { conversationId, role: 'assistant', content: made.text, meta: JSON.parse(JSON.stringify({ kind: 'say', ...(made.change ? { changes: [made.change], hasChanges: true } : {}) })) }, select: { id: true } });
         await end(made.state, { replyId: saved.id });
-        return { conversationId, messageId: saved.id, agentId: agent.id, kind: 'say', text: made.text, tools: [], ...(made.state === 'failed' ? { failed: true } : {}) };
+        return { conversationId, messageId: saved.id, agentId: agent.id, kind: 'say', text: made.text, tools: [], ...(made.change ? { changes: [publicChange(made.change)] } : {}), ...(made.state === 'failed' ? { failed: true } : {}) };
       }
       let asked: TaskAsk | null = null;
       if (meta.task) {
@@ -315,9 +316,10 @@ async function runJob(messageId: string, live: Live = {}): Promise<TeamReply> {
     } catch (e) {
       console.error('[ai-team/job]', e instanceof Error ? e.message : e);
       const nothing = await untouched().catch(() => false);
-      const text = brokeOff(agent, changes, job.words, nothing);
+      const noAnswer = aiGaveNoAnswer(e);
+      const text = brokeOff(agent, changes, job.words, nothing, undefined, noAnswer);
       const saved = await saveTeamMessage({ data: { conversationId, role: 'assistant', content: text, meta: JSON.parse(JSON.stringify({ kind: 'say', ...(changes.length ? { changes, hasChanges: true } : {}) })) }, select: { id: true } });
-      await end(changes.length ? 'partly' : nothing ? 'failed' : 'interrupted', { replyId: saved.id });
+      await end(changes.length ? 'partly' : nothing ? 'failed' : 'interrupted', { replyId: saved.id, ...(noAnswer && nothing && !changes.length ? { noAnswer: true } : {}) });
       return { conversationId, messageId: saved.id, agentId: agent.id, kind: 'say', text, tools: [], failed: true, ...(changes.length ? { changes: changes.map(publicChange) } : {}) };
     }
   } finally {
@@ -607,7 +609,7 @@ async function routeDelegation(a: ReplyCtx, d: Extract<import('@/lib/copilot/ste
   a.onWrite?.();
   const reply = await teamTurn({ userId: a.userId, role: a.role, userLabel: a.userLabel, agentId: target.id, conversationId: existing?.id, approvalMode: a.approvalMode, message: forwarded, words: a.words, page: a.page, delegationChain: chain, onStep: a.onStep, stopped: a.stopped, outsideText: a.outsideText, focus: a.focus });
   await appendExecutionEvent({ userId: a.userId, conversationId: a.conversationId, agentId: from.copilotAgentId, tool: 'delegate', params: { to: target.id, targetConversationId: reply.conversationId }, outcome: 'ok', summary: `Delegated to ${target.name}` });
-  await persist(`I handed your request to ${target.name}. Their conversation contains the next step.`, { kind: 'say', delegatedTo: target.id, model });
+  await persist(`I handed your request to ${target.name}. Their conversation contains the next step.`, { kind: 'say', delegatedTo: target.id, model, ...(reply.changes?.length ? { changesFrom: reply.messageId } : {}) });
   return reply;
 }
 

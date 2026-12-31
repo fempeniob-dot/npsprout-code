@@ -5,6 +5,7 @@ import { act, create } from 'react-test-renderer';
 import { memoryDatabase, sampleSite } from './fixtures/website-memory';
 import { again, cancelled, endingOf, needsLook, nextUp, STALE_MS, stateNow, type Job, type JobView } from '../lib/ai-team/jobs';
 import { BUILDER, JOBS } from '../lib/ai-team/builder-words';
+import { CompletionError } from '../lib/copilot/completion-response';
 
 // The real team engine and the real saved jobs. Only the database, the model and the page tools are stand-ins.
 const tables: Record<string, any[]> = {
@@ -36,6 +37,15 @@ const stepStubs: any = {
 };
 loader._load = function (id: string, ...rest: any[]) { return id in stepStubs ? stepStubs[id] : original.call(this, id, ...rest); };
 const { runStep } = require('../lib/copilot/step');
+// The saved chat as the screen loads it.
+let reader = 'me';
+stubs['@/auth'] = { auth: async () => ({ user: { id: reader } }) };
+const conversations = db.copilotConversation;
+db.copilotConversation = { ...conversations, findFirst: async (args: any) => { const row = await conversations.findFirst(args); return row && args.select?.messages ? { ...row, messages: tables.copilotMessage.filter(item => item.conversationId === row.id).reverse() } : row; } };
+loader._load = function (id: string, ...rest: any[]) { return id in stubs ? stubs[id] : original.call(this, id, ...rest); };
+const chatRoute = require('../app/api/ai-team/conversation/route');
+loader._load = original;
+const chatOf = async (agent: string, userId = 'me'): Promise<any[]> => { reader = userId; return (await (await chatRoute.GET(new Request(`http://localhost/api/ai-team/conversation?agent=${agent}`))).json()).messages; };
 loader._load = original;
 
 const until = async (ready: () => unknown, what: string) => { for (let i = 0; i < 300; i += 1) { if (await ready()) return; await new Promise(done => setTimeout(done, 5)); } throw new Error(`Waited too long for: ${what}`); };
@@ -187,6 +197,22 @@ async function main() {
   assert.equal(broken.agentId, 'sage'); assert.equal(jobOf('team-webster').meta.job.state, 'done');
   assert.equal(jobOf('team-sage').meta.job.state, 'interrupted', 'trouble after the handover is never "nothing was changed"'); assert.equal(await retryJob('me', jobOf('team-sage').id), false);
 
+  // ── The result of a handover also stays in Sprout's chat: the same saved change, with one Undo ──
+  const made = await both(async () => { steps[1].finish(await write(steps[1].step, 'Added a map')); });
+  let line = (await chatOf('sage')).at(-1);
+  assert.match(line.content, /handed your request to Webster/);
+  assert.deepEqual([line.changes?.length, line.changes?.[0].title, line.changes?.[0].href, line.changesFrom], [1, 'Added a map', '/my-website', made.messageId], 'the card is still there after the saved chat loads');
+  assert.ok(!('changesFrom' in (await chatOf('webster')).at(-1)), "Webster's own message carries its own change");
+  tables.copilotMessage.find(row => row.id === made.messageId).meta.changes[0].status = 'undone';
+  assert.equal((await chatOf('sage')).at(-1).changes[0].status, 'undone', 'undone in one place is undone in both');
+  // A pointer to a message of somebody else shows nothing.
+  tables.copilotConversation.push({ id: 'theirs', userId: 'someone-else', agentId: 'team-webster', updatedAt: new Date() });
+  tables.copilotMessage.push({ id: 'their-message', conversationId: 'theirs', role: 'assistant', content: 'x', createdAt: new Date(), meta: { changes: [change('Private')] } });
+  tables.copilotMessage.find(row => row.id === line.id).meta.changesFrom = 'their-message';
+  line = (await chatOf('sage')).at(-1); assert.deepEqual([line.changes, line.changesFrom], [undefined, undefined], 'only your own');
+  // Nothing was changed: nothing to show.
+  await both(async () => { steps[1].finish(); }); line = (await chatOf('sage')).at(-1); assert.deepEqual([line.changes, line.changesFrom], [undefined, undefined]);
+
   // ── Saved is saved: trouble while starting it is not an error for the member ──
   reset(); const transaction = db.$transaction;
   db.$transaction = async () => { db.$transaction = transaction; throw new Error('the database is busy'); };
@@ -214,6 +240,14 @@ async function main() {
   let seen = await ending('Unreadable', () => cutShort('I could not form a valid response. Please try again.'));
   assert.deepEqual([seen.state, endingOf(seen), out.text], ['failed', 'failed', `${BUILDER.failed}. ${BUILDER.failedOther}`]);
   assert.equal(await retryJob('me', seen.id), true, 'nothing was saved'); await until(() => steps.length === 2, 'the retry'); steps[1].finish(); await until(() => saved('Unreadable').meta.job.state === 'done', 'the end');
+  // An AI that does not answer is named, also in the card, and the request can be tried again.
+  for (const silence of [new CompletionError('The AI service could not complete the request (HTTP 502).'), Object.assign(new Error('too slow'), { name: 'TimeoutError' })]) {
+    reset(); reply = send('Make everything green'); await until(() => steps.length === 1, 'the work'); steps[0].fail(silence); out = await reply;
+    seen = (await views()).find(item => item.words === 'Make everything green')!;
+    assert.deepEqual([seen.state, seen.noAnswer, out.text], ['failed', true, `${BUILDER.failed}. ${BUILDER.failedAi}`]);
+    assert.equal(await retryJob('me', seen.id), true); await until(() => steps.length === 2, 'the retry'); steps[1].finish(); await until(() => saved('Make everything green').meta.job.state === 'done', 'the end');
+    assert.equal(saved('Make everything green').meta.job.noAnswer, undefined, 'an old reason is forgotten');
+  }
   seen = await ending('Out of steps', async step => ({ ...(await write(step, 'Added a map')), incomplete: true }));
   assert.deepEqual([seen.state, endingOf(seen), saved('Out of steps').meta.job.state], ['interrupted', 'unknown', 'partly']); assert.deepEqual(seen.reply!.changes!.map(item => item.canUndo), [true]);
   assert.ok(out.text.includes(JOBS.cutOff) && out.text.includes('“Out of steps”')); assert.equal(await retryJob('me', seen.id), false);

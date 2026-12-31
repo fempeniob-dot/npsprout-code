@@ -33,3 +33,16 @@ async function main(){
  console.log(JSON.stringify({passed,realDatabaseWrites:0,realModelCalls:0}));
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
+
+// A broken connection to the AI is the AI not answering. Any other fault keeps its own reason.
+void (async () => {
+  const { completionResponse: ask, aiGaveNoAnswer } = await import('../lib/copilot/completion-response');
+  const reason = (request: () => Promise<Response>) => ask(request).then(() => null, error => error);
+  assert.equal(aiGaveNoAnswer(await reason(async () => { throw new TypeError('fetch failed'); })), true, 'the AI cannot be reached');
+  assert.equal(aiGaveNoAnswer(await reason(async () => new Response(new ReadableStream({ start: stream => stream.error(new TypeError('terminated')) })))), true, 'the connection breaks in the middle');
+  const slow = Object.assign(new Error('too slow'), { name: 'TimeoutError' }), other = new Error('not set up');
+  assert.equal(await reason(async () => { throw slow; }), slow); assert.equal(aiGaveNoAnswer(slow), true, 'too slow');
+  assert.equal(await reason(async () => { throw other; }), other); assert.equal(aiGaveNoAnswer(other), false, 'another fault is not blamed on the AI');
+  assert.equal(aiGaveNoAnswer(new TypeError('fetch failed')), false, 'a page that could not be read is not the AI');
+  console.log('agent-responses: a broken connection is named');
+})().catch(error => { console.error(error); process.exitCode = 1; });
