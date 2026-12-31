@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { deliveryFrom, smsProblem, toE164 } from './twilio';
 import { flagCrisis } from './alerts';
 import { getInboxFlags } from './flags';
-import { isCrisisOrEmergency } from './member-inbound';
+import { PATIENT, contactPath, isCrisisOrEmergency, againIfStopped, withCurrentContact } from './member-inbound';
 import { pretendTextsEnabled } from './providers/simulated';
 
 /**
@@ -15,26 +15,8 @@ import { pretendTextsEnabled } from './providers/simulated';
 const MISSED_CALL_TAG = 'missed_call';
 /** A reply within this window of a missed call is treated as the caller texting back. */
 const MISSED_CALL_LINK_HOURS = 48;
-/** Each server has one database connection. Wait for it longer than the usual 2 seconds, but answer within the 15 seconds that Twilio waits. */
-const PATIENT = { maxWait: 6_000, timeout: 6_000 };
 
 const isDuplicate = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
-
-/**
- * When two transactions wait for each other, the database stops one of them. Nothing of that one is saved, so it runs again.
- * `orSlow`: also when it waited too long. Prisma has a code for some of these; for others only the database's own code is in the message.
- */
-export async function againIfStopped<T>(work: () => Promise<T>, orSlow = false): Promise<T> {
-  for (let tries = 1; ; tries++) {
-    try {
-      return await work();
-    } catch (e) {
-      const code = e instanceof Prisma.PrismaClientKnownRequestError ? e.code : e instanceof Error ? /code: "(\w{5})"/.exec(e.message)?.[1] : null;
-      const again = ['P2034', '40P01', '40001', ...(orSlow ? ['P2028', '57014'] : [])];
-      if (tries >= 4 || !code || !again.includes(code)) throw e;
-    }
-  }
-}
 
 export type InboundResult = { ok: true; conversationId: string; duplicate?: boolean } | { ok: false; reason: string };
 
@@ -71,13 +53,7 @@ async function upsertContact(userId: string, phone: string, leadSource?: string)
       if (!own) throw e;
     }
   }
-  let contact = own;
-  for (let step = 0; contact.mergedIntoId && step < 20; step++) {
-    const next = await prisma.msgContact.findFirst({ where: { id: contact.mergedIntoId, userId } });
-    if (!next) break;
-    contact = next;
-  }
-  return { own, contact };
+  return { own, contact: own.mergedIntoId ? (await contactPath(prisma, userId, own.id)).main : own };
 }
 
 /**
@@ -181,18 +157,20 @@ export async function recordMissedCall(input: {
   const from = toE164(input.fromNumber);
   const to = toE164(input.toNumber) ?? input.toNumber;
   if (!from) return null;
-  const { contact } = await upsertContact(input.userId, from, 'missed_call');
-  return prisma.msgCall.create({
-    data: {
-      userId: input.userId,
-      contactId: contact.id,
-      fromNumber: from,
-      toNumber: to,
-      providerSid: input.providerSid ?? null,
-      outcome: input.outcome ?? 'missed',
-      occurredAt: input.occurredAt ?? new Date(),
-    },
-  });
+  const found = await upsertContact(input.userId, from, 'missed_call');
+  return withCurrentContact(input.userId, found.contact.id, (tx, contact) =>
+    tx.msgCall.create({
+      data: {
+        userId: input.userId,
+        contactId: contact.id,
+        fromNumber: from,
+        toNumber: to,
+        providerSid: input.providerSid ?? null,
+        outcome: input.outcome ?? 'missed',
+        occurredAt: input.occurredAt ?? new Date(),
+      },
+    }),
+  );
 }
 
 /**
@@ -225,21 +203,21 @@ export async function recordInboundSms(input: {
   if (dupe) return dupe;
 
   const people = await upsertContact(input.userId, from, 'sms');
-  const { contact } = people;
 
   // STOP / START keywords (CORE-07 lite): record consent; Twilio handles the carrier reply.
   const asked = smsKeyword(body);
   if (asked) await recordChoice(people, asked, sid, receivedAt);
-  // Texting the practice first is the caller's own opt-in to a reply. It never lifts an opt-out.
-  else if (contact.smsConsent === 'unknown') await setConsent(contact.id, 'opted_in', 'first_text', receivedAt, 'Texted the practice first', { onlyFrom: 'unknown' });
 
   const crisis = isCrisisOrEmergency(body);
   let conversationId: string;
   try {
-    conversationId = await prisma.$transaction(async (tx) => {
+    conversationId = await withCurrentContact(input.userId, people.contact.id, async (tx, contact) => {
       if (sid) await tx.msgWebhookEvent.create({ data: { eventKey: `sms:${sid}`, kind: 'sms', payload: {} } });
-      // Holds the contact until the end, so two texts at the same moment do not open two threads.
-      await tx.msgContact.update({ where: { id: contact.id }, data: { updatedAt: new Date() } });
+      // Texting the practice first is the caller's own opt-in to a reply. We hold the contact, so this never lifts an opt-out.
+      if (!asked && contact.smsConsent === 'unknown') {
+        await tx.msgContact.updateMany({ where: { id: contact.id, smsConsent: 'unknown' }, data: { smsConsent: 'opted_in', smsConsentAt: receivedAt } });
+        await tx.msgConsentEvent.create({ data: { contactId: contact.id, channel: 'sms', state: 'opted_in', source: 'first_text', note: 'Texted the practice first', at: receivedAt } });
+      }
 
       const openThreads = await tx.msgConversation.findMany({
         where: { userId: input.userId, contactId: contact.id, status: 'open' },
@@ -300,7 +278,7 @@ export async function recordInboundSms(input: {
         },
       });
       return conversation.id;
-    }, PATIENT);
+    });
   } catch (e) {
     const saved = isDuplicate(e) ? await already() : null;
     if (saved) return saved;
