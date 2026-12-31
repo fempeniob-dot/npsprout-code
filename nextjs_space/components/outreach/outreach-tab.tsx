@@ -268,6 +268,9 @@ function EmailsPanel({ contacts, onCompose, refreshKey, onOpenReply }: { contact
 /* -------------------------------------------------------------- Sequences */
 const NEW_STEP = (): Step => ({ dayOffset: 5, channel: 'email', name: 'Follow-up', subject: 'Re: Introduction from {{my_name}}', body: 'Hi {{salutation|there}},\n\nJust following up on my note from last week in case it got buried. Happy to send a one-page referral sheet if that helps.\n\nWarm regards,', enabled: true });
 
+/** No answer, or one we can't read: the change may or may not be saved. */
+const UNSURE = 'We could not tell if this worked. Emails may still go out. Reload the page to check.';
+
 function SequencesPanel({ refreshKey }: { refreshKey: number }) {
   const [sequences, setSequences] = useState<Sequence[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
@@ -291,10 +294,13 @@ function SequencesPanel({ refreshKey }: { refreshKey: number }) {
     setBusy(id);
     try {
       const r = await fetch(`/api/outreach/sequences/runs/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) { toast.error(d?.error || 'Could not update.'); return; }
-      toast.success(action === 'stop' ? 'Sequence stopped.' : action === 'pause' ? 'Paused.' : 'Resumed.');
+      const d = await r.json().catch(() => null);
+      if (r.ok && d?.run) toast.success(action === 'stop' ? 'Sequence stopped.' : action === 'pause' ? 'Paused.' : 'Resumed.');
+      else toast.error(typeof d?.error === 'string' && d.error ? d.error : UNSURE);
+      // Also after a refusal: it usually means the list on screen is old.
       load();
+    } catch {
+      toast.error(UNSURE);
     } finally { setBusy(null); }
   };
 
@@ -391,7 +397,7 @@ function SequencesPanel({ refreshKey }: { refreshKey: number }) {
               <summary className="text-xs text-muted-foreground cursor-pointer">Finished ({pastRuns.length})</summary>
               <ul className="mt-2 space-y-1">
                 {pastRuns.slice(0, 25).map((r) => (
-                  <li key={r.id} className="text-xs text-muted-foreground flex justify-between gap-2"><span className="truncate">{r.contact?.name ?? 'Contact removed'} · {r.sequenceName}</span><span className="shrink-0 capitalize">{r.status}{r.stoppedReason ? ` (${r.stoppedReason.replace(/_/g, ' ')})` : ''}</span></li>
+                  <li key={r.id} className="text-xs text-muted-foreground flex justify-between gap-2"><span className="truncate">{r.contact?.name ?? 'Contact removed'} · {r.sequenceName}</span><span className="shrink-0 capitalize">{r.status === 'cancelled' ? 'canceled' : r.status}{r.stoppedReason ? ` (${r.stoppedReason.replace(/_/g, ' ')})` : ''}</span></li>
                 ))}
               </ul>
             </details>

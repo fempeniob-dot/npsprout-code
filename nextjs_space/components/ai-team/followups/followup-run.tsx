@@ -2,7 +2,7 @@
 // What happened after the approval: what went out, what is coming, and why it stopped.
 import { useEffect, useRef } from 'react';
 import type { FollowupStatus } from '@/lib/outreach/followups';
-import { Action, Actions, Calm, EmailList, Heading, Notice, PANEL, Problem, type EmailRow } from './parts';
+import { Action, Actions, Calm, EmailList, Heading, Notice, PANEL, Problem, aboutEmails, type EmailRow } from './parts';
 import { APPROVED, OPEN, firstNameOf, isToday, pastDay, plannedDay } from './words';
 
 export interface FollowupRunProps {
@@ -55,6 +55,22 @@ function stateOf(step: FollowupStatus['steps'][number], paused: boolean): EmailR
 const emailsOf = (run: FollowupStatus) => run.steps.filter(step => step.channel === 'email');
 /** Handwritten steps. The app cannot know whether the member did them, so they always count as open. */
 const tasksOf = (run: FollowupStatus) => run.steps.length - emailsOf(run).length;
+
+/**
+ * Whether the next email can go out right away. Only false when that is certain: it has a later date (Resume keeps that
+ * date), or a task comes first (an email after a task is always planned at least a day later).
+ */
+function canGoNow(run: FollowupStatus): boolean {
+  const next = run.steps.find(step => step.state === 'planned' || step.state === 'not_sent');
+  return next?.channel === 'email' && !(Date.parse(next.at ?? '') > Date.now());
+}
+
+/** What starting these emails again would send, for Resume (`next`) and Try again (`first`). */
+function aboutRun(run: FollowupStatus, which: 'next' | 'first') {
+  const { runId, contactId, contactName, to, test, footer } = run;
+  const left = emailsOf(run).filter(step => step.state !== 'sent' && step.state !== 'test');
+  return aboutEmails({ count: left.length, contactName, to, test, now: canGoNow(run) && which }, [runId, contactId, contactName, to, test, footer, left.map(step => [step.subject, step.body])]);
+}
 
 function headOf(run: FollowupStatus, view: View): { title: string; sub?: string | null } {
   const who = [run.practiceName, run.to].filter(Boolean).join(' · ');
@@ -111,12 +127,12 @@ export function FollowupRun({ run, busy, error, onStop, onResume, onAddAddress, 
         {run.reason === 'no_address' && <Action go busy={busy} onClick={onAddAddress}>{APPROVED.addAddress}</Action>}
         {run.reason === 'no_reply_address' && <Action go busy={busy} onClick={onSetUpReplies}>{OPEN.setUpReplies}</Action>}
         {/* After an address change the server pauses again at once, so there is nothing to resume. */}
-        {run.reason !== 'email_changed' && <Action go={run.reason !== 'no_address' && run.reason !== 'no_reply_address'} busy={busy} onClick={press(onResume)}>{OPEN.resume}</Action>}
+        {run.reason !== 'email_changed' && <Action go={run.reason !== 'no_address' && run.reason !== 'no_reply_address'} sends about={aboutRun(run, 'next')} busy={busy} onClick={press(onResume)}>{OPEN.resume}</Action>}
         <Action busy={busy} onClick={press(onStop)}>{APPROVED.stop}</Action>
       </Actions>
     </>}
     {view === 'failed' && <Actions>
-      {onRetry && !run.firstEmailSent && <Action go spin busy={busy} onClick={press(onRetry)}>{APPROVED.tryAgain}</Action>}
+      {onRetry && !run.firstEmailSent && <Action go spin sends about={aboutRun(run, 'first')} busy={busy} onClick={press(onRetry)}>{APPROVED.tryAgain}</Action>}
       {!run.seen && <Action busy={busy} onClick={press(onSeen)}>{APPROVED.notNow}</Action>}
     </Actions>}
   </section>;

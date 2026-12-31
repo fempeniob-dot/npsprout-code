@@ -5,6 +5,7 @@ import { Check, Loader2 } from 'lucide-react';
 import { getAiAgent } from '@/lib/ai-team/agents';
 import { approveLabel, isFollowups, oneTapWords, STOPS_FOR } from '@/lib/ai-team/one-tap';
 import type { Approval } from '@/lib/ai-team/server';
+import { agentAbout, nameJobs, shorten } from '@/lib/browser-vision/send-actions';
 import { CARD, JobDetails, LINK, PILL_GO, PILL_QUIET } from './change-card';
 import { FollowupJob } from './followups/followup-job';
 import { AgentAvatar } from './primitives';
@@ -39,7 +40,7 @@ export default function NeedsOk() {
     {!!jobs.length && <section aria-label="Ready jobs" className={`${CARD} divide-y divide-[#efeae1]`}>
       {jobs.map(item => <Job key={item.messageId} item={item} ticked={isTicked(item)} busy={!!busy[item.messageId]} locked={running} onTick={value => setPicked(old => ({ ...old, [item.messageId]: value }))} onDrop={() => void settle(item, false)} />)}
     </section>}
-    {jobs.length > 0 && <div><button type="button" disabled={running || !ticked.length} onClick={() => void approve()} className={`${PILL_GO} px-6`}>{running && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}{approveLabel(ticked.length, ticked.filter(emailOf).length, jobs.length)}</button></div>}
+    {jobs.length > 0 && <div><button type="button" data-agent-send {...agentAbout(nameJobs(ticked.map(item => item.action!.title)), ticked.map(item => [item.messageId, item.action]))} disabled={running || !ticked.length} onClick={() => void approve()} className={`${PILL_GO} px-6`}>{running && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}{approveLabel(ticked.length, ticked.filter(emailOf).length, jobs.length)}</button></div>}
     {followups.map(item => <FollowupJob key={item.messageId} messageId={item.messageId} action={item.action!} status={busy[item.messageId] ? 'executing' : 'pending'} onSettle={decision => void settle(item, decision === 'APPROVE')} />)}
     {questions.map(item => <Question key={item.messageId} item={item} busy={!!busy[item.messageId]} onAnswer={yes => void settle(item, yes)} />)}
     <section className="border-t border-[#e7e1d6] pt-6">
@@ -74,7 +75,7 @@ export function Question({ item, busy, onAnswer }: { item: Approval; busy: boole
     <AgentAvatar agent={agent} size={48} />
     <div className="min-w-0 flex-1 space-y-3">
       <p className="whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]"><strong className="font-semibold text-[#14362a]">{agent.name} asks: </strong>{item.text}</p>
-      <div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => onAnswer(true)} className={PILL_GO}>{busy && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}Go ahead</button><button type="button" disabled={busy} onClick={() => onAnswer(false)} className={PILL_QUIET}>Not now</button></div>
+      <div className="flex flex-wrap gap-2"><button type="button" data-agent-send {...agentAbout(shorten(item.text), [item.messageId, item.text])} disabled={busy} onClick={() => onAnswer(true)} className={PILL_GO}>{busy && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}Go ahead</button><button type="button" disabled={busy} onClick={() => onAnswer(false)} className={PILL_QUIET}>Not now</button></div>
     </div>
   </section>;
 }

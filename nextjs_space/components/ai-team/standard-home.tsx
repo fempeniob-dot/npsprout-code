@@ -9,6 +9,7 @@ import { isFollowups, oneTapWords } from '@/lib/ai-team/one-tap';
 import type { Approval } from '@/lib/ai-team/server';
 import type { DoneItem } from '@/lib/ai-team/today';
 import type { PublicChange } from '@/lib/ai-team/direct-changes';
+import { agentAbout, nameJobs } from '@/lib/browser-vision/send-actions';
 import { CARD, JobDetails, LINK, PILL_GO, PILL_QUIET, useTurn } from './change-card';
 import { FollowupJob } from './followups/followup-job';
 import { Notes, Question } from './needs-ok';
@@ -67,7 +68,7 @@ function Waiting({ item, busy, onSettle }: { item: Approval; busy: boolean; onSe
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <AgentAvatar agent={agent} size={48} />
       <div className="min-w-[200px] flex-1"><h3 className="font-sans text-[16px] font-semibold text-[#14362a]">{action.title}</h3><p className="text-[#5d574f]">{words.reasons[0] || (several ? action.summary : `${agent.name} has it ready.`)}</p></div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><button type="button" aria-expanded={open} onClick={() => setOpen(value => !value)} className={LINK}>{open ? 'Close' : several ? 'Read them' : words.email ? 'Read it' : 'Look inside'}</button>{!several && <button type="button" disabled={busy} onClick={() => onSettle(true)} className={PILL_GO}>{busy && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}{words.go}</button>}</div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><button type="button" aria-expanded={open} onClick={() => setOpen(value => !value)} className={LINK}>{open ? 'Close' : several ? 'Read them' : words.email ? 'Read it' : 'Look inside'}</button>{!several && <button type="button" data-agent-send {...agentAbout(nameJobs([action.title]), [item.messageId, action])} disabled={busy} onClick={() => onSettle(true)} className={PILL_GO}>{busy && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}{words.go}</button>}</div>
     </div>
     {open && several && <div className="mt-4 border-t border-[#efeae1] pt-4"><FollowupJob messageId={item.messageId} action={action} status={busy ? 'executing' : 'pending'} onSettle={decision => onSettle(decision === 'APPROVE')} /></div>}
     {open && !several && <div className="mt-4 space-y-3 border-t border-[#efeae1] pt-4"><JobDetails action={action} /><button type="button" disabled={busy} onClick={() => onSettle(false)} className={PILL_QUIET}>{words.no}</button></div>}
@@ -90,5 +91,6 @@ function Done({ item }: { item: DoneItem }) {
 function Turn({ messageId, change, onChange, onProblem }: { messageId: string; change: PublicChange; onChange: (next: PublicChange) => void; onProblem: (text: string) => void }) {
   const { busy, error, turn, label } = useTurn(messageId, change, onChange);
   useEffect(() => onProblem(error), [error, onProblem]);
-  return <span className="flex w-[72px] shrink-0 justify-end"><button type="button" disabled={busy} onClick={() => void turn()} aria-label={`${label}: ${change.title}`} className={`${LINK} whitespace-nowrap`}>{busy ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : change.status === 'done' ? 'Undo' : 'Put back'}</button></span>;
+  // Both can change what visitors see straight away, such as the practice details, so an agent asks first.
+  return <span className="flex w-[72px] shrink-0 justify-end"><button type="button" data-agent-send {...agentAbout(nameJobs([change.title]), [messageId, change])} disabled={busy} onClick={() => void turn()} aria-label={`${label}: ${change.title}`} className={`${LINK} whitespace-nowrap`}>{busy ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : change.status === 'done' ? 'Undo' : 'Put back'}</button></span>;
 }

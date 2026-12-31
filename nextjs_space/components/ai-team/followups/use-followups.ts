@@ -50,7 +50,7 @@ export function useFollowups(contactId?: string) {
     return problem;
   }, [reload]);
 
-  const change = useCallback((runId: string, action: 'stop' | 'pause' | 'resume') => send(`/api/outreach/sequences/runs/${encodeURIComponent(runId)}`, 'PATCH', { action }, action === 'stop' ? OPEN.failedStop : undefined), [send]);
+  const change = useCallback((runId: string, action: 'stop' | 'pause' | 'resume') => send(`/api/outreach/sequences/runs/${encodeURIComponent(runId)}`, 'PATCH', { action }, action === 'stop' ? OPEN.failedStop : OPEN.failedChange), [send]);
   const stop = useCallback((runId: string) => change(runId, 'stop'), [change]);
   const pause = useCallback((runId: string) => change(runId, 'pause'), [change]);
   const resume = useCallback((runId: string) => change(runId, 'resume'), [change]);
